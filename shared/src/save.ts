@@ -15,6 +15,8 @@ export interface SaveOptions<T> {
   defaults: () => T;
   /** Convertit les données d'une ancienne version vers la version actuelle. */
   migrate?: (data: unknown, fromVersion: number) => unknown;
+  /** Toujours appelé, même sans changement de version : complète ce qui manquerait, pour ne jamais bloquer une partie. */
+  complete?: (data: T) => T;
 }
 
 const DB = 'barbatronic-game';
@@ -102,7 +104,8 @@ export class SaveStore<T extends object> {
     const data = file.version < this.options.version && this.options.migrate
       ? this.options.migrate(file.data, file.version)
       : file.data;
-    return { ...this.options.defaults(), ...(data as T) };
+    const whole = { ...this.options.defaults(), ...(data as T) };
+    return this.options.complete?.(whole) ?? whole;
   }
 
   private wrap(data: T): SaveFile<T> {

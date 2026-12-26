@@ -522,3 +522,9 @@ export function upgradeProgress(old: unknown): Progress {
   for (const q of PYLONS) if (q.prev && places.includes(q.id) && !places.includes(q.prev)) places.push(q.prev);
   return { ...fresh, ...p, bestiaire, places, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
 }
+
+/** Filet de sécurité : tout champ absent prend sa valeur de départ, même si la version n'a pas changé. */
+export function completeProgress(p: Progress): Progress {
+  const fresh = newProgress();
+  return { ...fresh, ...p, herbier: { ...fresh.herbier, ...p.herbier }, bestiaire: { ...fresh.bestiaire, ...p.bestiaire } };
+}

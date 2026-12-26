@@ -1,5 +1,5 @@
 import { FileStore, SaveStore } from '@shared/save';
-import { Progress, newProgress, upgradeProgress } from './gameplay/progress';
+import { Progress, completeProgress, newProgress, upgradeProgress } from './gameplay/progress';
 import type { SkyChoice } from './render/weather';
 import { CLEARING } from './world/clearing';
 
@@ -43,11 +43,12 @@ export const slim = (progress: Progress): Progress => ({ ...progress, eco: { ...
 
 export const saves = new SaveStore<GameData>({
   game: 'regain',
-  version: 16,
+  version: 17,
   migrate: (data) => {
     const old = data as Partial<GameData>;
     return old.progress ? { ...old, progress: upgradeProgress(old.progress) } : old;
   },
+  complete: (data) => ({ ...data, progress: completeProgress(data.progress) }),
   defaults: () => ({
     seed: 'mousse',
     // En fin de matinée : cinq minutes de jour pour comprendre, avant la première nuit.

@@ -7,7 +7,7 @@ import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
 import { cellOf, checkSow, hedgeAt } from '../src/gameplay/eco';
 import { isMushroom } from '../src/gameplay/species';
-import { openHoard, pickBerries, sow } from '../src/gameplay/progress';
+import { completeProgress, openHoard, pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
@@ -257,4 +257,15 @@ it('chaque géant réveillé ajoute une rangée à la malle, et son coffre garde
   const old = newProgress();
   old.eco.woken = ['est'];
   expect(upgradeProgress(JSON.parse(JSON.stringify(old))).bag).toHaveLength(13);
+});
+
+it('une partie à qui il manque des champs récents se charge quand même', () => {
+  const old = JSON.parse(JSON.stringify(newProgress()));
+  for (const key of ['hatches', 'ponds', 'healed', 'croquis']) delete old[key];
+  delete old.herbier.aimanite;
+  delete old.bestiaire.cerf;
+  const p = completeProgress(old);
+  expect(Object.keys(p).sort()).toEqual(Object.keys(newProgress()).sort());
+  expect(p.herbier.aimanite).toBe(0);
+  expect(p.bestiaire.cerf).toBe(0);
 });

@@ -1,6 +1,17 @@
 <!DOCTYPE html>
 <html lang="fr">
   <head>
+    <script>
+      // Page gardée en mémoire par le navigateur, après une mise à jour : ses fichiers n'existent plus. On la redemande, une fois.
+      addEventListener('error', (e) => {
+        const lost = e.target instanceof HTMLScriptElement || e.target instanceof HTMLLinkElement;
+        try {
+          if (!lost || Date.now() - Number(sessionStorage.getItem('relance')) < 20000) return;
+          sessionStorage.setItem('relance', String(Date.now()));
+        } catch { return; }
+        fetch(location.href, { cache: 'reload' }).then(() => location.reload());
+      }, true);
+    </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <title>Vert-de-gris</title>
