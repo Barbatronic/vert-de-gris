@@ -44,9 +44,9 @@ export const PYLONS: readonly Pylon[] = [
 export interface Giant { id: string; x: number; z: number; turn: number; tree: 'tolier' | 'ambrier' | 'blancfut' | 'veilleur'; flower?: 'tournevisol' | 'coqueliclic' | 'edelvis'; /** Pylône qui le réveille. */ pylon?: string; /** Teinte de sa peinture, et de l'herbe autour. */ paint: string; meadow: string }
 export const GIANTS: readonly Giant[] = [
   { id: 'maison', ...CLEARING.sleeper, tree: 'tolier', paint: '#ffffff', meadow: '#59662a' },
-  { id: 'sud', x: -6, z: 81, turn: 0.95, tree: 'ambrier', flower: 'tournevisol', pylon: 'pylone-sud-4', paint: '#ffe2a8', meadow: '#7d6f2c' },
-  { id: 'ouest', x: -75, z: -34, turn: 1.05, tree: 'blancfut', flower: 'coqueliclic', pylon: 'pylone-ouest-3', paint: '#d4ecec', meadow: '#6f8157' },
-  { id: 'est', x: 77, z: -34, turn: -0.95, tree: 'veilleur', flower: 'edelvis', pylon: 'pylone-est-3', paint: '#b9c3da', meadow: '#34543f' },
+  { id: 'sud', x: -6, z: 81, turn: 0.95, tree: 'ambrier', flower: 'tournevisol', pylon: 'pylone-sud-4', paint: '#ffe2a8', meadow: '#8f7b3c' },
+  { id: 'ouest', x: -75, z: -34, turn: 1.05, tree: 'blancfut', flower: 'coqueliclic', pylon: 'pylone-ouest-3', paint: '#d4ecec', meadow: '#8c9a6c' },
+  { id: 'est', x: 77, z: -34, turn: -0.95, tree: 'veilleur', flower: 'edelvis', pylon: 'pylone-est-3', paint: '#b9c3da', meadow: '#2c4a36' },
 ];
 
 /** Une mare par biome. Celle de la maison a gardé son eau ; les autres sont des creux secs, tant que le vert n'est pas revenu autour. */
@@ -62,6 +62,19 @@ export const pondAt = (x: number, z: number): Pond => PONDS.reduce((best, p) => 
 /** Le biome d'un endroit : celui du géant le plus proche. */
 export const giantAt = (x: number, z: number): Giant =>
   GIANTS.reduce((best, g) => (Math.hypot(g.x - x, g.z - z) < Math.hypot(best.x - x, best.z - z) ? g : best));
+
+/** Force du caractère d'un biome lointain : 0 à la maison et sur la route, 1 autour de son géant. */
+export function biomeAt(x: number, z: number): { id: string; share: number } {
+  const g = giantAt(x, z), d = Math.hypot(g.x - x, g.z - z);
+  if (g.id === 'maison') return { id: g.id, share: 0 };
+  const t = Math.min(1, Math.max(0, (46 - d) / 18));
+  return { id: g.id, share: t * t * (3 - 2 * t) };
+}
+/** Le biome dont un endroit suit les règles ; loin des géants, celles de la maison. */
+export const homeland = (x: number, z: number): string => {
+  const { id, share } = biomeAt(x, z);
+  return share > 0.12 ? id : 'maison';
+};
 
 /** Distance au sentier le plus proche. */
 export function toRoad(x: number, z: number): number {

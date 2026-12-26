@@ -24,6 +24,8 @@ export const atmosphere = {
   /** Vent sec autour du personnage, de 0 à 1. */
   uDust: { value: 0 },
   uCover: { value: 0 },
+  /** Teinte de la poussière, selon le biome. */
+  uAir: { value: new THREE.Vector3(1, 1, 1) },
   uSkyTop: { value: new THREE.Color() },
   /** Vie du sol, case par case. */
   /** Arbre secoué : x, z, force, secondes écoulées. */
@@ -40,7 +42,7 @@ export const atmosphere = {
 export const ATMOSPHERE_GLSL = /* glsl */ `
   uniform vec4 uShake;
   uniform float uTime, uFogFar, uMist, uNight, uWind, uRain, uWet, uCover, uRest;
-  uniform vec3 uFocus, uPlayer, uCompanion, uCam, uSunDir, uSunColor, uFogColor, uBlight, uSkyTop;
+  uniform vec3 uFocus, uPlayer, uCompanion, uCam, uSunDir, uSunColor, uFogColor, uBlight, uSkyTop, uAir;
   uniform sampler2D uNoise, uLife;
 
   float hash31(vec3 p) {
@@ -75,7 +77,7 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
   }
   vec3 vapourColor() {
     float light = dot(uFogColor, vec3(0.34)) * 0.75 + dot(uSunColor, vec3(0.05));
-    return vec3(1.14, 0.97, 0.78) * light + vec3(0.014, 0.009, 0.004);
+    return uAir * vec3(1.14, 0.97, 0.78) * light + vec3(0.014, 0.009, 0.004);
   }
   vec3 applyAir(vec3 c, vec3 w) {
     vec3 ray = normalize(w - uCam);
@@ -259,6 +261,10 @@ const GROUND = /* glsl */ `
     float n = texture2D(uNoise, vW.xz * 0.045).r, fine = texture2D(uNoise, vW.xz * 0.31).g;
     float alive = smoothstep(0.1, 0.62, soilLife(vW.xz) + (n - 0.5) * 0.3);
     vec3 dust = mix(vec3(0.30, 0.215, 0.135), vec3(0.42, 0.32, 0.205), n) * (0.86 + fine * 0.28);
+    // Chaque biome a sa terre : ocre au sud, pâle à l'ouest, noire dans la forêt.
+    dust *= mix(vec3(1.0), vec3(1.22, 0.96, 0.62), 1.0 - smoothstep(28.0, 46.0, distance(vW.xz, vec2(-6.0, 81.0))));
+    dust *= mix(vec3(1.0), vec3(1.08, 1.16, 1.3), 1.0 - smoothstep(28.0, 46.0, distance(vW.xz, vec2(-75.0, -34.0))));
+    dust *= mix(vec3(1.0), vec3(0.5, 0.56, 0.52), 1.0 - smoothstep(28.0, 46.0, distance(vW.xz, vec2(77.0, -34.0))));
     float line = 1.0 - smoothstep(0.02, 0.10, cracks(vW.xz * 0.95 + (fine - 0.5) * 0.5));
     dust *= 1.0 - line * 0.42 * smoothstep(0.35, 0.6, texture2D(uNoise, vW.xz * 0.017).b);
     // Le sentier reste lisible sur la terre morte : plus clair, tassé, sans craquelures.

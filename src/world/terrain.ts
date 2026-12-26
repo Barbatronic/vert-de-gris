@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '@shared/math';
 import { createNoise, fbm } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
-import { CLEARING, GIANTS, pondAt, toRoad } from './clearing';
+import { CLEARING, GIANTS, biomeAt, pondAt, toRoad } from './clearing';
 
 export const WORLD_SIZE = 300;
 export const WALK_RADIUS = 100;
@@ -40,6 +40,11 @@ export class Terrain {
       const rim = smoothstep(90, 136, r + (rough - 0.5) * 26);
 
       let h = (rough - 0.5) * lerp(1.3, 5.5, wild) + rim * 13;
+      // Le relief a le caractère de son biome : plaine au sud, longues vagues à l'ouest, bosses dans la forêt.
+      const { id: land, share } = biomeAt(x, z), road = toRoad(x, z);
+      if (land === 'sud') h = lerp(h, h * 0.35 + 0.3, share);
+      else if (land === 'ouest') h += share * (Math.sin(x * 0.1 + z * 0.045) + Math.sin(x * 0.05 - z * 0.08 + 2)) * 1.05;
+      else if (land === 'est') h += share * smoothstep(0.8, 4, road) * ((noise(x * 0.3 + 7, z * 0.3) - 0.5) * 2.4 + 0.25);
       const away = GIANTS.map((g) => Math.hypot(x - g.x, z - g.z)), sleeper = Math.min(...away);
       h = lerp(h, 0.75, (1 - smoothstep(4, 14, sleeper)) * 0.9);
       const garden = Math.hypot(x - CLEARING.garden.x, (z - CLEARING.garden.z) * 1.25);
@@ -52,13 +57,16 @@ export class Terrain {
       if (pond <= 0) h = Math.max(h, CLEARING.waterY + 0.2);
       this.heights[k] = h;
 
-      const trail = toRoad(x, z) + (noise(x * 0.6 + 5, z * 0.6) - 0.5) * 1.3;
+      const trail = road + (noise(x * 0.6 + 5, z * 0.6) - 0.5) * 1.3;
       const path = 1 - smoothstep(0.5, 1.7, trail);
       const wet = smoothstep(CLEARING.waterY + 0.75, CLEARING.waterY + 0.05, h);
-      const patch = fbm(noise, x * 0.11 + 300, z * 0.11, 3);
+      // Hauteur de l'herbe : hauts blés au sud, lande rase à l'ouest, sous-bois clairsemé à l'est.
+      const wildPatch = fbm(noise, x * 0.11 + 300, z * 0.11, 3), lawn = { maison: wildPatch, sud: 0.62 + wildPatch * 0.4, ouest: 0.2 + wildPatch * 0.35, est: 0.16 + wildPatch * 0.45 }[land]!;
+      const patch = lerp(wildPatch, lawn, share);
       const crate = Math.min(...CLEARING.crates.map(([cx, cz]) => Math.hypot(x - cx, z - cz)));
       const bare = Math.max(path, wet, 1 - smoothstep(2.6, 5.2, sleeper), 1 - smoothstep(1.3, 2.6, crate), 1 - smoothstep(1.7, 2.9, Math.hypot(x - CLEARING.tent.x, z - CLEARING.tent.z)));
-      const density = clamp((0.45 + smoothstep(0.3, 0.62, patch) * 0.75) * (1 - bare));
+      const thick = lerp(1, { maison: 1, sud: 1.15, ouest: 1.5, est: 0.85 }[land]!, share);
+      const density = clamp((0.45 + smoothstep(0.3, 0.62, patch) * 0.75) * thick * (1 - bare));
       this.grass[k] = density;
 
       // Couleurs du sol, reprises à la base de chaque brin d'herbe.
@@ -66,7 +74,12 @@ export class Terrain {
       color.lerp(tmp.set('#3f5a2b'), smoothstep(0.52, 0.3, rough) * 0.7);
       // Chaque biome a son herbe : dorée au sud, pâle à l'ouest, sombre à l'est.
       const biome = away.indexOf(sleeper), tint = biome ? smoothstep(46, 28, sleeper + (rough - 0.5) * 14) : 0;
-      if (tint) color.lerp(meadows[biome], tint * 0.75);
+      if (tint) {
+        color.lerp(meadows[biome], tint * 0.85);
+        // Taches de bruyère à l'ouest, d'aiguilles brunes dans la forêt.
+        if (land === 'ouest') color.lerp(tmp.set('#7d6876'), tint * smoothstep(0.5, 0.64, fbm(noise, x * 0.07 + 60, z * 0.07 + 10, 3)) * 0.7);
+        if (land === 'est') color.lerp(tmp.set('#5a4329'), tint * smoothstep(0.46, 0.6, fbm(noise, x * 0.13 + 20, z * 0.13 + 70, 3)) * 0.8);
+      }
       color.lerp(tmp.set('#75624a'), path * 0.92);
       color.lerp(tmp.set('#4c4330'), wet * 0.85);
       color.toArray(vertexColors, k * 3);
