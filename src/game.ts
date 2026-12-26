@@ -459,6 +459,12 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     if (this.gameplay.wantsPainting) this.paintLandscape();
   }
 
+  /** Où en était la partie, en une ligne : sert au journal des erreurs. */
+  summary() {
+    const { gameplay } = this, { x, z } = this.player.position;
+    return `jour ${gameplay.progress.day}, ${this.hour.toFixed(1)} h, (${x.toFixed(1)}, ${z.toFixed(1)}), ${gameplay.progress.intro}, ${gameplay.seated}, buttes ${gameplay.progress.beds.length}, cible ${gameplay.pointed?.key ?? gameplay.target?.key ?? 'aucune'}`;
+  }
+
   /** Photographie de l'état actuel, prête à être sauvegardée. */
   snapshot(): GameData {
     const { x, z } = this.player.position;

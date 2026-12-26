@@ -1,6 +1,7 @@
 import { Lab } from './lab';
 import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
+import { journal } from './journal';
 import { Waking } from './waking';
 import { Pencil } from './pencil';
 import { Dialogue } from './dialogue';
@@ -172,6 +173,17 @@ export class Ui {
         this.say(error instanceof Error ? error.message : 'Import impossible.');
       }
       file.value = '';
+    };
+    const showJournal = () => ($('journal').hidden = !journal.size);
+    journal.onNote = showJournal;
+    showJournal();
+    $('copy-journal').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(journal.text());
+        this.say('Journal copié.');
+      } catch {
+        this.say('Copie refusée par le navigateur.');
+      }
     };
     $('open-lab').onclick = () => this.openLab();
     if (location.hash === '#reglages') this.openLab();

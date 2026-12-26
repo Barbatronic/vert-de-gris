@@ -270,6 +270,9 @@ export class Gameplay {
   /** Les buttes oubliées s'affaissent, puis disparaissent. */
   private settleBeds() {
     const { beds } = this.progress;
+    // Jamais sous la main du joueur : une butte visée, ou en plein travail, attend encore un peu.
+    if (this.player.busy && !this.player.sitting) return;
+    if (this.hovered || [this.target, this.pointed].some((t) => t?.key.startsWith('butte-'))) return;
     for (let i = beds.length - 1; i >= 0; i--) {
       if (!isLost(beds[i])) continue;
       const [view] = this.beds.splice(i, 1);
@@ -816,7 +819,7 @@ export class Gameplay {
   private designate(dt: number) {
     const target = this.reading || this.player.sitting ? null : this.pointed ?? (this.byMouse ? null : this.target), key = target?.takes || target?.key.startsWith('butte-') ? target.key : '';
     const plant = key.startsWith('plante-') ? this.progress.eco.plants.find((p) => `plante-${p.id}` === key) ?? null : null;
-    const bed = key.startsWith('butte-') ? Number(key.slice(6)) : -1, grown = bed >= 0 && isRipe(this.progress.beds[bed]) ? this.beds[bed].plant?.group ?? null : null;
+    const bed = key.startsWith('butte-') ? Number(key.slice(6)) : -1, grown = bed >= 0 && this.progress.beds[bed] && isRipe(this.progress.beds[bed]) ? this.beds[bed].plant?.group ?? null : null;
     const { flora } = this.world;
     // Le trait s'efface sur la dernière plante désignée avant de disparaître.
     if (plant || grown) flora.trace(plant, grown);

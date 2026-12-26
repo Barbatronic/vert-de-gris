@@ -5,6 +5,7 @@ import { Game } from './game';
 import { picturesOf } from './gameplay/intro';
 import { fromDataUrl } from '@shared/save';
 import { GameData, pictures, saves } from './settings';
+import { journal } from './journal';
 import { Ui } from './ui';
 
 async function start() {
@@ -19,6 +20,8 @@ async function start() {
   }
   await pictures.keepOnly(picturesOf(data.progress));
   const game = new Game(canvas, data);
+
+  canvas.addEventListener('webglcontextlost', () => journal.note(new Error('La carte graphique a coupé l\'affichage'), game.summary()));
 
   let restarting = false;
   const restart = async (data: GameData) => {
@@ -55,11 +58,16 @@ async function start() {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     // Options ouvertes : le monde continue de vivre derrière, pour juger la lumière.
-    game.update(dt);
-    ui.update(dt);
-    game.render();
-    document.body.classList.add('ready');
+    // Demandée d'abord : une erreur gâche une image, jamais toute la partie.
     requestAnimationFrame(frame);
+    try {
+      game.update(dt);
+      ui.update(dt);
+      game.render();
+    } catch (error) {
+      journal.note(error, game.summary());
+    }
+    document.body.classList.add('ready');
   };
   requestAnimationFrame(frame);
 }

@@ -5,5 +5,6 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   base: './',
   resolve: { alias: { '@shared': fileURLToPath(new URL('./shared/src', import.meta.url)) } },
+  define: { __VERSION__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? 'local') },
   build: { chunkSizeWarningLimit: 900 },
 });
