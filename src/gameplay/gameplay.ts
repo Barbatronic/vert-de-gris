@@ -26,7 +26,7 @@ import { PondLife } from './pond-life';
 import { pictures } from '../settings';
 import { keepPage, nextPage, tearPage } from './album';
 import { TREES, Tree, isTree, treeOfFruit } from './trees';
-import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlaceable, palm, removeAt, stow, transfer } from './inventory';
+import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlaceable, onlyHand, palm, removeAt, stow, transfer } from './inventory';
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
@@ -61,14 +61,10 @@ export interface Target {
   takes: boolean;
   /** Forme du curseur au-dessus. */
   cursor: Pointer;
-  /** Graine qui éclaire : on peut la prendre même quand la malle dort. */
-  light: boolean;
   /** Travail long, qu'on ne lance jamais d'un simple appui au clavier. */
   slow?: boolean;
   /** Second geste au même endroit : au clavier, il faut garder E appuyé. */
   second?: boolean;
-  /** N'emploie que ce qu'il tient en main : la malle peut dormir. */
-  byHand?: boolean;
   /** Distance où il s'arrête en venant, quand il faut du recul pour bien voir. */
   stand?: number;
   run: () => void;
@@ -112,8 +108,6 @@ const AWARE = 17;
 const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80;
 /** Hauteur où un insecte se pose, quand ce n'est pas celle des autres fleurs. */
 const PERCH_HEIGHT: Partial<Record<Wild['kind'], number>> = { ronce: 0.42, crosse: 0.4, edelvis: 0.4, tournevisol: 1.3, quenouille: 1.1, framboulon: 0.95, myrtivet: 0.65, soudemure: 1 };
-/** Gestes qui remplissent la malle. */
-const CARRIES = /^(sol-|cable-|fusible-|cache-|butte-|abri-|oeil|aube|tete-|roue-|engrenage-|bobine-)/;
 /** Particules réservées aux plantes proches. */
 const PLANT_AURAS = 26;
 
@@ -887,6 +881,8 @@ export class Gameplay {
   /** Le coffre donne son avis : rarement, et jamais deux fois la même phrase. */
   /** La malle est pleine : le coffre le dit tout de suite, même s'il vient de parler. */
   private refuse() {
+    // La main est pleine, et la malle dort au loin : personne pour en parler.
+    if (this.cutOff) return this.audio.tap();
     this.companion.shake();
     this.audio.tap();
     if (this.speech && FULL.includes(this.speech)) return;
@@ -976,13 +972,14 @@ export class Gameplay {
   }
 
   hasSeed(species: Species) {
-    return countOf(this.progress.bag, SPECIES[species].seed) > 0;
+    // Même dans la malle endormie, elle est bien à lui.
+    return this.progress.bag.some((s) => s?.item === SPECIES[species].seed);
   }
 
   /** Plante, arbre ou diodelle du géant : on choisit qui dessine, puis on s'approche. */
   private pick(plant: Wild) {
     const species = plant.kind as Species, at = this.spotOf(plant).clone();
-    const picked = pickPlant(this.progress, plant, this.freeHand(species));
+    const picked = pickPlant(this.progress, plant, this.freeHand(SPECIES[species].seed));
     if (!picked) return this.refuse();
     this.audio.pluck();
     this.bareEarth(at);
@@ -992,6 +989,7 @@ export class Gameplay {
   /** Il cueille à pleine main ; le buisson reste, un peu secoué. */
   private pickBush(plant: Wild) {
     const species = plant.kind as Species, at = this.spotOf(plant).clone();
+    this.freeHand(SPECIES[species].seed);
     const picked = pickBerries(this.progress, plant);
     if (!picked) return this.refuse();
     this.stale = true;
@@ -1004,6 +1002,7 @@ export class Gameplay {
 
   private pull(plant: Wild) {
     const at = this.spotOf(plant).clone();
+    this.freeHand('fibre');
     if (!pullTuft(this.progress, plant)) return this.refuse();
     this.stale = true;
     this.puffs.emit(at.clone().setY(at.y + 0.3), '#c9b45c', 8, { size: 0.045, spread: 0.8, up: 0.9 });
@@ -1015,6 +1014,7 @@ export class Gameplay {
   /** Casse une branche. L'arbre s'éclaircit aussitôt ; à trop lui prendre, il sèche. */
   private snap(tree: Wild) {
     const { progress } = this, at = this.spotOf(tree).clone();
+    this.freeHand('branche');
     if (add(progress.bag, 'branche')) return this.refuse();
     if (!breakBranch(tree, progress.rules)) return;
     this.stale = true;
@@ -1224,15 +1224,18 @@ export class Gameplay {
     return this.progress.asleep;
   }
 
-  /** La malle dort : une graine qui éclaire se garde en main. Loin d'elle, on pose ce qu'on tenait. */
-  private freeHand(species: Species): boolean {
+  /** La malle dort : ce qu'on prend va dans la main. Loin d'elle, on pose d'abord ce qu'on tenait ; près d'elle, seules les graines qui éclairent. */
+  private freeHand(item: Item): boolean {
     const { bag, asleep } = this.progress, hand = bag[HAND];
-    if (!asleep || !infoOf(species).light) return false;
-    if (!hand || hand.item === SPECIES[species].seed) return true;
-    if (!this.cutOff) return false;
-    bag[HAND] = null;
-    this.layDown(hand);
-    return true;
+    if (this.cutOff) {
+      onlyHand(bag, true);
+      if (hand && hand.item !== item) {
+        bag[HAND] = null;
+        this.layDown(hand);
+      }
+      return true;
+    }
+    return asleep && glows(item) && (!hand || hand.item === item);
   }
 
   /** La terre est revenue autour d'un lieu : il se réveille. */
@@ -1286,7 +1289,7 @@ export class Gameplay {
   /** Ce qu'on peut réparer sur-le-champ, pièces en poche, sans aller loin : une bulle le montre au-dessus. */
   get mendable(): { key: string; at: THREE.Vector3; items: readonly Item[] }[] {
     const { progress } = this, p = this.player.position, list: { key: string; at: THREE.Vector3; items: readonly Item[] }[] = [];
-    if (progress.intro !== 'libre' || this.reading || this.player.sitting || this.scope || this.cutOff) return list;
+    if (progress.intro !== 'libre' || this.reading || this.player.sitting || this.scope) return list;
     const near = (x: number, z: number) => Math.hypot(x - p.x, z - p.z) < MEND_SIGHT;
     const { position } = this.waterer, parts = progress.machines ? partsAtHand(progress) : [];
     if (parts.length && near(position.x, position.z)) list.push({ key: 'arroseur', at: position.clone().setY(position.y + 1.25), items: parts });
@@ -1356,6 +1359,7 @@ export class Gameplay {
   /** Des graines que quelqu'un avait mises de côté. */
   private openCache(place: Place) {
     const item: Item = place.id === 'caisse-etang' ? 'songe' : 'braisette';
+    this.freeHand(item);
     const left = add(this.progress.bag, item, 4);
     if (left === 4) return this.refuse();
     this.progress.taken.push(place.id);
@@ -1735,7 +1739,7 @@ export class Gameplay {
   private dismantle(shelter: (typeof this.shelters)[number]) {
     if (this.player.busy) return;
     const { bag } = this.progress;
-    if (add(bag.map((s) => s && { ...s }), shelter.data.kind)) return this.refuse();
+    if (!this.cutOff && add(bag.map((s) => s && { ...s }), shelter.data.kind)) return this.refuse();
     this.wrecking = { shelter, left: DISMANTLE_SECONDS, beat: 0.3 };
     this.player.sketch(shelter.at, DISMANTLE_SECONDS, () => {
       this.wrecking = null;
@@ -1780,6 +1784,7 @@ export class Gameplay {
 
   private takeBack(shelter: (typeof this.shelters)[number]) {
     const { data, group, at } = shelter;
+    this.freeHand(data.kind);
     if (add(this.progress.bag, data.kind)) return this.refuse();
     if (data.food) {
       const item = seedOf(data.food.species), left = add(this.progress.bag, item, data.food.count);
@@ -2029,6 +2034,7 @@ export class Gameplay {
   update(dt: number, time: number, hour: number) {
     const { progress } = this;
     this.known = null;
+    onlyHand(progress.bag, this.cutOff);
     this.hour = hour;
     this.slumber(dt);
     this.live(dt, time);
@@ -2232,14 +2238,14 @@ export class Gameplay {
   /** Tout ce avec quoi on peut agir dans la clairière, à portée ou non. */
   targets(): Target[] {
     // Demandée plusieurs fois par image : on ne la dresse qu'une fois.
-    return (this.known ??= this.listTargets().map((t) => (this.cutOff && (t.takes || CARRIES.test(t.key)) && t.key !== 'nourrir' && !t.light && !t.byHand ? { ...t, ready: () => false, takes: false, cursor: 'non' as const, label: 'La malle dort, trop loin d\'ici' } : t)));
+    return (this.known ??= this.listTargets());
   }
 
   private listTargets(): Target[] {
     const { progress } = this;
     const list: Target[] = [];
     const offer = (key: string, at: THREE.Vector3, run: () => void, more: Partial<Target> = {}) =>
-      list.push({ key, at, run, lift: 0, extra: 0, ready: () => true, handsFree: false, unknown: false, label: '', grab: 1, far: false, takes: false, light: false, cursor: more.unknown ? 'crayon' : 'main', ...more });
+      list.push({ key, at, run, lift: 0, extra: 0, ready: () => true, handsFree: false, unknown: false, label: '', grab: 1, far: false, takes: false, cursor: more.unknown ? 'crayon' : 'main', ...more });
 
     // On lui parle en s'approchant de ses pieds ; un clic sur lui y mène de n'importe où.
     if (!this.frozen || this.calling) offer('geant', this.camp.hatchFoot, () => this.hearGiant(), { extra: 3.3, lift: 1.4, grab: 0.01, handsFree: true, cursor: 'oeil', label: 'Écouter le géant' });
@@ -2255,13 +2261,13 @@ export class Gameplay {
     const seed = seedInHand(progress);
     this.offerPlants(offer);
     this.offerPlaces(offer);
-    this.ground.forEach((g) => offer(`sol-${g.mesh.id}`, g.mesh.position, () => this.pickUp(g), { light: glows(g.drop.item), label: `Ramasser : ${ITEMS[g.drop.item].name.toLowerCase()}` }));
+    this.ground.forEach((g) => offer(`sol-${g.mesh.id}`, g.mesh.position, () => this.pickUp(g), { label: `Ramasser : ${ITEMS[g.drop.item].name.toLowerCase()}` }));
     if (progress.machines && nextPart(progress)) offer('arroseur', this.waterer.position, () => this.repair(), { lift: 0.6, extra: 0.3, label: `Monter : ${ITEMS[nextPart(progress)!].name.toLowerCase()}` });
     else offer('arroseur', this.waterer.position, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.6, grab: 0.9, label: isRepaired(progress) ? 'Arroseur : il arrose les buttes, et les fleurs proches qui ont soif' : `Petit robot en panne : ${progress.fitted.length} pièce${progress.fitted.length > 1 ? 's' : ''} sur 3` });
     this.beds.forEach((view, i) => {
       const bed = progress.beds[i];
       if (isRipe(bed)) offer(`butte-${i}`, view.at, () => {
-        const crop = harvest(progress, i, this.freeHand(bed.species!));
+        const crop = harvest(progress, i, this.freeHand(SPECIES[bed.species!].seed));
         if (crop) {
           this.audio.pluck();
           this.sendSeeds(crop.item, view.at, crop.seeds - crop.spilled, crop.inHand);
@@ -2271,17 +2277,18 @@ export class Gameplay {
           }
         }
         this.puffs.emit(view.at, '#7a5c40', 6);
-      }, { lift: 0.3, light: infoOf(bed.species!).light > 0, label: `Récolter : ${SPECIES[bed.species!].name.toLowerCase()}` });
+      }, { lift: 0.3, label: `Récolter : ${SPECIES[bed.species!].name.toLowerCase()}` });
       else if (bed.growth === null && !seed) {
         // Des graines, mais dans la malle : le compagnon l'ouvre pour que tu les prennes en main.
         const stored = seedsInBag(progress);
-        if (stored) offer(`butte-${i}`, view.at, () => this.openBag(stored), { handsFree: true, cursor: 'malle', label: 'Prendre une graine pour semer' });
+        if (stored && this.cutOff) offer(`butte-${i}`, view.at, () => {}, { ready: () => false, cursor: 'oeil', label: 'Rien à semer dans ma main. Les autres graines dorment avec la malle' });
+        else if (stored) offer(`butte-${i}`, view.at, () => this.openBag(stored), { handsFree: true, cursor: 'malle', label: 'Prendre une graine pour semer' });
       } else if (bed.growth === null && !fitsBed(seed!)) offer(`butte-${i}`, view.at, () => {}, { ready: () => false, cursor: 'oeil', label: isMushroom(seed!) ? "Un champignon ne pousse que sur du bois : au pied d'un arbre" : 'Un buisson ne tiendrait pas sur une butte : à planter en pleine terre' });
       else if (bed.growth === null) offer(`butte-${i}`, view.at, () => {
         sow(progress, i);
         this.audio.plant();
         this.puffs.emit(view.at, '#7a5c40', 5);
-      }, { byHand: true, cursor: 'graine', label: `Semer sur la butte : ${SPECIES[seed!].name.toLowerCase()} (jusqu'à 3 graines)` });
+      }, { cursor: 'graine', label: `Semer sur la butte : ${SPECIES[seed!].name.toLowerCase()} (jusqu'à 3 graines)` });
     });
     if (seed && infoOf(seed).light && progress.lamp < 0.97) {
       offer('nourrir', this.companion.position, () => this.feed(), { lift: 0.7, grab: 0.9, takes: true, cursor: 'lueur', label: `nourrir la lanterne (${SPECIES[seed].name.toLowerCase()})` });
@@ -2299,7 +2306,7 @@ export class Gameplay {
       const treat = kindInHand(progress), fits = data.kind === 'mangeoire' && treat && (!data.food || (data.food.species === treat && data.food.count < 9));
       if (fits) offer(`abri-${i}`, at, () => {
         if (fillFeeder(progress, progress.placed.indexOf(data))) this.audio.sow();
-      }, { byHand: true, lift: 0.8, cursor: 'graine', label: treeOfFruit(held) ? 'Mettre les fruits dans la mangeoire' : 'Mettre les graines dans la mangeoire' });
+      }, { lift: 0.8, cursor: 'graine', label: treeOfFruit(held) ? 'Mettre les fruits dans la mangeoire' : 'Mettre les graines dans la mangeoire' });
       else if (data.kind === 'gite' && held === 'loupe') offer(`abri-${i}`, at, () => {
         const { y } = shelter.group.rotation, side = Math.sin(y) * (here.x - at.x) + Math.cos(y) * (here.z - at.z) > 0 ? 1 : -1;
         this.openScope('loupe', null, at.clone().setY(at.y + 0.6), y + (side > 0 ? Math.PI : 0));
@@ -2373,12 +2380,13 @@ export class Gameplay {
         const name = SPECIES[kind].name.toLowerCase(), alone = !isMushroom(kind) && this.wildLeft(kind) === 1;
         const hurts = kind === 'ronce' && !this.thornsSafe;
         const gather = () => (hurts ? this.sting(at) : this.pick(w));
-        offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, light: infoOf(kind).light > 0, label: isMushroom(kind) ? `cueillir : ${name}` : `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}${thirstOf(progress.eco, w) > 0.25 ? '. Sa terre sèche' : ''}` });
+        offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, label: isMushroom(kind) ? `cueillir : ${name}` : `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}${thirstOf(progress.eco, w) > 0.25 ? '. Sa terre sèche' : ''}` });
       }
     }
   }
 
   private gatherFind(find: { id: string; item: Item; at: THREE.Vector3 }) {
+    this.freeHand(find.item);
     if (!takeItem(this.progress, find.id, find.item)) return this.refuse();
     this.audio.pick(0);
     this.fly(createItem(find.item), find.at, () => this.companion.swallow());
@@ -2388,6 +2396,7 @@ export class Gameplay {
   }
 
   private collect(id: string, part: Part, at: THREE.Vector3) {
+    this.freeHand(part);
     if (!takePart(this.progress, id, part)) return this.refuse();
     this.audio.pick(0);
     this.fly(createPart(part), at, () => this.companion.swallow());
@@ -2395,7 +2404,7 @@ export class Gameplay {
 
   private pickUp(found: { mesh: THREE.Mesh; drop: Progress['dropped'][number] }) {
     const { drop, mesh } = found;
-    const species = speciesOfSeed(drop.item), byHand = !!species && glows(drop.item) && this.freeHand(species);
+    const byHand = this.freeHand(drop.item);
     const left = byHand ? palm(this.progress.bag, drop.item, drop.count) : add(this.progress.bag, drop.item, drop.count);
     if (left === drop.count) return this.refuse();
     this.audio.pick(0);
@@ -2436,6 +2445,8 @@ export class Gameplay {
   }
 
   private fly(mesh: THREE.Object3D, from: THREE.Vector3, done: () => void, toHand = false) {
+    // La malle dort au loin : tout vole vers la main.
+    if (this.cutOff && !toHand) [toHand, done] = [true, () => {}];
     mesh.position.copy(from);
     this.group.add(mesh);
     if (!toHand) this.companion.open(1);

@@ -1,7 +1,7 @@
 import { PLACES } from '../src/world/beacons';
 import { lifeAt, stepEco, defaultRules } from '../src/gameplay/eco';
 import { describe, expect, it } from 'vitest';
-import { HAND, add, countOf, move } from '../src/gameplay/inventory';
+import { HAND, add, countOf, move, onlyHand, useOne } from '../src/gameplay/inventory';
 import { dig, isLost, dryness, readiness, eatSeed, feedLamp, fillFeeder, discover, pickPlant, pullTuft, upgradeProgress, weather, fieldHealth, fitPart, harvest, isRepaired, isRipe, newProgress, sow as sowFromHand, takePart, tick } from '../src/gameplay/progress';
 
 const wait = (p: ReturnType<typeof newProgress>, seconds: number, night = 0) => {
@@ -279,4 +279,18 @@ it('sur une butte, on sème la graine de la main, pas celle de la malle', () => 
   expect(sowFromHand(p, 0)).toBe(true);
   expect(p.bag[HAND]).toBeNull();
   expect(p.bag[HAND + 1]).toEqual({ item: 'graine', count: 2 });
+});
+
+it('malle hors d\'atteinte : seule la main compte, pour prendre comme pour employer', () => {
+  const p = newProgress();
+  p.bag[0] = { item: 'branche', count: 2 };
+  onlyHand(p.bag, true);
+  expect(countOf(p.bag, 'branche')).toBe(0);
+  expect(add(p.bag, 'branche')).toBe(0);
+  expect(p.bag[HAND]).toEqual({ item: 'branche', count: 1 });
+  expect(add(p.bag, 'fibre')).toBe(1);
+  expect(useOne(p.bag, 'branche')).toBe(true);
+  expect(useOne(p.bag, 'branche')).toBe(false);
+  onlyHand(p.bag, false);
+  expect(countOf(p.bag, 'branche')).toBe(2);
 });

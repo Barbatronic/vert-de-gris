@@ -60,10 +60,14 @@ export function enlarge(bag: Bag, rows: number) {
 
 export const newBag = (): Bag => Array.from({ length: BAG_SLOTS + 1 }, () => null);
 
-export const countOf = (bag: Bag, item: Item) => bag.reduce((sum, s) => sum + (s?.item === item ? s.count : 0), 0);
+/** Malles endormies trop loin : tant qu'une malle est ici, seule la main compte, pour prendre comme pour employer. */
+const lone = new WeakSet<Bag>();
+export const onlyHand = (bag: Bag, yes: boolean) => void (yes ? lone.add(bag) : lone.delete(bag));
 
-/** Range dans la malle, jamais dans la main. Renvoie ce qui n'a pas trouvé de place. */
-export const add = (bag: Bag, item: Item, count = 1): number => fill(bag, item, count, HAND);
+export const countOf = (bag: Bag, item: Item) => bag.reduce((sum, s, i) => sum + (s?.item === item && (i === HAND || !lone.has(bag)) ? s.count : 0), 0);
+
+/** Range dans la malle, jamais dans la main, sauf si la malle est hors d'atteinte. Renvoie ce qui n'a pas trouvé de place. */
+export const add = (bag: Bag, item: Item, count = 1): number => (lone.has(bag) ? palm(bag, item, count) : fill(bag, item, count, HAND));
 
 /** Complète les piles semblables, puis les cases vides, sauf la case `skip`. */
 function fill(bag: Bag, item: Item, count: number, skip = -1): number {
@@ -85,7 +89,6 @@ function fill(bag: Bag, item: Item, count: number, skip = -1): number {
   return count;
 }
 
-/** Complète d'abord la pile tenue en main si c'est le même objet, puis range le reste dans la malle. */
 /** Tout dans la main, rien dans la malle. Renvoie ce qui n'a pas tenu. */
 export function palm(bag: Bag, item: Item, count: number): number {
   const hand = bag[HAND];
@@ -95,7 +98,12 @@ export function palm(bag: Bag, item: Item, count: number): number {
   return count - moved;
 }
 
+/** Complète d'abord la pile tenue en main si c'est le même objet, puis range le reste dans la malle. */
 export function gather(bag: Bag, item: Item, count = 1): { inHand: number; left: number } {
+  if (lone.has(bag)) {
+    const left = palm(bag, item, count);
+    return { inHand: count - left, left };
+  }
   const hand = bag[HAND];
   const inHand = hand?.item === item ? Math.min(count, ITEMS[item].stack - hand.count) : 0;
   if (hand && inHand) hand.count += inHand;
@@ -106,7 +114,7 @@ export function gather(bag: Bag, item: Item, count = 1): { inHand: number; left:
 export function useOne(bag: Bag, item: Item): boolean {
   for (let i = bag.length - 1; i >= 0; i--) {
     const slot = bag[i];
-    if (slot?.item !== item) continue;
+    if (slot?.item !== item || (i !== HAND && lone.has(bag))) continue;
     if (--slot.count === 0) bag[i] = null;
     return true;
   }
