@@ -107,6 +107,10 @@ Près du géant, il ne pousse que de l'herbe et des diodelles. Les autres espèc
 
 Une fleur vit une dizaine de jours de jeu. Quand elle meurt de vieillesse sur une bonne terre, sa graine repart presque toujours au même endroit : on revoit une petite pousse. Une fleur ne se perd vraiment que si la terre sèche autour d'elle, ou si on la cueille. Avant de disparaître, elle prévient : elle penche, jaunit, et sa lumière faiblit.
 
+## Filasse
+
+La filasse se coupe, elle ne s'arrache pas. Le pied reste, ras et vert, et repousse au même endroit en un jour de jeu environ. On ne peut donc pas se retrouver bloqué sans ficelle.
+
 ## Observer les bêtes
 
 Dehors, insectes et oiseaux bougent et fuient. Sur un gîte ou une mangeoire garnie, ils se posent longtemps, presque sans bouger, et se laissent approcher en marchant. Seule une course les fait partir. Fabriquer ces abris, c'est se donner le temps de les observer et de les dessiner.

@@ -68,6 +68,7 @@ export const CAMP = {
   houe: ["Trois buttes, c'est peu. Une houe, et on en creuserait d'autres.", "Deux branches, une touffe de filasse. Je m'occupe du reste."],
   insectes: ["Tout est silencieux. Plus il y aura de fleurs différentes, plus on aura de visite."],
   oiseaux: ["Les voltillons sont revenus. Mais rien ne chante encore.", "Quelques graines dans une mangeoire, ça se remarque de loin."],
+  melange: ["C'est joli, mais c'est presque toujours la même fleur.", "Je crois que le vert avance mieux quand tout est mélangé. Si on semait un peu de chaque, au bord de la terre sèche ?"],
   bordure: ["Tu as remarqué ? Près du géant, ce sont toujours les mêmes fleurs.", "Les nouvelles, je crois qu'elles attendent plus loin, là où la terre vient juste de reprendre."],
   lumieres: ["De loin, j'ai vu des petites lumières qui attendent, dans la poussière.", "Si le vert allait jusque-là, elles se réveilleraient peut-être."],
   calme: ["Rien ne presse. On peut dessiner, bricoler, ou laisser passer un peu de temps."],
