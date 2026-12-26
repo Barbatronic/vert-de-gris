@@ -1,6 +1,7 @@
 /** Simulation accélérée pour régler l'équilibre : des joueurs types, et la courbe de ce qu'ils provoquent. */
 import { createRng } from '@shared/rng';
 import { Eco, HABITS, Kind, Rules, balanceOf, breakBranch, countKind, isTreeKind, lifeAt, livingArea, newEco, ripe, sowAt, stepEco, uproot, KINDS } from './eco';
+import { isMushroom } from './species';
 
 export const SCENARIOS = {
   jardinier: { label: 'Un joueur attentif', hint: 'Cultive des diodelles, en sème au bord de la terre sèche, puis pose une mangeoire quand il y a des insectes.' },
@@ -21,7 +22,7 @@ export function* simulate(rules: Rules, scenario: Scenario, days: number, seed =
   const sample = (day: number) => {
     const b = balanceOf(eco, rules);
     samples.push({
-      day, area: livingArea(eco), balance: b.total, plants: eco.plants.filter((p) => !isTreeKind(p.kind)).length,
+      day, area: livingArea(eco), balance: b.total, plants: eco.plants.filter((p) => !isTreeKind(p.kind) && !isMushroom(p.kind)).length,
       trees: eco.plants.filter((p) => isTreeKind(p.kind) && !p.dead).length, insects: eco.insects, birds: eco.birds, variety: KINDS.filter((k) => k !== 'herbe' && countKind(eco, k) > 0).length,
     });
     snapshots.push({ day, life: eco.life.slice() });
@@ -49,7 +50,7 @@ function act(eco: Eco, rules: Rules, scenario: Scenario, day: number, rng: () =>
     if (Math.abs(day - 3) < 0.11) for (const p of [...eco.plants]) if (!isTreeKind(p.kind)) uproot(eco, p.id); else p.wood = Math.min(p.wood ?? 1, 0.02);
     return;
   }
-  const flowers = eco.plants.filter((p) => ripe(p) && p.kind !== 'herbe' && !isTreeKind(p.kind));
+  const flowers = eco.plants.filter((p) => ripe(p) && p.kind !== 'herbe' && !isTreeKind(p.kind) && !isMushroom(p.kind));
   if (scenario === 'cueilleur') {
     for (const p of [...flowers, ...eco.plants.filter((q) => q.kind === 'herbe' && ripe(q))].sort(() => rng() - 0.5).slice(0, 6)) uproot(eco, p.id);
     const tree = eco.plants.find((p) => isTreeKind(p.kind) && !p.dead && p.g > 0.6);
@@ -62,9 +63,10 @@ function act(eco: Eco, rules: Rules, scenario: Scenario, day: number, rng: () =>
   const common = flowers.filter((p) => many.get(p.kind)! >= 2 || rng() < 0.12).sort((a, b) => many.get(b.kind)! - many.get(a.kind)!)[0];
   if (common && seeds.length < 6 && uproot(eco, common.id)) for (let i = 0; i < rules.seedsPicked; i++) seeds.push(common.kind);
   // Il sème là où la terre commence juste à accepter la graine.
+  const around = eco.plants.filter((p) => !p.dead && !isMushroom(p.kind));
   for (let tries = 0, sown = 0; tries < 60 && sown < 2 && seeds.length; tries++) {
-    const kind = seeds[0], near = eco.plants[Math.floor(rng() * eco.plants.length)];
-    if (near.dead) continue;
+    const kind = seeds[0], near = around[Math.floor(rng() * around.length)];
+    if (!near) break;
     const a = rng() * 6.28, d = 1.5 + rng() * 2.5, x = near.x + Math.cos(a) * d, z = near.z + Math.sin(a) * d;
     const soil = lifeAt(eco, x, z);
     if (soil > HABITS[kind].soil + 0.3 || sowAt(eco, kind, x, z) !== 'ok') continue;

@@ -4,9 +4,9 @@
  */
 import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
-import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, stash, useOne } from './inventory';
+import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, enlarge, gather, newBag, palm, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
-import { AWAY_HAVEN, HABITS, HAVEN, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
+import { AWAY_HAVEN, HABITS, HAVEN, oldForest, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
 import { ANIMALS, type Animal } from './bestiary';
 import type { Link, Survey, Topic } from './field-notes';
 import { GIANTS, PYLONS, Giant } from '../world/clearing';
@@ -14,7 +14,7 @@ import { Page } from './album';
 import type { Clue } from './clues';
 import { TREES, Tree, isTree, treeOfFruit } from './trees';
 import { PLACES } from '../world/beacons';
-import { SPECIES, SPECIES_NAMES, Species, infoOf, isBush, speciesOfSeed } from './species';
+import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom, speciesOfSeed } from './species';
 
 export const PARTS = ['roue', 'engrenage', 'bobine'] as const;
 export type Part = (typeof PARTS)[number];
@@ -84,6 +84,8 @@ export interface Progress {
   placed: Shelter[];
   /** Le camp du géant : trappe dégagée, toile tendue. */
   camp: { hatch: boolean; tent: boolean };
+  /** Géants lointains dont le coffre a été dégagé. */
+  hatches: string[];
   /** Grand coffre, dans le ventre du géant. */
   chest: Bag;
   /** Rouille, de 0 à 1. Le compagnon l'avoue ; lui trouve des excuses. */
@@ -136,6 +138,7 @@ export const newProgress = (): Progress => ({
   advice: {},
   placed: [],
   camp: { hatch: false, tent: false },
+  hatches: [],
   chest: Array.from({ length: CHEST_SLOTS }, () => null),
   rust: 0,
   grit: 0,
@@ -224,10 +227,10 @@ export function weather(p: Progress, dt: number, rain: number, sheltered: boolea
 const SEIZE_SECONDS = 8, CLEAN_SECONDS = 5;
 
 /** Le vent sec souffle sur la terre morte : il grippe vite, et finit par user pour de bon. */
-export function gritty(p: Progress, dt: number, dry: number) {
+export function gritty(p: Progress, dt: number, dry: number, harsh = 1) {
   if (dry <= 0.3) p.grit = clamp(p.grit - dt / CLEAN_SECONDS);
   else {
-    p.grit = clamp(p.grit + (dt / SEIZE_SECONDS) * dry);
+    p.grit = clamp(p.grit + (dt / SEIZE_SECONDS) * dry * harsh);
     if (p.grit >= 1) p.rust = clamp(p.rust + dt / 25);
   }
 }
@@ -255,7 +258,7 @@ export function pickPlant(p: Progress, plant: Plant, byHand = false): { inHand: 
     return null;
   }
   uproot(p.eco, plant.id);
-  p.herbier[species] = Math.max(2, p.herbier[species]) as Knowledge;
+  p.herbier[species] = isMushroom(species) ? 3 : (Math.max(2, p.herbier[species]) as Knowledge);
   return { inHand, seeds: seeds - left };
 }
 
@@ -326,7 +329,25 @@ export function repairPylon(p: Progress, id: string): boolean {
 export const wokenBy = (p: Progress, pylon: string): Giant | null =>
   GIANTS.find((g) => g.pylon === pylon && !p.eco.woken?.includes(g.id)) ?? null;
 
-export const wake = (p: Progress, giant: Giant) => void (p.eco.woken ??= []).push(giant.id);
+/** Le géant se réveille, et la malle gagne une rangée. */
+export function wake(p: Progress, giant: Giant) {
+  (p.eco.woken ??= []).push(giant.id);
+  enlarge(p.bag, p.eco.woken.length);
+}
+
+/** Ce que chaque géant gardait dans son ventre. Leurs quatre coffres n'en font qu'un. */
+export const HOARDS: Record<string, readonly [Item, number][]> = {
+  sud: [['huilette', 4], ['tournevisol', 4], ['lentille', 1]],
+  ouest: [['boitelle', 4], ['coqueliclic', 6], ['cable', 2]],
+  est: [['ecaillon', 4], ['edelvis', 4], ['fusible', 2]],
+};
+
+/** Dégage le coffre d'un géant. Renvoie ce qui n'y tenait plus. */
+export function openHoard(p: Progress, id: string): Stack[] {
+  if (p.hatches.includes(id)) return [];
+  p.hatches.push(id);
+  return (HOARDS[id] ?? []).map(([item, n]) => ({ item, count: stash(p.chest, item, n) })).filter((s) => s.count > 0);
+}
 
 /** Part de vert autour d'un géant, de 0 à 1 : son biome a-t-il repris ? */
 export function careOf(p: Progress, { x, z }: { x: number; z: number }, reach = 22): number {
@@ -409,12 +430,12 @@ export const kindInHand = (p: Progress): Species | Tree | null => seedInHand(p) 
 /** La graine ou le fruit d'une espèce. */
 export const seedOf = (kind: Species | Tree): Item => (isTree(kind) ? TREES[kind].fruit : SPECIES[kind].seed);
 export const seedInHand = (p: Progress): Species | null => speciesOfSeed(p.bag[HAND]?.item);
-export const seedsInBag = (p: Progress): Item | null => p.bag.find((s, i) => i !== HAND && speciesOfSeed(s?.item) && !isBush(speciesOfSeed(s?.item)!))?.item ?? null;
+export const seedsInBag = (p: Progress): Item | null => p.bag.find((s, i) => i !== HAND && speciesOfSeed(s?.item) && fitsBed(speciesOfSeed(s?.item)!))?.item ?? null;
 
 /** On ne sème que ce qu'on tient en main. */
 export function sow(p: Progress, index: number): boolean {
   const bed = p.beds[index], species = seedInHand(p);
-  if (bed.growth !== null || !species || isBush(species) || !useOne(p.bag, SPECIES[species].seed)) return false;
+  if (bed.growth !== null || !species || !fitsBed(species) || !useOne(p.bag, SPECIES[species].seed)) return false;
   bed.species = species;
   bed.growth = 0;
   return true;
@@ -466,6 +487,7 @@ export function upgradeProgress(old: unknown): Progress {
     for (const part of p.bag.parts) add(bag, part);
     if (p.bag.seeds) add(bag, 'graine', p.bag.seeds);
   }
+  enlarge(bag, p.eco?.woken?.length ?? 0);
   const fresh = newProgress();
   // Le vieil arbre a changé de place deux fois pendant l'alpha : il suit, avec ce qu'on lui a pris.
   const veteran = p.eco?.plants.find((w) => w.kind === 'tolier' && [[-8.2, 0.6], [-6.2, 1.7]].some(([x, z]) => Math.hypot(w.x - x, w.z - z) < 0.01));
@@ -490,6 +512,8 @@ export function upgradeProgress(old: unknown): Progress {
   const kept = survey?.reach ? { counts: survey.counts, reach: survey.reach, trees: survey.trees } : null;
   // Le monde s'est agrandi : la terre se replace au centre, la plaine et ses arbres morts s'ajoutent.
   if (p.eco) widen(p.eco, createRng(11));
+  // La forêt de l'est s'ajoute aux parties en cours, sans rien recouvrir.
+  if (p.eco) oldForest(p.eco, createRng(404), [...beds, ...(p.dropped ?? []), ...(p.placed ?? [])]);
   // Les pylônes se rallumaient tout seuls : leurs pièces ne sont plus à chercher.
   for (const id of p.places ?? []) if (id.startsWith('pylone')) taken.push(...REPAIR.map((item) => `${item}-${id}`).filter((t) => !taken.includes(t)));
   const bestiaire = { ...fresh.bestiaire, ...p.bestiaire };

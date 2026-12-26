@@ -14,6 +14,7 @@ import { Gameplay, REACH, Target } from './gameplay';
 const GRAB = 0.055, GRAB_COMPANION = 0.05;
 const RUN_FROM = 7;
 const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
+  souche: "Au pied d'un arbre seulement",
   sec: 'Terre trop sèche : plus près du vert',
   plante: 'Trop près d\'une plante',
   butte: 'Trop près d\'une butte',

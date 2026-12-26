@@ -8,7 +8,7 @@ import { Companion } from '../actors/companion';
 import { Player } from '../actors/player';
 import { Audio } from '../audio';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
-import { CLEARING, GIANTS, Giant, PONDS, PYLONS, pondAt } from '../world/clearing';
+import { CLEARING, GIANTS, Giant, PONDS, PYLONS, biomeAt, giantAt, homeland, pondAt } from '../world/clearing';
 import { chronicle } from '../chronicle';
 import { findClue, mark, nameOfKind } from './clues';
 import { Beacons, PLACES, Place, isKnown } from '../world/beacons';
@@ -17,10 +17,11 @@ import { World } from '../world/world';
 import { WALK_RADIUS } from '../world/terrain';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
-import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, thirstOf, hedgeAt, HABITS } from './eco';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, canGrow, thirstOf, hedgeAt, HABITS } from './eco';
 import { Recipe, craft, hasRoom } from './crafting';
+import { ForestLife, Wood } from './forest-life';
 import { Birds, Creature, Flower, Hedgehog, Home, Insects, Perch, Threat } from './fauna';
-import { Animal, FAUNA } from './bestiary';
+import { Animal, FAUNA, FOREST } from './bestiary';
 import { PondLife } from './pond-life';
 import { pictures } from '../settings';
 import { keepPage, nextPage, tearPage } from './album';
@@ -29,10 +30,10 @@ import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlacea
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
-  REPAIR, careOf, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, seedOf, wake, wokenBy,
+  REPAIR, careOf, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, openHoard, seedOf, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
-import { SPECIES, SPECIES_NAMES, Species, infoOf, isBush, speciesOfSeed } from './species';
+import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom, speciesOfSeed } from './species';
 import { Aura, Auras, Plant, Puffs, buildShelter, createItem, createPart, createPlant } from './things';
 import { Waterer } from './waterer';
 
@@ -92,6 +93,7 @@ const DISMANTLE_SECONDS = 3;
 const RICH = new THREE.Color('#ffffff'), POOR = new THREE.Color('#d8d2c8'), SOIL = '#4a3524';
 
 const bounce = (t: number, long: number, high: number) => high * 4 * (t / long) * (1 - t / long);
+const inBag = (i: number) => i < CHEST && i !== HAND;
 const glows = (item: Item) => (infoOf(speciesOfSeed(item) ?? 'crosse').light ?? 0) > 0;
 const pickFrom = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 /** Distance au-delà de laquelle une plante ne réagit plus au curseur. */
@@ -206,6 +208,14 @@ export class Gameplay {
   private insects = new Insects();
   private hedgehog: Hedgehog;
   private pondLife: PondLife;
+  private forestLife: ForestLife;
+  /** Part de vert de la forêt, comptée de temps en temps. */
+  private woodCare = 0;
+  private nextWood = 0;
+  private nextPull = 0;
+  private entered = '';
+  private trunksNear: Wild[] = [];
+  private capsNear: Wild[] = [];
   private nextPond = 3;
   /** Fleurs et arbres mûrs des environs, relevés plusieurs fois par seconde. */
   private around: { flowers: Flower[]; trees: Flower[]; wait: number } = { flowers: [], trees: [], wait: 0 };
@@ -240,6 +250,9 @@ export class Gameplay {
     this.birds = new Birds((x, z) => world.groundAt(x, z));
     this.hedgehog = new Hedgehog((x, z) => world.groundAt(x, z));
     this.pondLife = new PondLife((x, z) => world.groundAt(x, z));
+    this.forestLife = new ForestLife((x, z) => world.groundAt(x, z));
+    this.forestLife.onHoot = () => audio.hoot();
+    this.forestLife.onBury = (at) => this.bury(at);
     this.pondLife.prey = (near, reach) => this.insects.preyNear(near, reach);
     this.pondLife.onCroak = () => audio.croak();
     this.pondLife.onEat = (animal) => this.glimpse(animal);
@@ -257,7 +270,7 @@ export class Gameplay {
       this.witness(animal, species, at);
       if (perch !== null && Math.random() < 0.06) this.feedBird(perch);
     };
-    this.group.add(this.insects.group, this.birds.group, this.hedgehog.group, this.pondLife.group);
+    this.group.add(this.insects.group, this.birds.group, this.hedgehog.group, this.pondLife.group, this.forestLife.group);
 
     const mound = new MeshBuilder().ball(0.56, SOIL, { scale: [1, 0.3, 1] });
     for (let i = 0; i < 5; i++) mound.ball(0.1, '#5a432e', { at: [Math.cos(i * 1.9) * 0.42, 0.08, Math.sin(i * 1.9) * 0.42] }, 0);
@@ -824,6 +837,50 @@ export class Gameplay {
     this.quiet = this.speechLeft + 9;
   }
 
+  /** Ce que les bêtes de la forêt savent des environs. */
+  private woodAround(time: number): Wood {
+    const { progress } = this, p = this.player.position, { id, share } = biomeAt(p.x, p.z), here = id === 'est' ? share : 0;
+    if (time > this.nextWood) {
+      this.nextWood = time + 5;
+      this.woodCare = here ? careOf(progress, giantAt(p.x, p.z)) : 0;
+      this.trunksNear = here ? progress.eco.plants.filter((w) => isTreeKind(w.kind) && w.g > 0.5 && Math.hypot(w.x - p.x, w.z - p.z) < 26) : [];
+      this.capsNear = here ? progress.eco.plants.filter((w) => isMushroom(w.kind) && ripe(w)) : [];
+      // La première fois qu'on entre dans un biome, la malle le remarque.
+      if (share > 0.45 && this.entered !== id) {
+        this.entered = id;
+        this.advise(id === 'est' ? 'foret' : id === 'sud' ? 'sudSec' : 'ouestVent');
+      }
+      if (this.capsNear.some((w) => Math.hypot(w.x - p.x, w.z - p.z) < 7)) this.advise('champignon');
+    }
+    return { trees: this.trunksNear, snags: this.world.snags, share: here, care: this.woodCare, lure: progress.bag[HAND]?.item === 'roulemelle', mushrooms: this.capsNear };
+  }
+
+  /** Aimanite en main : de la limaille file vers la pièce perdue la plus proche. */
+  private dowse(time: number) {
+    if (this.progress.bag[HAND]?.item !== 'aimanite' || time < this.nextPull || this.frozen) return;
+    this.nextPull = time + 0.85;
+    const p = this.player.position, reach = (f: { at: THREE.Vector3 }) => Math.hypot(f.at.x - p.x, f.at.z - p.z);
+    const lost = this.finds.filter((f) => f.mesh.visible && this.freed(f.id) && /^(cable|fusible)/.test(f.id) && reach(f) < 70).sort((a, b) => reach(a) - reach(b))[0];
+    if (!lost) return;
+    this.advise('aimant');
+    const d = reach(lost) || 1;
+    for (let i = 1; i <= 7; i++) {
+      const far = Math.min(d, 0.5 + i * 0.42), at = new THREE.Vector3(p.x + ((lost.at.x - p.x) / d) * far, p.y + 0.75, p.z + ((lost.at.z - p.z) / d) * far);
+      setTimeout(() => this.puffs.emit(at, '#d8dfe2', 1, { size: 0.05, spread: 0.08, up: 0.1, gravity: 0.3, life: 0.6 }), i * 55);
+    }
+  }
+
+  /** L'écroureuil enterre un écaillon. Si la terre est bonne, un arbre pousse là où il l'a oublié. */
+  private bury(at: THREE.Vector3) {
+    this.puffs.emit(at.clone(), '#5a4329', 4, { size: 0.05, spread: 0.5, up: 0.7 });
+    const { eco } = this.progress;
+    if (Math.random() > 0.12 || eco.plants.filter((w) => w.kind === 'veilleur' && !w.dead && w.g < 1).length > 5) return;
+    if (canGrow(eco, 'veilleur', at.x, at.z, this.progress.rules, this.site) && sowAt(eco, 'veilleur', at.x, at.z, this.site) === 'ok') {
+      this.stale = true;
+      chronicle.add(`Un écroureuil a oublié un écaillon (${at.x.toFixed(0)}, ${at.z.toFixed(0)})`);
+    }
+  }
+
   private chatter(dt: number) {
     this.quiet -= dt;
     if (this.speech && (this.speechLeft -= dt) <= 0) this.speech = null;
@@ -832,7 +889,7 @@ export class Gameplay {
     if (progress.asleep || this.frozen) return;
     if (progress.lamp < 0.35 && this.dry < 0.5) this.advise('lampe');
     else if (fieldHealth(progress) < 0.55) this.advise('terre');
-    else if (SPECIES_NAMES.some((s) => progress.herbier[s] >= 2 && this.wildLeft(s) === 0)) this.advise('eteinte');
+    else if (SPECIES_NAMES.some((s) => !isMushroom(s) && progress.herbier[s] >= 2 && this.wildLeft(s) === 0)) this.advise('eteinte');
   }
 
   wildLeft(kind: Species | Tree) {
@@ -1147,9 +1204,27 @@ export class Gameplay {
     for (const giant of GIANTS.slice(1)) {
       const at = this.farFoot(giant);
       if (at.distanceTo(here) > 30) continue;
+      const hatch = this.camp.far.get(giant.id)!;
+      if (progress.eco.woken?.includes(giant.id)) {
+        if (!progress.hatches.includes(giant.id)) offer(`trappe-${giant.id}`, hatch.foot, () => this.clearFar(giant), { lift: 1.7, extra: 0.6, grab: 1.3, label: 'Dégager son coffre' });
+        else offer(`trappe-${giant.id}`, hatch.foot, () => this.openBag(), { lift: 1.7, extra: 0.6, grab: 1.3, handsFree: true, cursor: 'malle', label: 'Ouvrir le grand coffre' });
+      }
       if (progress.eco.woken?.includes(giant.id)) offer(`geant-${giant.id}`, at, () => this.hearFar(giant), { extra: 2.6, lift: 1.6, grab: 1.8, handsFree: true, cursor: 'oeil', label: 'Écouter le géant' });
       else offer(`geant-${giant.id}`, at, () => {}, { ready: () => false, lift: 1.6, grab: 1.8, cursor: 'oeil', label: "Un autre géant. Il dort, faute de courant" });
     }
+  }
+
+  /** La mousse cède : ce qu'il gardait rejoint le grand coffre, que les quatre géants partagent. */
+  private clearFar(giant: Giant) {
+    const hatch = this.camp.far.get(giant.id)!;
+    this.audio.scratch();
+    this.puffs.emit(hatch.mouth, '#6f8a3a', 22, { size: 0.09, spread: 1.4, up: 1, gravity: 4 });
+    for (const stack of openHoard(this.progress, giant.id)) this.layDown(stack);
+    this.audio.hatch();
+    this.world.giants[GIANTS.indexOf(giant)].stir();
+    this.quiet = 0;
+    this.advise('coffres');
+    chronicle.add(`Coffre dégagé : ${giant.id}`);
   }
 
   /** Un câble, un fusible : le courant passe, et la route avance d'un pas. */
@@ -1169,7 +1244,11 @@ export class Gameplay {
     chronicle.add(`Géant réveillé : ${giant.id}`);
     const voice = GEANTS[giant.id];
     // Le temps de voir ses lampes s'allumer.
-    setTimeout(() => this.say({ who: voice.nom, lines: voice.reveil, giant: true, from: giant.id, done: () => this.gift(giant, 5, 2) }), 1600);
+    setTimeout(() => this.say({ who: voice.nom, lines: voice.reveil, giant: true, from: giant.id, done: () => {
+      this.gift(giant, 5, 2);
+      this.quiet = 0;
+      this.murmur('rangee');
+    } }), 1600);
   }
 
   /** Des graines que quelqu'un avait mises de côté. */
@@ -1197,7 +1276,7 @@ export class Gameplay {
     const force = Math.max(edge, dry * (1 - 0.9 * hedgeAt(progress.eco, p.x, p.z)) * (1 - atmosphere.uRain.value * 0.5));
     uDust.value = damp(uDust.value, force, 1.6, dt);
     if (this.pace > 1) progress.grit = 0;
-    else gritty(progress, dt, force);
+    else gritty(progress, dt, force, homeland(p.x, p.z) === 'ouest' ? 1.7 : 1);
     player.grit = progress.grit;
     if (before < 0.35 && progress.grit >= 0.35) this.advise('vent');
     if (before < 0.75 && progress.grit >= 0.75) {
@@ -1247,7 +1326,7 @@ export class Gameplay {
     if (!this.frozen) this.ecoClock += dt * this.pace;
     atmosphere.uShake.value.w += dt;
     if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
-      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter((s) => s.food).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
+      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter((s) => s.food).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
       const buzzing = eco.insects, met = new Set(eco.met);
       chronicle.now = `J${progress.day} ${this.hour.toFixed(1)}h`;
       const before = eco.plants.filter((w) => w.kind !== 'herbe' && !w.dead);
@@ -1356,8 +1435,19 @@ export class Gameplay {
 
   /** Au pied du géant ou sous la voile : le grand coffre est à portée de main. */
   get atCamp() {
-    const { position } = this.player;
-    return this.progress.camp.hatch && (position.distanceTo(this.camp.hatchFoot) < 3.4 || (this.progress.camp.tent && position.distanceTo(this.camp.tentAt) < 3.6));
+    return this.nearHatch !== null;
+  }
+
+  /** Le coffre à portée : « maison », le nom d'un géant lointain, ou null. */
+  private get nearHatch(): string | null {
+    const { position } = this.player, { hatches, camp } = this.progress;
+    for (const [id, hatch] of this.camp.far) if (hatches.includes(id) && position.distanceTo(hatch.foot) < 3.4) return id;
+    return camp.hatch && (position.distanceTo(this.camp.hatchFoot) < 3.4 || (this.progress.camp.tent && position.distanceTo(this.camp.tentAt) < 3.6)) ? 'maison' : null;
+  }
+
+  /** Le ventre ouvert le plus proche, pour y accrocher la bulle. */
+  get hatchMouth(): THREE.Vector3 {
+    return this.camp.far.get(this.nearHatch ?? '')?.mouth ?? this.camp.hatchMouth;
   }
 
   /** Où l'atelier peut se servir, en plus de la malle. */
@@ -1407,6 +1497,7 @@ export class Gameplay {
   private detain({ kind, key }: Creature, seconds: number) {
     const { family } = FAUNA[kind];
     if (kind === 'herisson') this.hedgehog.hold(seconds);
+    else if (FOREST.includes(kind)) this.forestLife.hold(key, seconds);
     else if (family === 'bete') this.pondLife.hold(key, seconds);
     else (family === 'insecte' ? this.insects : this.birds).hold(key, seconds);
   }
@@ -1470,7 +1561,7 @@ export class Gameplay {
     const eye = player.position.clone().setY(player.position.y + 1.45), look = new THREE.Vector3(Math.sin(scope.yaw) * Math.cos(scope.pitch), Math.sin(scope.pitch), Math.cos(scope.yaw) * Math.cos(scope.pitch)), to = new THREE.Vector3();
     let best = 0.9985 - (1 - scope.zoom) * 0.008;
     scope.subject = null;
-    for (const c of [...this.birds.creatures, ...this.insects.creatures, ...this.pondLife.creatures, ...(this.hedgehog.present && this.hedgehog.curled <= 0 ? [this.hedgehog] : [])]) {
+    for (const c of [...this.birds.creatures, ...this.insects.creatures, ...this.pondLife.creatures, ...this.forestLife.creatures, ...(this.hedgehog.present && this.hedgehog.curled <= 0 ? [this.hedgehog] : [])]) {
       const far = to.copy(c.position).setY(c.position.y + 0.12).sub(eye).length();
       if (far > 34) continue;
       const d = to.divideScalar(far).dot(look);
@@ -1686,7 +1777,7 @@ export class Gameplay {
     const { progress, player, companion, camp } = this, rain = atmosphere.uRain.value;
     const sheltered = camp.covers(player.position, progress.camp.tent);
     if (!this.bagOpen) this.chestOpen = false;
-    camp.update(dt, progress.camp, this.chestOpen || (!!this.work && this.atCamp));
+    camp.update(dt, progress.camp, progress.hatches, this.chestOpen || this.work ? this.nearHatch : null);
     camp.corners.forEach((c, i) => atmosphere.uSail.value[i].copy(c));
     atmosphere.uSailUp.value = progress.camp.tent ? 1 : 0;
     // L'eau file vers le coin bas et goutte.
@@ -1775,7 +1866,7 @@ export class Gameplay {
   }
 
   moveItem(from: number, to: number) {
-    if (this.bagAway && (from < HAND || to < HAND)) return;
+    if (this.bagAway && (inBag(from) || inBag(to))) return;
     transfer(this.progress.bag, this.progress.chest, from, to);
     this.audio.sow();
   }
@@ -1803,13 +1894,13 @@ export class Gameplay {
       this.audio.sow();
       return;
     }
-    const free = this.progress.bag.findIndex((s) => !s);
+    const free = this.progress.bag.findIndex((s, i) => !s && i !== HAND);
     if (index !== HAND) this.moveItem(index, HAND);
-    else if (free >= 0 && free !== HAND) this.moveItem(HAND, free);
+    else if (free >= 0) this.moveItem(HAND, free);
   }
 
   dropItem(index: number) {
-    if (this.bagAway && index < HAND) return;
+    if (this.bagAway && inBag(index)) return;
     const stack = index < CHEST ? removeAt(this.progress.bag, index) : removeAt(this.progress.chest, index - CHEST);
     if (stack) this.layDown(stack);
   }
@@ -1908,6 +1999,8 @@ export class Gameplay {
     // Les buissons attirent comme les arbres, à hauteur de bec.
     const larder = [...around.trees, ...around.flowers.filter((f) => isBush(f.species))];
     this.hedgehog.update(dt, time, larder, threat);
+    this.forestLife.update(dt, time, this.woodAround(time), threat);
+    this.dowse(time);
     this.birds.update(dt, time, larder, threat, perches, progress.eco.birds + (perches.length ? 1 : 0));
     this.watch(dt, time);
     this.chatter(dt);
@@ -1986,7 +2079,7 @@ export class Gameplay {
     for (const slot of this.nearbyAuras()) list.push({ at: slot.at, power: slot.power > 0 ? calm(slot.at, slot.power) : 0, tall: 0.9 });
     this.beds.forEach((view, i) => {
       const ready = isRipe(progress.beds[i]);
-      put(view.at, ready || (progress.beds[i].growth === null && !!seed && !isBush(seed)), ready ? 0.35 : 0.1, ready ? 0.9 : 0.5);
+      put(view.at, ready || (progress.beds[i].growth === null && !!seed && fitsBed(seed)), ready ? 0.35 : 0.1, ready ? 0.9 : 0.5);
     });
     if (!progress.camp.hatch) put(this.camp.hatchMouth, true, 0.35, 0.8, false);
     if (!progress.camp.tent && progress.bag[HAND]?.item === 'toile') put(this.camp.tentAt, true, 0.9, 1.6, true);
@@ -2082,7 +2175,7 @@ export class Gameplay {
         // Des graines, mais dans la malle : le compagnon l'ouvre pour que tu les prennes en main.
         const stored = seedsInBag(progress);
         if (stored) offer(`butte-${i}`, view.at, () => this.openBag(stored), { handsFree: true, cursor: 'malle', label: 'Prendre une graine pour semer' });
-      } else if (bed.growth === null && isBush(seed!)) offer(`butte-${i}`, view.at, () => {}, { ready: () => false, cursor: 'oeil', label: 'Un buisson ne tiendrait pas sur une butte : à planter en pleine terre' });
+      } else if (bed.growth === null && !fitsBed(seed!)) offer(`butte-${i}`, view.at, () => {}, { ready: () => false, cursor: 'oeil', label: isMushroom(seed!) ? "Un champignon ne pousse que sur du bois : au pied d'un arbre" : 'Un buisson ne tiendrait pas sur une butte : à planter en pleine terre' });
       else if (bed.growth === null) offer(`butte-${i}`, view.at, () => {
         sow(progress, i);
         this.audio.plant();
@@ -2129,6 +2222,11 @@ export class Gameplay {
       const seen = progress.bestiaire[c.kind] === 2;
       offer(c.key, c.position, () => this.observeAnimal(c.kind, c, false), { handsFree: true, unknown: !seen, grab: 0.75, lift: 0.1, extra: c.kind === 'grenouille' ? 1.4 : 3.6, label: seen ? FAUNA[c.kind].name : "L'observer du bord, sans courir" });
     }
+    // Dans la forêt : de la patience, et pas d'outil. Le cervo se regarde de loin.
+    for (const c of this.forestLife.creatures) {
+      const seen = progress.bestiaire[c.kind] === 2, far = { ecureuil: 2.4, hibou: 3.4, renard: 2.4, cerf: 13 }[c.kind as string]!;
+      offer(c.key, c.position, () => this.observeAnimal(c.kind, c, false), { handsFree: true, unknown: !seen, grab: c.kind === 'cerf' ? 1.5 : 0.95, lift: c.kind === 'cerf' ? 1.3 : 0.3, extra: far, label: seen ? FAUNA[c.kind].name : c.kind === 'cerf' ? "L'observer de loin, sans bouger" : "L'observer sans l'effrayer" });
+    }
     // Le hérivis ne demande aucun outil, seulement de la patience.
     const pig = this.hedgehog;
     if (pig.present) {
@@ -2168,10 +2266,10 @@ export class Gameplay {
         else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.55, grab: 0.8, label: ripe(w) ? `${name} : les baies reviennent` : `Jeune ${name.toLowerCase()}` });
       } else if (ripe(w)) {
         // La toute dernière : la malle l'arrête, et il décide.
-        const name = SPECIES[kind].name.toLowerCase(), alone = this.wildLeft(kind) === 1;
+        const name = SPECIES[kind].name.toLowerCase(), alone = !isMushroom(kind) && this.wildLeft(kind) === 1;
         const hurts = kind === 'ronce' && !this.thornsSafe;
         const gather = () => (hurts ? this.sting(at) : this.pick(w));
-        offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, light: infoOf(kind).light > 0, label: `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}${thirstOf(progress.eco, w) > 0.25 ? '. Sa terre sèche' : ''}` });
+        offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, light: infoOf(kind).light > 0, label: isMushroom(kind) ? `cueillir : ${name}` : `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}${thirstOf(progress.eco, w) > 0.25 ? '. Sa terre sèche' : ''}` });
       }
     }
   }

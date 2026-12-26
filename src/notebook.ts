@@ -5,7 +5,7 @@ import { SHEETS, isAnimal, nameOf, isMale } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
-import { SPECIES, SPECIES_NAMES, Species } from './gameplay/species';
+import { SPECIES, SPECIES_NAMES, Species, isMushroom } from './gameplay/species';
 import { TREES, TREE_NAMES, Tree, isTree } from './gameplay/trees';
 import { pictures } from './settings';
 import { paintBook } from './sketchbook';
@@ -306,7 +306,7 @@ export class Notebook {
       lines.push(known >= 2 ? ['p.use', `Lanterne : ${info.lamp}`] : ['p.todo', 'Lanterne : il faudrait en cueillir une.']);
       lines.push(known >= 3 ? ['p.use', `Sur une butte : ${info.use}`] : ['p.todo', 'Sur une butte : à essayer.']);
     }
-    if (known) {
+    if (known && !isMushroom(species)) {
       const left = gameplay.wildLeft(species);
       if (left === 0) lines.push(['p.lost', gameplay.hasSeed(species) ? "Il n'y en a plus une seule dehors. Mais il me reste une graine. Il suffit d'une." : "Il n'y en a plus une seule dehors."]);
       else if (left < 4 && gameplay.hasSeed(species)) lines.push(['p.todo', "J'ai une graine. Il faudrait la semer au bord du vert, là où la terre commence à vivre."]);

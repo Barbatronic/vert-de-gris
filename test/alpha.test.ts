@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { findClue, mark, seen } from '../src/gameplay/clues';
 import { OPEN_SITE, bandCells, breakBranch, branchesLeft, falls, inBand, lifeAt, stepEco, thirstOf } from '../src/gameplay/eco';
-import { HAND, add, countOf, move } from '../src/gameplay/inventory';
+import { HAND, add, countOf, move, transfer } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
-import { GIANTS, PYLONS } from '../src/world/clearing';
-import { cellOf, hedgeAt } from '../src/gameplay/eco';
-import { pickBerries, sow } from '../src/gameplay/progress';
+import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
+import { cellOf, checkSow, hedgeAt } from '../src/gameplay/eco';
+import { isMushroom } from '../src/gameplay/species';
+import { openHoard, pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
@@ -216,4 +217,44 @@ it('trois buissons serrés font une haie, et la terre derrière tient mieux', ()
     return eco.life[k];
   };
   expect(left(true)).toBeGreaterThan(left(false) + 0.1);
+});
+
+it('après la pluie, les champignons sortent dans la forêt de l’est, et seulement là', () => {
+  const p = newProgress(), { eco } = p, rng = createRng(8);
+  const caps = () => eco.plants.filter((w) => isMushroom(w.kind));
+  expect(eco.plants.filter((w) => w.kind === 'veilleur' && w.dead).length).toBeGreaterThan(50);
+  for (let i = 0; i < 6; i++) stepEco(eco, 0.05, p.rules, rng, OPEN_SITE, { gites: 0, feeders: 0, beds: 0, wet: 1 });
+  expect(caps().length).toBeGreaterThan(20);
+  expect(caps().every((w) => homeland(w.x, w.z) === 'est')).toBe(true);
+  // Au sec, ils disparaissent presque tous.
+  const wet = caps().length;
+  for (let i = 0; i < 60; i++) stepEco(eco, 0.05, p.rules, rng, OPEN_SITE, { gites: 0, feeders: 0, beds: 0, wet: 0 });
+  expect(caps().length).toBeLessThan(wet);
+});
+
+it('un champignon se replante au pied d’un arbre mort, pas ailleurs', () => {
+  const { eco } = newProgress(), tree = eco.plants.find((w) => w.dead)!;
+  expect(checkSow(eco, 'aimanite', tree.x + 1.2, tree.z)).toBe('ok');
+  expect(checkSow(eco, 'aimanite', 0, 6)).toBe('souche');
+});
+
+it('chaque géant réveillé ajoute une rangée à la malle, et son coffre garde quelque chose', () => {
+  const p = newProgress(), [, sud, , est] = GIANTS;
+  expect(add(p.bag, 'roue', 9)).toBe(1);
+  wake(p, sud);
+  expect(p.bag).toHaveLength(13);
+  expect(add(p.bag, 'roue', 5)).toBe(1);
+  expect(p.bag[HAND]).toBeNull();
+  transfer(p.bag, p.chest, 0, 14);
+  expect(p.bag).toHaveLength(13);
+  expect(p.bag[0]?.item).toBe('roue');
+  wake(p, est);
+  expect(openHoard(p, 'est')).toEqual([]);
+  expect(countOf(p.chest, 'fusible')).toBe(2);
+  openHoard(p, 'est');
+  expect(countOf(p.chest, 'fusible')).toBe(2);
+  // Une partie d'avant, avec des géants déjà réveillés, y a droit aussi.
+  const old = newProgress();
+  old.eco.woken = ['est'];
+  expect(upgradeProgress(JSON.parse(JSON.stringify(old))).bag).toHaveLength(13);
 });

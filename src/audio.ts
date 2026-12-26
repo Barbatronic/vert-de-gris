@@ -174,6 +174,11 @@ export class Audio {
     for (let i = 0; i < 3; i++) this.note(base, i * 0.09, 0.06, 0.012, 1.25, 'sawtooth');
   }
 
+  /** Hou… houhou. */
+  hoot() {
+    for (const [at, long] of [[0, 0.5], [0.85, 0.16], [1.08, 0.55]]) this.note(312, at, long, 0.016, 0.9, 'sine');
+  }
+
   plop(big: boolean) {
     this.note(big ? 260 : 340, 0, 0.12, 0.05, 0.4, 'sine');
     this.note(big ? 520 : 700, 0.05, 0.08, 0.02, 0.5, 'sine');

@@ -4,7 +4,7 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { buildSpecies } from '../world/species-models';
 import { Item, Placeable } from './inventory';
-import type { Species } from './species';
+import { Species, isMushroom, speciesOfSeed } from './species';
 import { Part } from './progress';
 
 const RUST = '#8a5a3c', COPPER = '#c4783f', IRON = '#6b6964', STEM = '#5f7a3a', LEAF = '#7c9544';
@@ -48,6 +48,12 @@ export function createItem(item: Item): THREE.Mesh {
     billotte: ['#c8642e', 1.6, 1.6], huilette: ['#f0c23a', 1.35, 2.1], boitelle: ['#a9dbe2', 1.75, 1.3], ecaillon: ['#8a5a86', 1.45, 2],
     quenouille: ['#b99a6a', 0.55, 1.6], crosse: ['#6b5232', 1, 0.75], ronce: ['#8a5a86', 1, 1.05],
   };
+  const shroom = speciesOfSeed(item);
+  if (shroom && isMushroom(shroom)) {
+    const cap = new THREE.Mesh(buildSpecies(shroom, true).scale(0.72, 0.72, 0.72).translate(0, -0.14, 0), metal);
+    cap.castShadow = true;
+    return cap;
+  }
   const seed = seeds[item];
   const b = new MeshBuilder();
   if (seed) b.ball(0.085, seed[0], { scale: [seed[1], seed[2], seed[1]] }, 0);

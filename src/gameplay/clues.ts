@@ -5,7 +5,7 @@
 import { HABITS, Site, bandCells, countKind, expected, isTreeKind, lifeAt, ripe, thirstOf, welcomes } from './eco';
 import { Progress, readiness } from './progress';
 import { TREES } from './trees';
-import { SPECIES, Species } from './species';
+import { SPECIES, Species, isMushroom } from './species';
 import { ASLEEP, REMARQUES } from './voix';
 import { PLACES, isKnown } from '../world/beacons';
 
@@ -41,7 +41,7 @@ export function findClue(p: Progress, eyes: Eyes, site: Site, luck: number): Clu
   /** D'abord ce qui est dans la vue ; sinon, ce qu'il a entrevu en se retournant. */
   const pick = <T extends { x: number; z: number }>(all: readonly T[]) => nearest(all.filter((c) => seen(eyes, c.x, c.z))) ?? nearest(all);
 
-  const flowers = eco.plants.filter((w) => w.kind !== 'herbe' && !isTreeKind(w.kind) && w.g > 0.5 && p.herbier[w.kind]);
+  const flowers = eco.plants.filter((w) => w.kind !== 'herbe' && !isTreeKind(w.kind) && !isMushroom(w.kind) && w.g > 0.5 && p.herbier[w.kind]);
   const last = pick(flowers.filter((w) => ripe(w) && countKind(eco, w.kind) === 1));
   const named = (kind: Species) => SPECIES[kind].name.toLowerCase();
   if (last) list.push({ kind: 'derniere', x: last.x, z: last.z, ...REMARQUES.derniere(named(last.kind as Species)) });

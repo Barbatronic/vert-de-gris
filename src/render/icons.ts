@@ -3,6 +3,7 @@ import { sketchImage } from '@shared/sketch';
 import { ITEMS, Item } from '../gameplay/inventory';
 import { createBird, createHedgehog, createInsect } from '../gameplay/fauna';
 import { createFish, createFrog, createSkater } from '../gameplay/pond-life';
+import { createFox, createOwl, createSquirrel, createStag } from '../gameplay/forest-life';
 import { Animal, FAUNA } from '../gameplay/bestiary';
 import { treeOfFruit } from '../gameplay/trees';
 import { Species, speciesOfSeed } from '../gameplay/species';
@@ -53,8 +54,9 @@ export function drawAnimal(renderer: THREE.WebGLRenderer, animal: Animal): strin
     insect.rotation.set(0.95, 0.5, 0);
     group.add(insect);
   } else if (family === 'bete') {
-    const beast = animal === 'grenouille' ? createFrog().group : animal === 'poisson' ? createFish().group : animal === 'gerris' ? createSkater() : createHedgehog().group;
-    beast.rotation.set(animal === 'gerris' ? 0.7 : animal === 'poisson' ? 0.12 : 0.2, animal === 'poisson' ? 1.25 : 0.9, 0);
+    const wild = { ecureuil: createSquirrel, hibou: createOwl, renard: createFox, cerf: createStag } as Partial<Record<Animal, () => { group: THREE.Group }>>;
+    const beast = wild[animal] ? wild[animal]!().group : animal === 'grenouille' ? createFrog().group : animal === 'poisson' ? createFish().group : animal === 'gerris' ? createSkater() : createHedgehog().group;
+    beast.rotation.set(animal === 'gerris' ? 0.7 : animal === 'poisson' ? 0.12 : 0.2, animal === 'poisson' ? 1.25 : animal === 'hibou' ? 0.35 : 0.9, 0);
     if (animal === 'herisson') beast.children[1].removeFromParent();
     group.add(beast);
   } else {

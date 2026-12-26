@@ -5,6 +5,7 @@ import { createRng } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
 import { CLEARING, PYLONS } from './clearing';
 import { LeafCloud } from './leaf-cloud';
+import type { Sleeper } from './relics';
 import type { World } from './world';
 
 const CANVAS = '#e2cda0', CANVAS_DARK = '#c79f66', PATCH = '#7f9099', WOOD = '#5b4531', ROPE = '#a88d5a', DARK = '#1c1a18', COPPER = '#8a5a3a', IRON = '#4b4a48', STRAW = '#b79a58', RUST = '#8a4b2c', RUST_PALE = '#a5663a';
@@ -23,8 +24,11 @@ const PEG: readonly [number, number] = [-8.95, 3.75];
 export class Camp {
   readonly group = new THREE.Group();
   /** Point au sol devant la trappe, et la trappe elle-même. */
-  readonly hatchFoot = new THREE.Vector3();
-  readonly hatchMouth = new THREE.Vector3();
+  readonly hatchFoot: THREE.Vector3;
+  readonly hatchMouth: THREE.Vector3;
+  /** Trappes des géants lointains, par nom de géant. */
+  readonly far: ReadonlyMap<string, Hatch>;
+  private hatch: Hatch;
   readonly tentAt: THREE.Vector3;
   /** Où l'on s'assoit sur le banc. */
   readonly benchAt: THREE.Vector3;
@@ -34,9 +38,6 @@ export class Camp {
   readonly corners: THREE.Vector3[];
   private sail = new THREE.Group();
   private remains: THREE.Mesh;
-  private door = new THREE.Group();
-  private moss: THREE.Mesh;
-  private wide = 0;
 
   constructor(world: World) {
     const { x, z } = CLEARING.tent;
@@ -109,25 +110,10 @@ export class Camp {
     this.sail.add(shadeSail(this.corners));
     this.group.add(this.sail);
 
-    // Trappe : l'ancien hublot du ventre, qui bascule sur le côté.
-    const { belly } = world.sleeper;
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), new THREE.MeshBasicMaterial({ color: DARK }));
-    hole.position.z = 0.118;
-    this.door.position.set(-0.52, 0, 0.12);
-    solid(new MeshBuilder().cylinder(0.53, 0.53, 0.09, 10, COPPER, { at: [0.52, 0, 0.05], rot: [Math.PI / 2, 0, 0] })
-      .cylinder(0.3, 0.3, 0.05, 8, IRON, { at: [0.52, 0, 0.1], rot: [Math.PI / 2, 0, 0] })
-      .box(0.09, 0.3, 0.09, IRON, { at: [0.86, 0, 0.13] })
-      .cylinder(0.06, 0.06, 0.5, 5, IRON, { at: [0, 0, 0.03] }), this.door, { moss: 0.5 });
-    const cover = new LeafCloud(createRng(31));
-    cover.blob(new THREE.Vector3(0, 0.02, 0.2), 0.62, 90, ['#5f7030', '#7a8430', '#4c6428'], 0.35, 0.34);
-    this.moss = new THREE.Mesh(cover.build(), styledMaterial({ foliage: true, wither: true, flutter: false, grain: 0.05 }));
-    this.moss.castShadow = true;
-    belly.add(hole, this.door, this.moss);
-    belly.updateWorldMatrix(true, false);
-    belly.getWorldPosition(this.hatchMouth);
-    const out = this.hatchMouth.clone().sub(world.sleeper.group.position).setY(0).normalize();
-    this.hatchFoot.copy(world.sleeper.group.position).addScaledVector(out, 2.75);
-    this.hatchFoot.y = world.groundAt(this.hatchFoot.x, this.hatchFoot.z);
+    this.hatch = new Hatch(world, world.sleeper);
+    this.hatchFoot = this.hatch.foot;
+    this.hatchMouth = this.hatch.mouth;
+    this.far = new Map(world.giants.slice(1).map((g) => [g.giant.id, new Hatch(world, g)]));
   }
 
   /** À l'abri sous la voile ? */
@@ -139,10 +125,48 @@ export class Camp {
     return Math.min(u, v, 1 - u - v) > 0.07;
   }
 
-  update(dt: number, camp: { hatch: boolean; tent: boolean }, open: boolean) {
+  /** `open` : la trappe ouverte en ce moment, « maison » ou le nom d'un géant. */
+  update(dt: number, camp: { hatch: boolean; tent: boolean }, hatches: readonly string[], open: string | null) {
     this.sail.visible = camp.tent;
     this.remains.visible = !camp.tent;
-    this.moss.visible = !camp.hatch;
+    this.hatch.update(dt, camp.hatch, open === 'maison');
+    for (const [id, hatch] of this.far) hatch.update(dt, hatches.includes(id), open === id);
+  }
+}
+
+/** Trappe d'un géant : l'ancien hublot du ventre, qui bascule sur le côté, sous un bouchon de mousse. */
+export class Hatch {
+  readonly foot = new THREE.Vector3();
+  readonly mouth = new THREE.Vector3();
+  private door = new THREE.Group();
+  private moss: THREE.Mesh;
+  private wide = 0;
+
+  constructor(world: World, sleeper: Sleeper) {
+    const { belly, group } = sleeper;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), new THREE.MeshBasicMaterial({ color: DARK }));
+    hole.position.z = 0.118;
+    this.door.position.set(-0.52, 0, 0.12);
+    const lid = new THREE.Mesh(new MeshBuilder().cylinder(0.53, 0.53, 0.09, 10, COPPER, { at: [0.52, 0, 0.05], rot: [Math.PI / 2, 0, 0] })
+      .cylinder(0.3, 0.3, 0.05, 8, IRON, { at: [0.52, 0, 0.1], rot: [Math.PI / 2, 0, 0] })
+      .box(0.09, 0.3, 0.09, IRON, { at: [0.86, 0, 0.13] })
+      .cylinder(0.06, 0.06, 0.5, 5, IRON, { at: [0, 0, 0.03] }).build(), styledMaterial({ grain: 0.16, moss: 0.5 }));
+    lid.castShadow = lid.receiveShadow = true;
+    this.door.add(lid);
+    const cover = new LeafCloud(createRng(31));
+    cover.blob(new THREE.Vector3(0, 0.02, 0.2), 0.62, 90, ['#5f7030', '#7a8430', '#4c6428'], 0.35, 0.34);
+    this.moss = new THREE.Mesh(cover.build(), styledMaterial({ foliage: true, wither: true, flutter: false, grain: 0.05 }));
+    this.moss.castShadow = true;
+    belly.add(hole, this.door, this.moss);
+    belly.updateWorldMatrix(true, false);
+    belly.getWorldPosition(this.mouth);
+    const out = this.mouth.clone().sub(group.position).setY(0).normalize();
+    this.foot.copy(group.position).addScaledVector(out, 2.75);
+    this.foot.y = world.groundAt(this.foot.x, this.foot.z);
+  }
+
+  update(dt: number, cleared: boolean, open: boolean) {
+    this.moss.visible = !cleared;
     this.wide = damp(this.wide, open ? 1 : 0, 6, dt);
     this.door.rotation.y = -this.wide * 2.1;
   }

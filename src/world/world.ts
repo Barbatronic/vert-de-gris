@@ -8,7 +8,9 @@ import { createGrass } from './grass';
 import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
 import { PowerLine, Sleeper, createRuins } from './relics';
+import { Scenery, Snag } from './scenery';
 import { createSky } from './sky';
+import { Threads } from './threads';
 import { createVapour } from './vapour';
 import { Terrain, WALK_RADIUS } from './terrain';
 
@@ -24,6 +26,8 @@ export class World {
   readonly power: PowerLine;
   readonly motes: THREE.Points;
   readonly flora: Flora;
+  private scenery: Scenery;
+  private threads: Threads;
   private grass: THREE.Mesh;
   private blades: number;
   private water: THREE.Mesh[];
@@ -47,11 +51,24 @@ export class World {
     const rocks = createRocks(this.terrain, seed);
     this.flora = new Flora(this.terrain, quality.leaves);
     const ruins = createRuins(this.terrain);
-    this.obstacles = this.fixed = [...rocks.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
+    this.scenery = new Scenery(this.terrain);
+    this.threads = new Threads(this.terrain);
+    this.group.add(this.scenery.group, this.threads.mesh);
+    this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
     this.group.add(
       createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = createGrass(this.terrain, quality.grass)), rocks.group, this.flora.group, ruins.mesh,
       ...this.giants.map((g) => g.group), this.power.group, ...(this.water = createWater(this.terrain)), createShafts(quality.shafts), this.motes,
     );
+  }
+
+  /** Troncs cassés de la forêt : la chouette s'y pose. */
+  get snags(): readonly Snag[] {
+    return this.scenery.snags;
+  }
+
+  /** Ce qui bouge dans le décor. */
+  animate(dt: number) {
+    this.scenery.update(dt);
   }
 
   /** Part des brins d'herbe à dessiner, de 0 à 1. */
@@ -94,6 +111,7 @@ export class World {
   /** Met le décor en accord avec l'écosystème. */
   grow(eco: Eco) {
     this.flora.touch();
+    this.threads.weave(eco);
     const trunks = eco.plants.filter((p) => HABITS[p.kind].tree && p.g > 0.3);
     const sign = trunks.map((p) => `${p.id}:${p.g.toFixed(1)}`).join();
     if (sign === this.trunks) return;

@@ -18,6 +18,7 @@ import { DayCycle } from './render/day-cycle';
 import { Tree, isTree } from './gameplay/trees';
 import { Subject, isAnimal } from './gameplay/intro';
 import { drawAnimal, drawPlant, drawTree, photographItems } from './render/icons';
+import { Climate } from './world/climate';
 import { SKIES, Weather } from './render/weather';
 import { GameData, QUALITIES, slim } from './settings';
 import { World } from './world/world';
@@ -45,6 +46,7 @@ export class Game {
   private companion: Companion;
   readonly gameplay: Gameplay;
   readonly weather: Weather;
+  private climate = new Climate();
   readonly steady = new Steady();
   readonly icons: ReturnType<typeof photographItems>;
   private mouse: MousePlay;
@@ -282,6 +284,8 @@ export class Game {
     atmosphere.uCompanion.value.copy(companion.position);
     atmosphere.uCam.value.copy(this.camera.position);
     const mood = this.cycle.update(this.hour, orbit.focus, { ...this.weather.now, flash: this.weather.flash });
+    this.climate.update(dt, player.position, this.cycle.light);
+    this.world.animate(dt);
     this.pipeline.outline.scene = this.world.flora.silhouette;
     this.pipeline.outline.power = this.gameplay.outlined;
     this.pipeline.exposure = mood.exposure;
@@ -598,7 +602,7 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
 
   /** Dessus de la malle à l'écran, de 0 à 1. */
   companionOnScreen() {
-    const p = (this.gameplay.bagOpen && this.gameplay.bagAway ? this.gameplay.camp.hatchMouth : this.companion.position).clone();
+    const p = (this.gameplay.bagOpen && this.gameplay.bagAway ? this.gameplay.hatchMouth : this.companion.position).clone();
     p.y += 1.45;
     p.project(this.camera);
     const row = (q: THREE.Vector3, up: number) => 0.5 - q.clone().setY(q.y + up).project(this.camera).y * 0.5;

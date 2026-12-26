@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { createRng } from '@shared/rng';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Bush, Species, isBush } from '../gameplay/species';
+import { Bush, Mushroom, Species, isBush, isMushroom } from '../gameplay/species';
 import { LeafCloud } from './leaf-cloud';
 
 const STEM = '#5d7030', LEAF = '#718a3c';
@@ -12,6 +12,7 @@ const STEM = '#5d7030', LEAF = '#718a3c';
  * `full` : le beau pied qu'on observe et qu'on cueille ; sinon une version légère pour le décor.
  */
 export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean): THREE.BufferGeometry {
+  if (isMushroom(species)) return buildMushroom(species, full);
   if (isBush(species)) return full ? mergeGeometries([buildBush(species), buildBerries(species)]) : buildBush(species);
   const b = new MeshBuilder();
   switch (species) {
@@ -143,6 +144,38 @@ export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean):
     }
   }
   return b.build();
+}
+
+/** Champignons, en petite famille : un grand et deux petits. `full` : avec la lueur de la chantournelle. */
+function buildMushroom(kind: Mushroom, full: boolean): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  for (const [x, z, s, lean] of [[0, 0, 1, 0.05], [0.2, 0.1, 0.62, -0.22], [-0.13, 0.17, 0.48, 0.28]] as const) b.group({ at: [x, 0, z], rot: [lean, x * 5, lean * 0.6], scale: s }, () => {
+    if (kind === 'aimanite') {
+      b.lathe([[0.075, -0.03], [0.05, 0.12], [0.042, 0.3]], 7, '#e9e0c8').add(new THREE.TorusGeometry(0.058, 0.016, 4, 9).rotateX(Math.PI / 2), '#d8cba8', { at: [0, 0.22, 0] });
+      b.lathe([[0.03, 0.3], [0.19, 0.27], [0.205, 0.31], [0.15, 0.4], [0.07, 0.45], [0, 0.46]], 10, '#c8322a');
+      for (const [a, d, r] of [[0.4, 0.07, 0.03], [1.9, 0.12, 0.028], [3.3, 0.08, 0.026], [4.4, 0.15, 0.024], [5.6, 0.13, 0.03]]) b.ball(r, '#f3eddc', { at: [Math.cos(a) * d, 0.462 - d * d * 4.2, Math.sin(a) * d], scale: [1, 0.55, 1] }, 0);
+    } else if (kind === 'roulemelle') {
+      b.lathe([[0.06, -0.03], [0.034, 0.2], [0.03, 0.44]], 6, '#cdb890').add(new THREE.TorusGeometry(0.05, 0.018, 4, 8).rotateX(Math.PI / 2), '#8d9aa0', { at: [0, 0.33, 0] });
+      b.lathe([[0.03, 0.43], [0.25, 0.42], [0.27, 0.45], [0.2, 0.49], [0.06, 0.515], [0, 0.53]], 12, '#c0a272').cylinder(0.05, 0.075, 0.03, 8, '#7d5b38', { at: [0, 0.525, 0] });
+      for (let i = 0; i < 10; i++) b.ball(0.024, '#aeb9bd', { at: [Math.cos(i * 0.628) * 0.255, 0.43, Math.sin(i * 0.628) * 0.255] }, 0);
+    } else {
+      b.lathe([[0.045, -0.03], [0.036, 0.12], [0.07, 0.24], [0.17, 0.36], [0.215, 0.375]], 9, '#d99a2c');
+      for (let i = 0; i < 7; i++) b.tube([[Math.cos(i * 0.9) * 0.05, 0.12, Math.sin(i * 0.9) * 0.05], [Math.cos(i * 0.9 + 0.35) * 0.1, 0.25, Math.sin(i * 0.9 + 0.35) * 0.1], [Math.cos(i * 0.9 + 0.7) * 0.2, 0.365, Math.sin(i * 0.9 + 0.7) * 0.2]], 0.011, '#a86d1c', 4, 3);
+      if (full) b.lathe([[0.2, 0.378], [0.1, 0.31], [0, 0.28]], 9, '#ffdc7a');
+    }
+  });
+  return b.build();
+}
+
+/** Creux lumineux des trois cornets de la chantournelle. */
+export function buildGlowCap(): THREE.BufferGeometry {
+  const b = new MeshBuilder();
+  for (const [x, z, s, lean] of [[0, 0, 1, 0.05], [0.2, 0.1, 0.62, -0.22], [-0.13, 0.17, 0.48, 0.28]] as const) b.group({ at: [x, 0, z], rot: [lean, x * 5, lean * 0.6], scale: s }, () => {
+    b.cylinder(0.2, 0.05, 0.05, 9, '#fff', { at: [0, 0.365, 0] });
+  });
+  const g = b.build();
+  g.deleteAttribute('color');
+  return g;
 }
 
 /** Buissons : touffes de feuilles (x, y, z, rayon), tons, bois et baies. */

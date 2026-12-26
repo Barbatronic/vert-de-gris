@@ -7,11 +7,11 @@ import { FRUITS as FRUITS_EACH } from '../gameplay/progress';
 import { thinOut, treeShape } from './plants';
 import type { Tree } from '../gameplay/trees';
 import { MeshBuilder } from '@shared/mesh-builder';
-import { isBush } from '../gameplay/species';
-import { buildBerries, buildGlowStem, buildSpecies, buildTuft, glowBulb } from './species-models';
+import { isBush, isMushroom } from '../gameplay/species';
+import { buildBerries, buildGlowCap, buildGlowStem, buildSpecies, buildTuft, glowBulb } from './species-models';
 import type { Terrain } from './terrain';
 
-const HERBS_MAX = 520, TREES_MAX = 90;
+const HERBS_MAX = 520, TREES_MAX = 170;
 const THIRSTY = new THREE.Color('#c79a5c'), WELL = new THREE.Color('#ffffff'), GREY = new THREE.Color('#cfc3b2'), UNRIPE = new THREE.Color('#6f8f3a'), LOOK = new THREE.Vector3();
 const AT = new THREE.Vector3(), TURN = new THREE.Quaternion(), BEND = new THREE.Quaternion(), AXIS = new THREE.Vector3(), SCALE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -64,6 +64,11 @@ export class Flora {
         const fruits = many(buildBerries(kind), soft, HERBS_MAX);
         fruits.castShadow = false;
         return { kind, body: many(buildSpecies(kind, false), soft, HERBS_MAX), fruits };
+      }
+      if (kind === 'chantournelle') {
+        const bulbs = many(buildGlowCap(), new THREE.MeshBasicMaterial({ fog: false }), 60);
+        bulbs.castShadow = bulbs.receiveShadow = false;
+        return { kind, body: many(buildSpecies(kind, false), soft, HERBS_MAX), bulbs };
       }
       const body = many(kind === 'herbe' ? buildTuft() : buildSpecies(kind, true), soft, HERBS_MAX);
       // La filasse est partout : son ombre coûterait autant qu'elle, pour presque rien.
@@ -197,7 +202,11 @@ export class Flora {
         batch.fruits.setMatrixAt(f, m);
         batch.fruits.setColorAt(f, color.copy(UNRIPE).lerp(WELL, smoothstep(0.5, 1, p.fruit!)));
       }
-      if (batch.bulbs) {
+      if (batch.bulbs && kindGlows(p.kind)) {
+        batch.bulbs.setMatrixAt(i, m);
+        const lit = smoothstep(0.6, 1, p.g) * (0.12 + atmosphere.uNight.value * 1.5);
+        batch.bulbs.setColorAt(i, color.setRGB(0.5 + lit * 1.7, 0.3 + lit * 1.02, 0.08 + lit * 0.3));
+      } else if (batch.bulbs) {
         batch.bulbs.setMatrixAt(i, m);
         // Sa lumière faiblit avec elle.
         const ready = smoothstep(0.7, 1, p.g) * (1 - thirst * 0.85), night = 0.55 + atmosphere.uNight.value * 0.9;
@@ -259,7 +268,10 @@ function show(mesh: THREE.InstancedMesh, count: number) {
 }
 
 /** Échelle d'un pied selon sa croissance. */
+const kindGlows = (kind: Kind) => kind === 'chantournelle';
+
 export function plantSize(p: Plant) {
+  if (isMushroom(p.kind)) return 1.35 * lerp(0.2, 1, Math.min(1, p.g));
   if (HABITS[p.kind].tree) return lerp(0.1, 1.12, Math.min(1.1, p.g));
   return (p.kind === 'quenouille' ? 1 : 1.45) * lerp(0.16, 1, Math.sqrt(Math.min(1, p.g)));
 }

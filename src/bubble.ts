@@ -4,9 +4,12 @@ import { Game } from './game';
 import { RECIPES, canCraft, hasRoom, needsOf } from './gameplay/crafting';
 import { CHEST, CHEST_SLOTS, HAND, ITEMS, Item, Stack, countOf } from './gameplay/inventory';
 
-const BOTH = 'Double-clic ou double appui : passe un objet de la malle au grand coffre, ou l\'inverse.';
+const BOTH = 'Double-clic ou double appui : d\'un coffre à l\'autre.';
 const AWAY = 'La malle dort là-bas. Double-clic ou double appui : du grand coffre à la main, ou l\'inverse.';
 const HELP = 'Glisse un objet pour le ranger, ou hors de la bulle pour le poser au sol.';
+
+/** Case de la malle elle-même, ni la main, ni le grand coffre. */
+const inBag = (i: number) => i >= 0 && i < CHEST && i !== HAND;
 
 /**
  * Bulle de la malle. Souris : glisser, ou cliquer pour prendre puis cliquer pour poser.
@@ -45,7 +48,7 @@ export class Bubble {
       slot.className = 'slot';
       slot.setAttribute('role', 'option');
       slot.dataset.slot = String(i);
-      (i === HAND ? document.getElementById('hand')! : i < HAND ? grid : store).append(slot);
+      (i === HAND ? document.getElementById('hand')! : i < CHEST ? grid : store).append(slot);
       this.slots.push(slot);
     }
     this.layer.addEventListener('pointerdown', (e) => this.down(e));
@@ -178,7 +181,7 @@ export class Bubble {
     let best = -1, score = Infinity;
     this.slots.forEach((slot, i) => {
       const r = slot.getBoundingClientRect();
-      if (i === this.focus || !r.width || (this.workshop && i >= HAND) || (this.away && i < HAND)) return;
+      if (i === this.focus || !r.width || (this.workshop && i >= HAND) || (this.away && inBag(i))) return;
       const dx = r.x + r.width / 2 - here.x - here.width / 2, dy = r.y + r.height / 2 - here.y - here.height / 2;
       const along = side ? dx * Math.sign(x) : dy * Math.sign(y), across = Math.abs(side ? dy : dx);
       if (along < 6 || (side && across > r.height * 0.8 && i !== HAND)) return;
@@ -191,25 +194,28 @@ export class Bubble {
   }
 
   private draw() {
-    const { progress, chestOpen } = this.game.gameplay, bag = [...progress.bag, ...progress.chest];
+    const { progress, chestOpen } = this.game.gameplay, bag = [...progress.bag, ...Array.from({ length: CHEST - progress.bag.length }, () => null), ...progress.chest];
     const shown = this.hovered >= 0 ? this.hovered : this.focus;
     const state = JSON.stringify([bag, this.game.gameplay.chestOpen, this.carried?.from, shown, this.hovered, this.workshop]);
     if (state === this.drawn) return;
     this.drawn = state;
+    // Les rangées des géants pas encore rejoints ne se montrent pas.
+    this.slots.forEach((slot, i) => (slot.hidden = i < CHEST && i >= progress.bag.length));
+    this.bubble.classList.toggle('many', progress.bag.length > HAND + 5);
     if (this.workshop) return this.drawWorkshop(shown);
     this.slots.forEach((slot, i) => {
       slot.classList.remove('missing');
-      const stack = this.away && i < HAND ? null : bag[i];
+      const stack = this.away && inBag(i) ? null : bag[i];
       slot.innerHTML = '';
       if (stack) slot.append(...this.picture(stack));
       slot.classList.toggle('lifted', this.carried?.from === i);
       slot.classList.toggle('focus', shown === i);
       slot.setAttribute('aria-selected', String(shown === i));
-      const place = i === HAND ? 'En main' : i < HAND ? `Case ${i + 1}` : `Grand coffre, case ${i - HAND}`;
+      const place = i === HAND ? 'En main' : i < CHEST ? `Case ${i < HAND ? i + 1 : i}` : `Grand coffre, case ${i - CHEST + 1}`;
       slot.setAttribute('aria-label', stack ? `${place} : ${ITEMS[stack.item].name}, ${stack.count}` : `${place} : vide`);
     });
-    const about = this.carried ? bag[this.carried.from] : this.away && shown < HAND ? null : bag[shown];
-    this.name.textContent = about ? ITEMS[about.item].name : shown === HAND ? 'En main' : shown > HAND ? 'Le grand coffre' : 'La malle';
+    const about = this.carried ? bag[this.carried.from] : this.away && inBag(shown) ? null : bag[shown];
+    this.name.textContent = about ? ITEMS[about.item].name : shown === HAND ? 'En main' : shown >= CHEST ? 'Le grand coffre' : 'La malle';
     this.text.textContent = about ? ITEMS[about.item].text : shown === HAND ? 'Dépose ici ce que tu veux porter toi-même.' : this.away ? AWAY : chestOpen ? BOTH : HELP;
   }
 
@@ -258,7 +264,7 @@ export class Bubble {
     if ((e.target as HTMLElement).closest('button')) return;
     e.preventDefault();
     const index = this.slotAt(e);
-    if (this.away && index >= 0 && index < HAND) return this.release();
+    if (this.away && inBag(index)) return this.release();
     if (index >= 0) {
       // Au doigt, pas de survol : le premier appui montre la recette, le second la lance.
       if (this.workshop && e.pointerType === 'touch' && this.focus !== index) {

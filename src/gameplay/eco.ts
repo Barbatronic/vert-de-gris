@@ -5,9 +5,10 @@
  * d'autres plantes ; et plus l'ensemble est équilibré, plus la vie déborde sur la terre sèche.
  * Le jeu et le labo de réglage font tourner exactement ce même code.
  */
-import { SPECIES_NAMES, Species, isBush } from './species';
+import { MUSHROOMS, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
 import { TREE_NAMES, Tree } from './trees';
-import { GIANTS, PONDS, giantAt } from '../world/clearing';
+import { createRng } from '@shared/rng';
+import { GIANTS, PONDS, PYLONS, giantAt, homeland, toRoad } from '../world/clearing';
 
 /** Côté d'une case de sol, en mètres, et nombre de cases par côté. */
 export const CELL = 2, SIZE = 96;
@@ -55,6 +56,8 @@ export interface Eco {
   news?: number;
   /** Endroit repéré en peignant : l'espèce attendue y viendra de préférence, et plus tôt. */
   wish?: { kind: Kind; x: number; z: number };
+  /** Les vieux troncs de la forêt de l'est sont en place. */
+  forest?: boolean;
   /** Géants réveillés, en plus de celui de la maison : leur terre redevient un refuge. */
   woken?: string[];
 }
@@ -119,8 +122,10 @@ export interface Habit {
   /** Ne vient d'elle-même que lorsqu'il y a assez d'insectes et d'oiseaux. */
   after?: { insects?: number; birds?: number };
   /** Pousse seulement au bord de l'eau, ou à l'ombre d'un arbre. */
-  needs?: 'eau' | 'ombre';
+  needs?: 'eau' | 'ombre' | 'bois';
 }
+
+const SPORE: Habit = { radius: 2.8, power: 0.16, soil: 0, grow: 0.035, span: 1.8, seeds: 0, fling: 0, by: 'vent', nectar: 0, needs: 'bois' };
 
 export const HABITS: Record<Kind, Habit> = {
   herbe: { radius: 2.6, power: 0.3, soil: 0.14, grow: 0.15, span: 5, seeds: 0.75, fling: 2.8, by: 'vent', nectar: 0 },
@@ -141,6 +146,10 @@ export const HABITS: Record<Kind, Habit> = {
   framboulon: { radius: 3.4, power: 0.55, soil: 0.24, grow: 0.8, span: 80, seeds: 0.1, fling: 6, by: 'oiseaux', nectar: 0.9, after: { birds: 1 } },
   myrtivet: { radius: 3.2, power: 0.5, soil: 0.38, grow: 0.8, span: 80, seeds: 0.1, fling: 5, by: 'oiseaux', nectar: 0.7, needs: 'ombre', after: { birds: 1.4 } },
   soudemure: { radius: 3.6, power: 0.65, soil: 0.1, grow: 0.9, span: 80, seeds: 0.09, fling: 8, by: 'oiseaux', nectar: 0.9, after: { birds: 1.8 } },
+  // Les champignons n'attendent rien de la terre : ils vivent du bois.
+  aimanite: { ...SPORE },
+  roulemelle: { ...SPORE },
+  chantournelle: { ...SPORE },
   tolier: { radius: 6.5, power: 0.9, soil: 0.42, grow: 2.4, span: 400, seeds: 0.16, fling: 9, by: 'oiseaux', nectar: 0.4, tree: true },
   ambrier: { radius: 6, power: 0.85, soil: 0.5, grow: 2.6, span: 400, seeds: 0.14, fling: 9, by: 'insectes', nectar: 1.6, tree: true },
   blancfut: { radius: 5.5, power: 0.8, soil: 0.3, grow: 1.8, span: 400, seeds: 0.2, fling: 13, by: 'vent', nectar: 0, tree: true },
@@ -161,6 +170,7 @@ const BUSH_BANDS: readonly [Kind, number, number, Kind][] = [['framboulon', 14, 
 const FAR = 42;
 /** Espèces d'un seul biome, et le géant qui veille dessus. */
 const homeOf = new Map<Kind, string>(GIANTS.flatMap((g) => [[g.tree, g.id], ...(g.flower ? [[g.flower, g.id]] : [])] as [Kind, string][]));
+for (const kind of MUSHROOMS) homeOf.set(kind, 'est');
 /** Pied du géant : le centre des bandes. */
 const CENTRE = { x: -5, z: -7 };
 const bandOf = new Map(([...BANDS, ...BUSH_BANDS] as const).map(([kind, near, far]) => [kind, { near, far }]));
@@ -209,7 +219,9 @@ export const ripe = (p: Plant) => p.g >= 1 && !p.dead;
  */
 export function thirstOf(eco: Eco, p: Plant): number {
   if (p.dead) return 0;
-  const need = HABITS[p.kind].soil, t = (need * 1.02 - lifeAt(eco, p.x, p.z)) / (need * 0.47);
+  const need = HABITS[p.kind].soil;
+  if (!need) return 0;
+  const t = (need * 1.02 - lifeAt(eco, p.x, p.z)) / (need * 0.47);
   return Math.min(1, Math.max(0, t));
 }
 
@@ -263,7 +275,8 @@ export function balanceOf(eco: Eco, rules: Rules): Balance {
   const counts = new Map<Kind, number>();
   let nectar = 0, herbs = 0;
   for (const p of eco.plants) {
-    if (!ripe(p)) continue;
+    // Les champignons vont et viennent : ils ne disent rien de l'équilibre.
+    if (!ripe(p) || isMushroom(p.kind)) continue;
     counts.set(p.kind, (counts.get(p.kind) ?? 0) + 1);
     nectar += HABITS[p.kind].nectar;
     if (p.kind !== 'herbe' && !isTreeKind(p.kind)) herbs++;
@@ -289,9 +302,20 @@ export const driveOf = (balance: number, rules: Rules) => Math.min(1, Math.max(0
 // --- Le temps passe -------------------------------------------------------------
 
 export interface Sprout { kind: Kind; x: number; z: number; by: Habit['by'] | 'terre' }
-export interface Around { /** Gîtes à insectes et mangeoires garnies posés par le joueur. */ gites: number; feeders: number; /** Fleurs mûres du champ. */ beds: number; /** Mares en eau. */ ponds?: number; /** Buttes cultivées : elles nourrissent aussi la terre. */ field?: { x: number; z: number; g: number }[] }
+export interface Around { /** Gîtes à insectes et mangeoires garnies posés par le joueur. */ gites: number; feeders: number; /** Fleurs mûres du champ. */ beds: number; /** Mares en eau. */ ponds?: number; /** Pluie, ou terre encore mouillée, de 0 à 1. */ wet?: number; /** Buttes cultivées : elles nourrissent aussi la terre. */ field?: { x: number; z: number; g: number }[] }
 const ALONE: Around = { gites: 0, feeders: 0, beds: 0 };
-const MAX_PLANTS = 1500, MAX_TREES = 240;
+const MAX_PLANTS = 1500, MAX_TREES = 330, MAX_MUSHROOMS = 46;
+
+/** Le caractère de chaque biome : le sud pousse vite, l'ouest sème loin, la forêt de l'est garde son humidité. */
+export const NATURE: Record<string, { grow: number; fling: number; dry: number; apart: number }> = {
+  maison: { grow: 1, fling: 1, dry: 1, apart: 4.6 },
+  sud: { grow: 1.35, fling: 1, dry: 1, apart: 4.6 },
+  ouest: { grow: 1, fling: 1.7, dry: 1.15, apart: 5.2 },
+  est: { grow: 1, fling: 0.7, dry: 0.55, apart: 3.1 },
+};
+/** Vitesse à laquelle chaque case sèche. Les biomes ne bougent pas : calculé une fois. */
+let drying: Float32Array | null = null;
+const dryingOf = () => (drying ??= Float32Array.from({ length: SIZE * SIZE }, (_, k) => NATURE[homeland(((k % SIZE) + 0.5) * CELL - HALF, (Math.floor(k / SIZE) + 0.5) * CELL - HALF)].dry));
 
 const cover = new Float64Array(SIZE * SIZE), crowdHere = new Uint16Array(SIZE * SIZE), shaded = new Uint8Array(SIZE * SIZE), hedged = new Uint8Array(SIZE * SIZE);
 
@@ -347,12 +371,12 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   // Le sol suit ses plantes, et déborde un peu sur ses voisins si l'ensemble est équilibré.
   const drive = driveOf(balanceOf(eco, rules).total, rules);
   const spill = rules.radiate * (0.3 + 0.7 * drive);
-  const before = life.slice();
+  const before = life.slice(), slow = dryingOf(), wet = around.wet ?? 0;
   for (let k = 0; k < life.length; k++) {
     const i = k % SIZE;
     const near = Math.max(i ? before[k - 1] : 0, i < SIZE - 1 ? before[k + 1] : 0, before[k - SIZE] ?? 0, before[k + SIZE] ?? 0);
     const goal = Math.max(1 - Math.exp(-1.7 * cover[k]), near * spill, floor[k]);
-    const rate = goal > before[k] ? rules.soilUp : rules.soilDown * (1 - 0.75 * Math.min(1, hedged[k] / HEDGE));
+    const rate = goal > before[k] ? rules.soilUp : rules.soilDown * slow[k] * (1 - 0.75 * Math.min(1, hedged[k] / HEDGE));
     life[k] = before[k] + (goal - before[k]) * Math.min(1, rate * dt);
     if (life[k] < 0.004) life[k] = 0;
   }
@@ -381,14 +405,18 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     return true;
   };
 
+  // Sous terre, les fils des champignons nourrissent les arbres voisins.
+  const caps = plants.filter((p) => isMushroom(p.kind));
+  const fed = (p: Plant) => caps.some((c) => c.g >= 1 && Math.hypot(c.x - p.x, c.z - p.z) < THREAD);
+
   // Chaque plante grandit, se ressème, vieillit.
   for (let n = plants.length - 1; n >= 0; n--) {
     const p = plants[n], h = HABITS[p.kind];
     if (p.dead) continue;
-    const soil = life[cellOf(p.x, p.z)] ?? 0;
+    const soil = life[cellOf(p.x, p.z)] ?? 0, nature = NATURE[homeland(p.x, p.z)], boost = nature.grow * (h.tree && caps.length && fed(p) ? 1.7 : 1);
     p.age += dt;
     if (h.tree) {
-      const wood = (p.wood ?? 1) + (dt / rules.branchDays) * Math.min(1, soil * 1.4) * (p.wood! < 0.12 ? -0.6 : 1);
+      const wood = (p.wood ?? 1) + (dt / rules.branchDays) * Math.min(1, soil * 1.4) * boost * (p.wood! < 0.12 ? -0.6 : 1);
       p.wood = Math.min(1, Math.max(0, wood));
       // Trop dépouillé, il ne repart plus : il sèche debout.
       if (p.wood <= 0) {
@@ -397,11 +425,11 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
       }
     }
     if (soil < h.soil * 0.55) p.g -= dt * (h.tree ? 0.25 : 1.6);
-    else if (p.g < 1) p.g = Math.min(1, p.g + (dt / (h.grow * (p.cut ? 5 : 1))) * rules.growth * (0.35 + 0.65 * Math.min(1, soil * 1.3)));
+    else if (p.g < 1) p.g = Math.min(1, p.g + (dt / (h.grow * (p.cut ? 5 : 1))) * boost * rules.growth * (0.35 + 0.65 * Math.min(1, soil * 1.3)));
     if (p.g <= 0 || p.age > h.span * (0.7 + ((p.id * 7919) % 100) / 166)) {
       if (h.tree && p.g > 0) p.dead = true;
       // Morte de vieillesse sur une bonne terre : sa graine repart presque toujours au même endroit.
-      else if (p.kind !== 'herbe' && p.g > 0 && soil >= h.soil && rng() < rules.reborn) {
+      else if (p.kind !== 'herbe' && p.g > 0 && soil >= h.soil && (!isMushroom(p.kind) || wet > 0.3) && rng() < rules.reborn) {
         p.g = 0.04;
         p.age = 0;
         delete p.fruit;
@@ -415,9 +443,17 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     if (isBush(p.kind)) p.fruit = Math.min(1, (p.fruit ?? 0) + (dt / BERRY_DAYS) * (0.5 + 0.5 * pollen));
     const help = h.by === 'vent' ? 1 : h.by === 'insectes' ? pollen : 0.1 + 0.9 * carried;
     if (rng() < h.seeds * rules.seeds * help * (0.3 + 0.7 * drive) * dt) {
-      const a = rng() * Math.PI * 2, d = 0.7 + rng() * h.fling * rules.reach;
+      const a = rng() * Math.PI * 2, d = 0.7 + rng() * h.fling * nature.fling * rules.reach;
       sprout(p.kind, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, h.by);
     }
+  }
+
+  // Après la pluie, les champignons sortent au pied des troncs de la forêt, vivants ou morts.
+  if (caps.length < MAX_MUSHROOMS) for (const p of plants.filter((t) => HABITS[t.kind].tree && t.g > 0.4 && homeland(t.x, t.z) === 'est')) {
+    if (rng() >= (0.02 + 0.98 * wet) * 5 * dt) continue;
+    const kind = MUSHROOMS[Math.floor(rng() * MUSHROOMS.length)], a = rng() * Math.PI * 2, d = 0.75 + rng() * 1.1;
+    const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;
+    if (homeland(x, z) === 'est' && sprout(kind, x, z, 'terre') && !met.includes(kind)) met.push(kind);
   }
 
   // Les graines endormies se réveillent quand la terre redevient bonne.
@@ -433,7 +469,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     life.forEach((l, k) => l > 0.12 && alive.push(k));
     if (alive.length) {
       const k = alive[Math.floor(rng() * alive.length)];
-      const able = bare ? (['herbe', 'lueur'] as const) : KINDS.filter((kind) => met.includes(kind) && welcomes(eco, kind, rules));
+      const able = bare ? (['herbe', 'lueur'] as const) : KINDS.filter((kind) => !isMushroom(kind) && met.includes(kind) && welcomes(eco, kind, rules));
       const kind = able[Math.floor(rng() * able.length)];
       sprout(kind, ((k % SIZE) + rng()) * CELL - HALF, (Math.floor(k / SIZE) + rng()) * CELL - HALF, 'vent');
     } else if (rng() < 0.5) {
@@ -482,16 +518,21 @@ export function bandCells(eco: Eco, kind: Kind, rules: Rules, site: Site = OPEN_
   return { ready, dry };
 }
 
+/** Distance à laquelle un champignon tient à un arbre, puis à laquelle ses fils le nourrissent. */
+export const THREAD = 4.5;
+const onWood = (eco: Eco, x: number, z: number) => eco.plants.some((p) => HABITS[p.kind].tree && p.g > 0.3 && Math.hypot(p.x - x, p.z - z) < 2.4);
+
 /** Une graine prendrait-elle ici ? */
 export function canGrow(eco: Eco, kind: Kind, x: number, z: number, rules: Rules, site: Site = OPEN_SITE): boolean {
   const h = HABITS[kind], cell = cellOf(x, z);
   if (cell < 0 || eco.life[cell] < h.soil || !site.free(x, z, !!h.tree)) return false;
   if (h.needs === 'eau' && !site.shore(x, z)) return false;
+  if (h.needs === 'bois' && !onWood(eco, x, z)) return false;
   let here = 0, shade = false;
   for (const p of eco.plants) {
     const d = Math.hypot(p.x - x, p.z - z);
     if (h.tree) {
-      if (HABITS[p.kind].tree && d < 4.6) return false;
+      if (HABITS[p.kind].tree && d < NATURE[homeland(x, z)].apart) return false;
     } else if (d < 0.55) return false;
     if (!HABITS[p.kind].tree && cellOf(p.x, p.z) === cell) here++;
     if (HABITS[p.kind].tree && !p.dead && p.g > 0.5 && d < 5) shade = true;
@@ -503,7 +544,7 @@ export function canGrow(eco: Eco, kind: Kind, x: number, z: number, rules: Rules
 // --- Gestes du joueur -------------------------------------------------------------
 
 /** Pourquoi une graine ne prendrait pas ici ; `ok` si tout va bien. */
-export type Soil = 'ok' | 'sec' | 'plante' | 'butte' | 'obstacle' | 'eau' | 'limite';
+export type Soil = 'ok' | 'souche' | 'sec' | 'plante' | 'butte' | 'obstacle' | 'eau' | 'limite';
 
 /** Écart à garder avec une plante déjà là, pour semer. */
 export const roomAround = (kind: Kind) => (HABITS[kind].tree ? 0.9 : 0.5);
@@ -511,6 +552,7 @@ export const roomAround = (kind: Kind) => (HABITS[kind].tree ? 0.9 : 0.5);
 export function checkSow(eco: Eco, kind: Kind, x: number, z: number, site: Site = OPEN_SITE): Soil {
   const h = HABITS[kind];
   if (h.needs === 'eau' && !site.shore(x, z)) return 'eau';
+  if (h.needs === 'bois' && !onWood(eco, x, z)) return 'souche';
   if (lifeAt(eco, x, z) < h.soil * 0.7) return 'sec';
   if (eco.plants.some((p) => Math.hypot(p.x - x, p.z - z) < roomAround(p.kind))) return 'plante';
   return site.free(x, z, !!h.tree) ? 'ok' : 'obstacle';
@@ -577,9 +619,10 @@ export function newEco(rng: () => number): Eco {
   // Arbres morts dans la plaine : un peu de bois, et plus rien d'autre.
   deadwood(eco, rng, 12, 42, 24);
   deadwood(eco, rng, 46, 88, 54);
+  oldForest(eco, createForestDice());
   for (let n = 0; n < 90; n++) {
     const a = rng() * Math.PI * 2, r = 9 + Math.sqrt(rng()) * 34;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, fit = KINDS.filter((k) => inBand(k, x, z)), kind = fit[Math.floor(rng() * fit.length)];
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, fit = KINDS.filter((k) => !isMushroom(k) && inBand(k, x, z)), kind = fit[Math.floor(rng() * fit.length)];
     if (!isTreeKind(kind) || rng() < 0.45) eco.bank.push({ kind, x, z });
   }
   // Le sol part déjà en accord avec ses plantes.
@@ -598,6 +641,23 @@ export function deadwood(eco: Eco, rng: () => number, from: number, to: number, 
     n++;
   }
 }
+
+/** La forêt de l'est : des dizaines de grands fûts morts, serrés, qui n'attendent que la pluie. `keep` : endroits à laisser libres. */
+export function oldForest(eco: Eco, rng: () => number, keep: readonly { x: number; z: number }[] = []) {
+  if (eco.forest) return;
+  eco.forest = true;
+  const est = GIANTS.find((g) => g.id === 'est')!;
+  for (let n = 0, tries = 0; n < 74 && tries < 3000; tries++) {
+    const a = rng() * Math.PI * 2, r = 8 + Math.sqrt(rng()) * 33, x = est.x + Math.cos(a) * r, z = est.z + Math.sin(a) * r;
+    if (Math.hypot(x, z) > 97 || homeland(x, z) !== 'est' || toRoad(x, z) < 2.4) continue;
+    if (PONDS.some((q) => Math.hypot(x - q.x, z - q.z) < q.r + 2.5) || PYLONS.some((q) => Math.hypot(x - q.x, z - q.z) < 2.5) || keep.some((q) => Math.hypot(x - q.x, z - q.z) < 2.2)) continue;
+    if (eco.plants.some((p) => Math.hypot(p.x - x, p.z - z) < (isTreeKind(p.kind) ? 3.2 : 0.9))) continue;
+    eco.plants.push({ id: eco.next++, kind: est.tree, x, z, g: 0.6 + rng() * 0.5, age: 0, wood: 0.4 + rng() * 0.4, dead: true });
+    n++;
+  }
+}
+/** Toujours la même forêt, sans toucher aux dés du reste du monde. */
+const createForestDice = () => createRng(404);
 
 /** Anciennes parties : le monde était deux fois plus étroit. On replace la terre au centre et on ajoute la plaine. */
 export function widen(eco: Eco, rng: () => number) {
