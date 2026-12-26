@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>Vert-de-gris</title>
+    <link rel="icon" href="./icone.svg" type="image/svg+xml" />
+    <meta name="description" content="Une terre stérile, un géant endormi, une seule fleur. Un jeu calme, à jouer dans le navigateur." />
+    <meta property="og:title" content="Vert-de-gris" />
+    <meta property="og:description" content="Une terre stérile, un géant endormi, une seule fleur. Un jeu calme, à jouer dans le navigateur." />
+    <meta property="og:image" content="https://barbatronic.github.io/vert-de-gris/partage.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Clairière en trois dimensions"></canvas>
+
+    <div id="title">
+      <canvas id="title-art" aria-hidden="true"></canvas>
+      <h1>Vert-de-gris</h1>
+      <span id="alpha">alpha</span>
+      <p class="touch"><kbd>Touche</kbd> pour marcher, regarder, ouvrir la malle. <kbd>Reste appuyé</kbd> pour cueillir ou semer.</p>
+      <p class="touch"><kbd>Glisse</kbd> pour tourner la vue, <kbd>pince</kbd> pour zoomer.</p>
+      <p class="keys"><kbd>Clic</kbd> marcher, regarder. <kbd>Clic maintenu</kbd> cueillir, semer. <kbd>Glisser</kbd> tourner. <kbd>Clic droit glissé</kbd> monter ou baisser la vue.</p>
+      <p class="keys">Ou <kbd>ZQSD</kbd> marcher, <kbd>Maj</kbd> courir, <kbd>Espace</kbd> sauter, <kbd>E</kbd> agir, <kbd>I</kbd> malle, <kbd>H</kbd> carnet, <kbd>R</kbd> s'asseoir.</p>
+    </div>
+
+    <span id="key" aria-hidden="true">E</span>
+    <div id="bag" inert>
+      <section id="bubble" aria-label="Malle du compagnon">
+        <canvas id="bubble-art" aria-hidden="true"></canvas>
+        <canvas id="bubble-tail" aria-hidden="true"></canvas>
+        <div id="store" role="listbox" aria-label="Grand coffre du géant"><span>Le grand coffre</span></div>
+        <div id="cases">
+          <div id="slots" role="listbox" aria-label="Cases de la malle"></div>
+          <div id="hand" role="listbox" aria-label="En main"><span>En main</span></div>
+          <button id="open-carnet" type="button">Carnet</button>
+        </div>
+        <div id="about" aria-live="polite"><strong id="item-name"></strong><p id="item-text"></p></div>
+        <button id="open-atelier" type="button">Atelier</button>
+        <button id="close-bag" type="button" aria-label="Fermer la malle"></button>
+      </section>
+      <div id="ghost" aria-hidden="true"></div>
+    </div>
+    <div id="ring" aria-hidden="true"></div>
+    <div id="spyglass" aria-hidden="true"></div>
+    <div id="seat" inert>
+      <button id="seat-paint" type="button"><kbd>E</kbd> <span>Dessiner ce que je vois</span></button>
+      <button id="seat-bag" type="button"><kbd>I</kbd> <span>Bricoler</span></button>
+      <button id="rest-turn" type="button" hidden></button>
+      <button id="rest-one" type="button" hidden>Une journée</button>
+      <button id="rest-two" type="button" hidden>Deux jours</button>
+      <button id="seat-rest" type="button" hidden>Se reposer</button>
+      <button id="seat-rise" type="button"><kbd>R</kbd> <span>Se relever</span></button>
+    </div>
+    <p id="speech" role="status"></p>
+    <span id="tip" aria-hidden="true"></span>
+    <div id="carnet" inert>
+      <section id="book" aria-label="Carnet de terrain">
+        <canvas id="book-art" aria-hidden="true"></canvas>
+        <nav id="sections" aria-label="Sections du carnet"></nav>
+        <div id="plate"><img id="plate-pencil" alt="" /><img id="plate-color" alt="" /></div>
+        <div id="notes" aria-live="polite"></div>
+        <div id="web"></div>
+        <nav id="pages" aria-label="Pages"></nav>
+        <button id="tear" type="button" hidden>Arracher la page</button>
+        <button id="close-carnet" type="button">Fermer</button>
+      </section>
+    </div>
+    <button id="open-menu" type="button">Options</button>
+
+    <dialog id="menu" aria-labelledby="menu-title">
+      <canvas id="menu-art" aria-hidden="true"></canvas>
+      <div id="menu-page">
+      <header><h2 id="menu-title">Options</h2><button id="close-menu" type="button">Fermer</button></header>
+      <div class="field">
+        <label for="hour"><span>Heure du jour</span><strong id="hour-text"></strong></label>
+        <input id="hour" type="range" min="0" max="23.99" step="0.01" />
+        <label for="sky"><span>Météo</span><select id="sky"></select></label>
+        <label class="check"><span>Laisser le temps passer</span><input id="flow" type="checkbox" /></label>
+        <label class="check"><span>Son</span><input id="sound" type="checkbox" /></label>
+      </div>
+      <div class="field">
+        <label for="quality"><span>Qualité graphique</span><select id="quality"></select></label>
+        <p>Choisis « Légère » si l'image saccade.</p>
+      </div>
+      <div class="field">
+        <button id="open-lab" type="button">Régler l'équilibre de la prairie</button>
+        <p>Vitesse du sol, des plantes, des insectes, des oiseaux : essaie, compare, garde.</p>
+      </div>
+      <div class="field">
+        <label for="seed">Graine du monde</label>
+        <div class="row"><input id="seed" type="text" maxlength="24" autocomplete="off" /><button id="new-world" type="button">Nouveau terrain</button></div>
+        <p>Le relief change, la place du géant reste la même.</p>
+      </div>
+      <div class="field">
+        <span>Commandes</span>
+        <dl class="touch">
+          <dt>Toucher</dt><dd>marcher, regarder, ouvrir la malle</dd>
+          <dt>Garder le doigt appuyé</dt><dd>cueillir, arracher, casser une branche ; semer ou poser ce qu'on tient</dd>
+          <dt>Toucher le personnage</dt><dd>s'asseoir pour regarder, peindre ou bricoler</dd>
+          <dt>Natte près du géant</dt><dd>s'installer au camp et se reposer</dd>
+          <dt>Glisser</dt><dd>tourner la vue</dd>
+          <dt>Pincer</dt><dd>zoomer</dd>
+          <dt>Glisser à deux doigts</dt><dd>monter ou baisser la vue</dd>
+        </dl>
+        <dl class="keys">
+          <dt>ZQSD ou flèches</dt><dd>marcher (stick gauche)</dd>
+          <dt>Maj</dt><dd>courir (gâchette droite)</dd>
+          <dt>Espace</dt><dd>sauter (A)</dd>
+          <dt>E</dt><dd>agir (X)</dd>
+          <dt>I ou Tab</dt><dd>ouvrir la malle (Y)</dd>
+          <dt>H</dt><dd>ouvrir le carnet de terrain (Select)</dd>
+          <dt>R, ou clic sur soi</dt><dd>s'asseoir ; E pour peindre la vue (B, puis X)</dd>
+          <dt>Natte près du géant</dt><dd>s'installer au camp : dessiner, bricoler, se reposer</dd>
+          <dt>Clic</dt><dd>marcher, regarder, ouvrir la malle</dd>
+          <dt>Clic maintenu</dt><dd>cueillir, arracher, casser une branche ; semer ou poser ce qu'on tient</dd>
+          <dt>Cliquer-glisser</dt><dd>tourner la caméra, ou regarder autour une fois assis</dd>
+          <dt>Clic droit glissé</dt><dd>tourner, et monter ou baisser la caméra</dd>
+          <dt>Molette</dt><dd>zoomer</dd>
+        </dl>
+      </div>
+      <div class="field">
+        <span>Sauvegarde</span>
+        <p>Enregistrée toute seule dans ce navigateur.</p>
+        <div class="row"><button id="copy" type="button">Copier</button><button id="download" type="button">Télécharger</button><button id="reset" type="button">Recommencer</button></div>
+        <div class="row"><label class="file" for="import">Reprendre un fichier</label><input id="import" type="file" accept="application/json,.json" /></div>
+        <p id="status" role="status"></p>
+      </div>
+      <div class="field">
+        <span>Version alpha</span>
+        <p>Le jeu change souvent : une mise à jour peut abîmer ta partie, pense à la copier. Un souci, une idée ? <a href="https://github.com/Barbatronic/vert-de-gris/issues" target="_blank" rel="noopener">Dis-le ici</a>.</p>
+        <p>© 2026 Adrien Bracq, Barbatronic.</p>
+      </div>
+      </div>
+    </dialog>
+
+    <dialog id="lab" aria-labelledby="lab-title">
+      <div id="lab-page">
+        <header><h2 id="lab-title">L'équilibre de la prairie</h2><button id="lab-close" type="button">Fermer</button></header>
+        <div id="lab-rules"></div>
+        <div id="lab-view">
+          <div class="row">
+            <label>Qui joue ? <select id="lab-scenario"></select></label>
+            <label>Pendant <select id="lab-span"><option value="10">10 jours</option><option value="20" selected>20 jours</option><option value="40">40 jours</option></select></label>
+          </div>
+          <p id="lab-hint"></p>
+          <div id="lab-results">
+            <figure id="lab-ground"><canvas id="lab-map" role="img" aria-label="Terre vivante vue de haut"></canvas><figcaption id="lab-day"></figcaption></figure>
+            <div id="lab-charts"></div>
+          </div>
+          <p>Trait pâle : tes réglages précédents. Pointillé rouge : au-dessus, la prairie s'étend toute seule. Les curseurs changent ta partie aussitôt.</p>
+          <div class="row">
+            <button id="lab-copy" type="button">Copier les réglages</button><button id="lab-default" type="button">Valeurs d'origine</button>
+            <button id="lab-skip" type="button">Avancer ma partie d'un jour</button><button id="lab-restart" type="button">Recommencer avec ces réglages</button>
+          </div>
+          <p id="lab-status" role="status"></p>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="failed"><p>La 3D n'a pas pu démarrer. Essaie avec un navigateur récent, ou active l'accélération matérielle.</p></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

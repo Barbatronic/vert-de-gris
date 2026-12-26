@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { MeshBuilder } from '@shared/mesh-builder';
+import { Rng, between, createNoise, createRng } from '@shared/rng';
+import { styledMaterial } from '../render/atmosphere';
+import { CLEARING, Obstacle } from './clearing';
+import type { Tree } from '../gameplay/trees';
+import { LeafCloud } from './leaf-cloud';
+import { Terrain } from './terrain';
+
+const BARK = '#5b4531', BARK_DARK = '#443628', BIRCH = '#a99b82';
+
+interface TreeShape { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry }
+
+function broadleaf(rng: Rng, detail: number, tones: string[], bark: string): TreeShape {
+  const wood = new MeshBuilder(), leaves = new LeafCloud(rng);
+  const height = between(rng, 5.2, 6.6), leanX = between(rng, -0.8, 0.8), leanZ = between(rng, -0.6, 0.6);
+  const top: [number, number, number] = [leanX, height, leanZ];
+  const at = (t: number): [number, number, number] => [leanX * t * t, height * t, leanZ * t * t];
+  wood.add(taperedTube([at(0), at(0.35), at(0.7), top], 0.34, 0.1), bark);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + rng();
+    wood.add(taperedTube([[0, 0.45, 0], [Math.cos(a) * 0.42, 0.12, Math.sin(a) * 0.42], [Math.cos(a) * 0.95, -0.25, Math.sin(a) * 0.95]], 0.17, 0.05), bark);
+  }
+  leaves.blob(new THREE.Vector3(...top).setY(height + 0.5), 1.9, Math.round(190 * detail), tones);
+  const branches = 5;
+  for (let i = 0; i < branches; i++) {
+    const t = between(rng, 0.5, 0.88), a = (i / branches) * Math.PI * 2 + between(rng, -0.4, 0.4);
+    const reach = between(rng, 1.4, 2.5) * (1.25 - t * 0.4);
+    const from = at(t);
+    const end: [number, number, number] = [from[0] + Math.cos(a) * reach, from[1] + between(rng, 0.5, 1.1), from[2] + Math.sin(a) * reach];
+    wood.add(taperedTube([from, [(from[0] + end[0]) / 2, from[1] + 0.2, (from[2] + end[2]) / 2], end], 0.12, 0.04), bark);
+    leaves.blob(new THREE.Vector3(...end), between(rng, 1.2, 1.75), Math.round(115 * detail), tones);
+  }
+  return { wood: wood.build(), leaves: leaves.build() };
+}
+
+function conifer(rng: Rng, detail: number): TreeShape {
+  const wood = new MeshBuilder(), leaves = new LeafCloud(rng);
+  const height = between(rng, 8, 10.5);
+  wood.add(taperedTube([[0, -0.2, 0], [0.05, height * 0.5, 0], [0, height, 0]], 0.3, 0.04), BARK_DARK);
+  const tones = ['#2f4a2c', '#3c5a30', '#4c6a34'], color = new THREE.Color();
+  const rows = 11;
+  for (let r = 0; r < rows; r++) {
+    const t = r / (rows - 1), y = height * (0.2 + 0.8 * t), reach = 2.5 * Math.pow(1 - t, 0.8) + 0.25;
+    const count = Math.round((14 + (1 - t) * 46) * detail);
+    for (let i = 0; i < count; i++) {
+      const a = rng() * Math.PI * 2, d = reach * Math.sqrt(0.1 + rng() * 0.9);
+      const dir = new THREE.Vector3(Math.cos(a), -0.4, Math.sin(a)).normalize();
+      color.set(tones[Math.floor(rng() * 3)]).multiplyScalar(0.55 + (d / reach) * 0.55);
+      leaves.card(new THREE.Vector3(Math.cos(a) * d, y - d * 0.42 + rng() * 0.2, Math.sin(a) * d), dir, between(rng, 0.7, 1.15), color,
+        new THREE.Vector3(Math.cos(a), 0.65, Math.sin(a)).normalize());
+    }
+  }
+  return { wood: wood.build(), leaves: leaves.build() };
+}
+
+function taperedTube(points: [number, number, number][], from: number, to: number) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const segments = 5, sides = 6;
+  const g = new THREE.TubeGeometry(curve, segments, 1, sides);
+  const position = g.attributes.position, center = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i <= segments; i++) {
+    curve.getPointAt(i / segments, center);
+    const r = from + (to - from) * (i / segments);
+    for (let s = 0; s <= sides; s++) {
+      const k = i * (sides + 1) + s;
+      p.fromBufferAttribute(position, k).sub(center).multiplyScalar(r).add(center);
+      position.setXYZ(k, p.x, p.y, p.z);
+    }
+  }
+  return g;
+}
+
+interface Spot { x: number; z: number; y?: number; turn: number; size: number; tilt?: number }
+
+/** Place une forme à de nombreux endroits en un seul appel de rendu. */
+export function scatter(geometry: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], terrain: Terrain, sink = 0, cast = true) {
+  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  spots.forEach((s, i) => {
+    e.set(s.tilt ?? 0, s.turn, (s.tilt ?? 0) * 0.6);
+    m.compose(new THREE.Vector3(s.x, (s.y ?? terrain.heightAt(s.x, s.z)) - sink * s.size, s.z), q.setFromEuler(e), new THREE.Vector3(s.size, s.size, s.size));
+    mesh.setMatrixAt(i, m);
+  });
+  mesh.castShadow = cast;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+const KIND_OF: Tree[] = ['tolier', 'ambrier', 'blancfut', 'veilleur'];
+
+/** Forme d'une espèce d'arbre. La même graine donne toujours la même silhouette. */
+export function treeShape(tree: Tree, rng: Rng, detail: number): TreeShape {
+  switch (KIND_OF.indexOf(tree)) {
+    case 0: return broadleaf(rng, detail, ['#6d7a2c', '#86892f', '#55692a'], BARK);
+    case 1: return broadleaf(rng, detail, ['#a3872f', '#c09a3c', '#8d7a2c'], BARK);
+    case 2: return broadleaf(rng, detail, ['#7d9048', '#98a45a', '#66803f'], BIRCH);
+    default: return conifer(rng, detail);
+  }
+}
+
+/** Modèle d'un arbre seul, pour le dessiner dans le carnet. */
+export function createTree(tree: Tree): THREE.Group {
+  const { wood, leaves } = treeShape(tree, createRng(77), 1.4);
+  return new THREE.Group().add(new THREE.Mesh(wood, styledMaterial({})), new THREE.Mesh(leaves, styledMaterial({ foliage: true })));
+}
+
+/** Rochers : la seule chose que la terre sèche n'a pas perdue. */
+export function createRocks(terrain: Terrain, seed: number): { group: THREE.Group; obstacles: Obstacle[] } {
+  const rng = createRng(seed ^ 0x51f0), group = new THREE.Group(), obstacles: Obstacle[] = [];
+  const inGarden = (x: number, z: number) => Math.hypot(x - CLEARING.garden.x, z - CLEARING.garden.z) < CLEARING.garden.r + 1.6
+    || CLEARING.crates.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
+  const rockMaterial = styledMaterial({ moss: 0.12, grain: 0.2 });
+  for (let kind = 0; kind < 2; kind++) {
+    const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
+    const bump = createNoise(900 + kind);
+    for (let i = 0; i < p.count; i++) {
+      const k = 0.72 + bump(p.getX(i) * 1.7 + 9, p.getZ(i) * 1.7 + p.getY(i) * 2 + 9) * 0.55;
+      p.setXYZ(i, p.getX(i) * k * 1.15, p.getY(i) * k * 0.75, p.getZ(i) * k);
+    }
+    const rock = new MeshBuilder().add(g, '#7d776a').build();
+    const spots: Spot[] = [];
+    for (let tries = 0; tries < 400 && spots.length < 34; tries++) {
+      const a = rng() * 6.28, r = between(rng, 8, 48), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (Math.hypot(x - CLEARING.sleeper.x, z - CLEARING.sleeper.z) < 7.5 || inGarden(x, z)) continue;
+      if (CLEARING.path.some(([px, pz]) => Math.hypot(px - x, pz - z) < 3.4)) continue;
+      const size = Math.pow(rng(), 2.2) * 1.5 + 0.22;
+      spots.push({ x, z, turn: rng() * 6.28, size, tilt: between(rng, -0.25, 0.25) });
+      if (size > 0.5) obstacles.push({ x, z, r: size * 0.95, top: terrain.heightAt(x, z) + size * 0.5 });
+    }
+    group.add(scatter(rock, rockMaterial, spots, terrain, 0.22));
+  }
+
+  return { group, obstacles };
+}

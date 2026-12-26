@@ -1,0 +1,56 @@
+import { FileStore, SaveStore } from '@shared/save';
+import { Progress, newProgress, upgradeProgress } from './gameplay/progress';
+import type { SkyChoice } from './render/weather';
+import { CLEARING } from './world/clearing';
+
+export interface Quality {
+  label: string;
+  /** Hauteur de l'image de base, avant agrandissement. */
+  height: number;
+  samples: number;
+  shadow: number;
+  grass: number;
+  /** Densité du feuillage. */
+  leaves: number;
+  shafts: number;
+  motes: number;
+  drops: number;
+  vapour: number;
+}
+
+export const QUALITIES = {
+  legere: { label: 'Légère', height: 360, samples: 0, shadow: 1024, grass: 14000, leaves: 0.6, shafts: 10, motes: 160, drops: 500, vapour: 70 },
+  normale: { label: 'Normale', height: 480, samples: 4, shadow: 2048, grass: 32000, leaves: 1, shafts: 16, motes: 260, drops: 900, vapour: 120 },
+  belle: { label: 'Belle', height: 720, samples: 4, shadow: 2048, grass: 60000, leaves: 1.7, shafts: 20, motes: 360, drops: 1300, vapour: 170 },
+} satisfies Record<string, Quality>;
+
+export type QualityName = keyof typeof QUALITIES;
+
+export interface GameData {
+  seed: string;
+  hour: number;
+  player: { x: number; z: number };
+  progress: Progress;
+  settings: { quality: QualityName; sound: boolean; timeFlows: boolean; sky: SkyChoice };
+}
+
+// Nom de code d'origine : le changer ferait perdre les parties déjà enregistrées.
+/** Aquarelles du carnet : une image par page, hors de la partie. */
+export const pictures = new FileStore('regain');
+
+export const saves = new SaveStore<GameData>({
+  game: 'regain',
+  version: 10,
+  migrate: (data) => {
+    const old = data as Partial<GameData>;
+    return old.progress ? { ...old, progress: upgradeProgress(old.progress) } : old;
+  },
+  defaults: () => ({
+    seed: 'mousse',
+    // En fin de matinée : cinq minutes de jour pour comprendre, avant la première nuit.
+    hour: 11,
+    player: { ...CLEARING.start },
+    progress: newProgress(),
+    settings: { quality: globalThis.matchMedia?.('(pointer: coarse)').matches ? 'legere' : 'normale', sound: true, timeFlows: true, sky: 'auto' },
+  }),
+});

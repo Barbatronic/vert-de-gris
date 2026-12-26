@@ -1,0 +1,76 @@
+import * as THREE from 'three';
+import { atmosphere } from '../render/atmosphere';
+import { CLEARING } from './clearing';
+import type { World } from './world';
+
+export type PlaceKind = 'pylone' | 'roue' | 'caisse';
+export interface Place { id: string; kind: PlaceKind; x: number; z: number; /** Hauteur de la petite lumière. */ y: number }
+
+const [camp, east, west] = CLEARING.pylons, [garden, pond] = CLEARING.crates;
+
+/** Lieux endormis : chacun se réveille quand la terre revit autour de lui. */
+export const PLACES: readonly Place[] = [
+  { id: 'pylone-camp', kind: 'pylone', x: camp[0], z: camp[1], y: 4.9 },
+  { id: 'roue', kind: 'roue', x: 8.6, z: 6.2, y: 0.9 },
+  { id: 'caisse-potager', kind: 'caisse', x: garden[0], z: garden[1], y: 0.9 },
+  { id: 'caisse-etang', kind: 'caisse', x: pond[0], z: pond[1], y: 0.9 },
+  { id: 'pylone-est', kind: 'pylone', x: east[0], z: east[1], y: 4.3 },
+  { id: 'pylone-ouest', kind: 'pylone', x: west[0], z: west[1], y: 3.7 },
+];
+
+const ASLEEP = new THREE.Color(2.6, 1.05, 0.28), AWAKE = new THREE.Color(3.2, 2.3, 1.1);
+
+/** Petites lumières qu'on aperçoit à travers la poussière : elles donnent un cap. */
+export class Beacons {
+  readonly group = new THREE.Group();
+  private light = new THREE.PointLight('#ffc27a', 0, 18, 1.3);
+  private views: { place: Place; core: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; halo: THREE.Sprite; awake: number }[];
+
+  constructor(world: World) {
+    const map = haloTexture(), ball = new THREE.IcosahedronGeometry(0.17, 0);
+    this.views = PLACES.map((place) => {
+      const at = new THREE.Vector3(place.x, world.groundAt(place.x, place.z) + place.y, place.z);
+      const core = new THREE.Mesh(ball, new THREE.MeshBasicMaterial({ fog: false }));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      core.position.copy(at);
+      halo.position.copy(at);
+      this.group.add(core, halo);
+      return { place, core, halo, awake: 0 };
+    });
+    this.group.add(this.light);
+  }
+
+  update(dt: number, time: number, restored: readonly string[], player: THREE.Vector3) {
+    const night = atmosphere.uNight.value;
+    let near = 16, lit: THREE.Vector3 | null = null;
+    this.views.forEach((view, i) => {
+      const on = restored.includes(view.place.id);
+      view.awake += ((on ? 1 : 0) - view.awake) * Math.min(1, dt * 1.2);
+      // Endormi : une braise qui respire lentement, et manque parfois de s'éteindre.
+      const breath = Math.max(0, Math.sin(time * 0.9 + i * 2.1)) * (Math.sin(time * 7.3 + i) > -0.8 ? 1 : 0.3);
+      const power = THREE.MathUtils.lerp(0.45 + breath * 0.55, 1, view.awake);
+      view.core.material.color.copy(ASLEEP).lerp(AWAKE, view.awake).multiplyScalar(power * (0.8 + night * 0.7));
+      view.halo.material.color.copy(ASLEEP).lerp(AWAKE, view.awake).multiplyScalar(power * (0.3 + night * 0.15));
+      view.halo.scale.setScalar(2.4 + power * 0.8 + view.awake * (0.8 + night * 1.6));
+      const d = Math.hypot(view.place.x - player.x, view.place.z - player.z);
+      if (on && view.place.kind === 'pylone' && d < near) {
+        near = d;
+        lit = view.core.position;
+      }
+    });
+    if (lit) this.light.position.copy(lit);
+    this.light.intensity += ((lit ? night * 110 : 0) - this.light.intensity) * Math.min(1, dt * 2);
+  }
+}
+
+function haloTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const c = canvas.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,.9)');
+  g.addColorStop(0.25, 'rgba(255,255,255,.3)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
+}

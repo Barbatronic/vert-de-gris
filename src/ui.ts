@@ -1,0 +1,296 @@
+import { Lab } from './lab';
+import { Bubble } from './bubble';
+import { Notebook } from './notebook';
+import { Game } from './game';
+import { paintKit, paintPage } from './sketchbook';
+import { paintLogo } from './title-art';
+import { logoFile } from './drawings';
+import { SKIES, SkyChoice } from './render/weather';
+import { GameData, QUALITIES, QualityName, pictures, saves } from './settings';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Écran-titre, options et sauvegarde. Aucun calcul de jeu ici. */
+export class Ui {
+  private menu = $<HTMLDialogElement>('menu');
+  private hour = $<HTMLInputElement>('hour');
+  private status = $('status');
+  private key = $('key');
+  private idle = 0;
+  private painted = '';
+  private bubble: Bubble;
+  private notebook: Notebook;
+  private speech = $('speech');
+  private seat = $('seat');
+  private seatState = '';
+  private pointed = { x: 0, y: 0 };
+  private calm = 0;
+  private choosing = false;
+  private ring = $('ring');
+  private lab = new Lab($<HTMLDialogElement>('lab'));
+  private lens = $('spyglass');
+  private tip = $('tip');
+  private still = 0;
+  private aim = { x: 0, y: 0, label: '' };
+
+  constructor(private game: Game, private restart: (data: GameData) => void) {
+    const { settings } = game.data;
+    paintKit();
+    // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
+    void document.fonts.load('700 104px Caveat').finally(() => {
+      const title = $('title');
+      paintLogo($<HTMLCanvasElement>('title-art'), title.offsetWidth, title.offsetHeight, logoFile);
+    });
+    this.bubble = new Bubble(game, game.icons);
+    this.notebook = new Notebook(game);
+
+    // Le bouton Options n'apparaît que quand la souris bouge.
+    const reveal = () => {
+      document.body.classList.add('pointer');
+      clearTimeout(this.idle);
+      this.idle = window.setTimeout(() => document.body.classList.remove('pointer'), 1800);
+    };
+    addEventListener('pointermove', reveal);
+    addEventListener('pointerdown', reveal);
+    addEventListener('resize', () => this.menu.open && this.paintMenu());
+    $('open-menu').onclick = () => this.toggle();
+    $('close-menu').onclick = () => this.toggle();
+    this.menu.addEventListener('click', (e) => {
+      if (e.target === this.menu) this.menu.close();
+    });
+
+    $('seat-paint').onclick = (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      game.gameplay.paint();
+    };
+    $('seat-bag').onclick = (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      game.gameplay.openBag();
+    };
+    // Se reposer : le choix de la durée remplace un instant les autres étiquettes.
+    $('seat-rest').onclick = (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      this.choosing = !this.choosing;
+      this.calm = 0;
+    };
+    const wait = (id: string, hours: () => number) => ($(id).onclick = (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      this.choosing = false;
+      game.gameplay.repose(hours());
+    });
+    wait('rest-turn', () => this.untilTurn().hours);
+    wait('rest-one', () => 24);
+    wait('rest-two', () => 48);
+    $('seat-rise').onclick = (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      if (game.gameplay.seated !== 'debout') game.gameplay.sit();
+    };
+
+    this.hour.oninput = () => {
+      game.hour = Number(this.hour.value);
+      this.showHour();
+    };
+    const flow = $<HTMLInputElement>('flow');
+    flow.checked = settings.timeFlows;
+    flow.onchange = () => (settings.timeFlows = flow.checked);
+
+    const sound = $<HTMLInputElement>('sound');
+    sound.checked = settings.sound;
+    sound.onchange = () => {
+      settings.sound = game.audio.enabled = sound.checked;
+      game.audio.start();
+    };
+
+    const quality = $<HTMLSelectElement>('quality');
+    for (const [name, q] of Object.entries(QUALITIES)) quality.add(new Option(q.label, name));
+    quality.value = settings.quality;
+    quality.onchange = () => {
+      settings.quality = quality.value as QualityName;
+      this.restart(game.snapshot());
+    };
+
+    const sky = $<HTMLSelectElement>('sky');
+    sky.add(new Option('Changeante', 'auto'));
+    for (const [name, s] of Object.entries(SKIES)) sky.add(new Option(s.label, name));
+    sky.value = settings.sky;
+    sky.onchange = () => (settings.sky = game.weather.choice = sky.value as SkyChoice);
+
+    const seed = $<HTMLInputElement>('seed');
+    seed.value = game.data.seed;
+    $('new-world').onclick = () => {
+      const typed = seed.value.trim();
+      const next = typed && typed !== game.data.seed ? typed : Math.random().toString(36).slice(2, 8);
+      this.restart({ ...game.snapshot(), seed: next });
+    };
+
+    $('copy').onclick = async () => {
+      const text = saves.exportText(game.snapshot());
+      try {
+        await navigator.clipboard.writeText(text);
+        this.say('Sauvegarde copiée, sans les aquarelles.');
+      } catch {
+        this.say('Copie refusée par le navigateur.');
+      }
+    };
+    $('download').onclick = async () => {
+      const data = game.snapshot(), files = await pictures.pack(data.progress.album.map((p) => p.id));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([saves.exportText(data, files)], { type: 'application/json' }));
+      link.download = 'vert-de-gris-sauvegarde.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    // Une page intégrée dans un autre site n'a pas le droit de lancer un téléchargement.
+    $('download').hidden = window.self !== window.top;
+    const file = $<HTMLInputElement>('import');
+    file.onchange = async () => {
+      const chosen = file.files?.[0];
+      if (!chosen) return;
+      try {
+        const text = await chosen.text(), data = saves.importText(text);
+        await pictures.unpack(saves.importFiles(text));
+        this.restart(data);
+      } catch (error) {
+        this.say(error instanceof Error ? error.message : 'Import impossible.');
+      }
+      file.value = '';
+    };
+    $('open-lab').onclick = () => this.openLab();
+    if (location.hash === '#reglages') this.openLab();
+    $('reset').onclick = () => this.restart(saves.defaults());
+  }
+
+  get paused() {
+    return this.menu.open || this.lab.isOpen;
+  }
+
+  toggle() {
+    if (this.menu.open) this.menu.close();
+    else {
+      this.menu.showModal();
+      this.paintMenu();
+    }
+  }
+
+  private paintMenu() {
+    const { offsetWidth: w, offsetHeight: h } = this.menu;
+    if (`${w}x${h}` === this.painted) return;
+    this.painted = `${w}x${h}`;
+    paintPage($<HTMLCanvasElement>('menu-art'), w, h);
+  }
+
+  update(dt: number) {
+    this.bubble.update(dt);
+    this.notebook.update(dt);
+    this.showSpeech();
+    this.showRing();
+    this.lens.style.opacity = String(Math.min(1, this.game.spyglass * 1.6));
+    this.showTip(dt);
+    this.showSeat(dt);
+    if (this.game.input.take('menu')) this.toggle();
+    if (this.game.moved > 2.5 || this.game.gameplay.seated !== 'debout' || this.game.gameplay.reading) document.body.classList.add('playing');
+    const hint = this.game.hint();
+    this.key.classList.toggle('on', !!hint);
+    if (hint) {
+      this.key.textContent = hint.pad ? 'X' : 'E';
+      this.key.style.left = `${hint.x * 100}%`;
+      this.key.style.top = `${hint.y * 100}%`;
+    }
+    if (this.menu.open && document.activeElement !== this.hour) this.hour.value = String(this.game.hour);
+    this.showHour();
+  }
+
+  /** Phrase du coffre, accrochée au-dessus de lui. */
+  /** Assis : deux étiquettes, qui s'effacent dès qu'on ne touche plus à rien. */
+  /** Prochain grand moment de la journée. */
+  private untilTurn() {
+    const { hour } = this.game, day = hour >= 6 && hour < 19;
+    return day ? { label: "Jusqu'au soir", hours: 20 - hour } : { label: "Jusqu'au matin", hours: (32 - hour) % 24 };
+  }
+
+  private showSeat(dt: number) {
+    const { gameplay, input } = this.game, state = gameplay.seated;
+    const { x, y } = input.pointer, stirred = x !== this.pointed.x || y !== this.pointed.y || !!input.look.turn || !!input.look.tilt || state !== this.seatState;
+    this.pointed = { x, y };
+    this.seatState = state;
+    this.calm = stirred ? 0 : this.calm + dt;
+    const on = (state === 'regarde' || state === 'fini' || state === 'repose') && !gameplay.reading && this.calm < 5;
+    this.seat.classList.toggle('on', on);
+    this.seat.inert = !on;
+    this.seat.classList.toggle('done', state === 'fini');
+    if (state !== 'regarde') this.choosing = false;
+    $('seat-paint').hidden = $('seat-bag').hidden = state !== 'regarde' || this.choosing;
+    $('seat-rest').hidden = state !== 'regarde' || !gameplay.home;
+    $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
+    for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;
+    $('seat-rise').hidden = this.choosing;
+    $('rest-turn').textContent = this.untilTurn().label;
+    this.seat.querySelector('#seat-paint span')!.textContent = { libre: 'Dessiner ce que je vois', refaire: 'Repeindre la page du jour', plein: 'Carnet plein : arracher une page' }[gameplay.paper];
+    this.seat.querySelector('#seat-rise span')!.textContent = state === 'fini' ? 'Se relever et voir la page' : state === 'repose' ? "S'arrêter là" : 'Se relever';
+    const keys = this.seat.querySelectorAll('kbd');
+    keys[0].textContent = input.usingPad ? 'X' : 'E';
+    keys[1].textContent = input.usingPad ? 'Y' : 'I';
+    keys[2].textContent = input.usingPad ? 'B' : 'R';
+  }
+
+  /** L'anneau qui se remplit au curseur pendant un appui maintenu. */
+  private showRing() {
+    const { pointer } = this.game.input, held = pointer.held > 0.25 && this.game.holdable ? pointer.held : 0;
+    this.ring.style.opacity = held ? '1' : '0';
+    if (!held) return;
+    this.ring.style.setProperty('--full', String((held - 0.25) / 0.75));
+    this.ring.style.left = `${pointer.x * innerWidth}px`;
+    this.ring.style.top = `${pointer.y * innerHeight}px`;
+  }
+
+  private openLab() {
+    this.menu.close();
+    const { gameplay } = this.game;
+    this.lab.open({
+      rules: gameplay.progress.rules,
+      skip: (days) => gameplay.skip(days),
+      restart: (rules) => {
+        const data = saves.defaults();
+        this.restart({ ...data, seed: this.game.data.seed, settings: this.game.data.settings, progress: { ...data.progress, rules } });
+      },
+    });
+  }
+
+  private showSpeech() {
+    const { speech, reading } = this.game.gameplay, on = !!speech && !reading && this.game.spyglass < 0.1;
+    this.speech.classList.toggle('on', on);
+    if (!on) return;
+    if (this.speech.textContent !== speech) this.speech.textContent = speech;
+    const at = this.game.companionOnScreen(), half = this.speech.offsetWidth / 2 + 10;
+    this.speech.style.left = `${Math.max(half, Math.min(innerWidth - half, at.x * innerWidth))}px`;
+    // Le coffre est plus près de nous que le personnage : la bulle passe dessous, pour ne pas le cacher.
+    const under = at.foot > at.player;
+    this.speech.classList.toggle('under', under);
+    this.speech.style.top = `${under ? Math.min(innerHeight - 14, at.foot * innerHeight + this.speech.offsetHeight + 16) : Math.max(this.speech.offsetHeight + 12, at.y * innerHeight - 4)}px`;
+  }
+
+  /** Étiquette d'action : elle attend que la souris se pose un instant sur quelque chose. */
+  private showTip(dt: number) {
+    const { pointer } = this.game.input, label = this.game.label;
+    const x = pointer.x * innerWidth, y = pointer.y * innerHeight;
+    if (label !== this.aim.label || (!this.tip.classList.contains('on') && Math.hypot(x - this.aim.x, y - this.aim.y) > 3)) this.still = 0;
+    this.aim = { x, y, label };
+    this.still += dt;
+    const on = !!label && pointer.over && this.still > 0.4;
+    this.tip.classList.toggle('on', on);
+    if (!on) return;
+    this.tip.textContent = label;
+    const half = this.tip.offsetWidth / 2 + 8;
+    this.tip.style.left = `${Math.max(half, Math.min(innerWidth - half, x))}px`;
+    this.tip.style.top = `${Math.max(54, y - 14)}px`;
+  }
+
+  say(text: string) {
+    this.status.textContent = text;
+  }
+
+  private showHour() {
+    const h = Math.floor(this.game.hour), m = Math.floor((this.game.hour % 1) * 60);
+    $('hour-text').textContent = `${h} h ${String(m).padStart(2, '0')}`;
+  }
+}

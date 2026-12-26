@@ -1,0 +1,365 @@
+/**
+ * Règles du jeu, sans aucun affichage : ce qu'on possède, ce qui pousse, ce qui s'épuise,
+ * ce qui disparaît. Tout tient dans `Progress`, enregistré tel quel dans la sauvegarde.
+ */
+import { clamp } from '@shared/math';
+import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, useOne } from './inventory';
+import { createRng } from '@shared/rng';
+import { HAVEN, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, ripe, uproot } from './eco';
+import type { Animal } from './fauna';
+import type { Link, Survey, Topic } from './field-notes';
+import { Page } from './album';
+import type { Tree } from './trees';
+import { PLACES } from '../world/beacons';
+import { SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
+
+export const PARTS = ['roue', 'engrenage', 'bobine'] as const;
+export type Part = (typeof PARTS)[number];
+
+/** Les trois vieilles buttes du départ ; les autres se creusent à la houe. */
+const OLD_BEDS = [[-3.9, 4.5], [-2.3, 5], [-0.7, 4.6]] as const;
+export const MAX_BEDS = 24;
+/** Une butte laissée vide aussi longtemps retourne à la terre. */
+export const BED_DAYS = 3;
+const DAY_SECONDS = 720;
+
+export interface Bed {
+  x: number;
+  z: number;
+  species: Species | null;
+  /** 0 à 1 ; null quand rien n'est semé. */
+  growth: number | null;
+  /** Santé du sol : 1 riche, 0 épuisé. */
+  soil: number;
+  water: number;
+  /** Jours passés sans rien porter. */
+  idle?: number;
+}
+
+/** 0 inconnue, 1 dessinée, 2 cueillie (en couleurs), 3 cultivée (usage compris). */
+export type Knowledge = 0 | 1 | 2 | 3;
+
+export interface Progress {
+  bag: Bag;
+  /** Objets posés au sol par le joueur. */
+  dropped: (Stack & { x: number; z: number })[];
+  /** La prairie : sol, plantes, insectes, oiseaux. */
+  eco: Eco;
+  /** Réglages de l'équilibre, modifiables dans le labo. */
+  rules: Rules;
+  /** Pièces déjà ramassées. */
+  taken: string[];
+  /** Pièces montées sur l'arroseur. */
+  fitted: Part[];
+  /** Réserve de la lanterne, 0 à 1. */
+  lamp: number;
+  /** Lanterne vide : le coffre dort là où il est. */
+  asleep: boolean;
+  /** Lieux réveillés, une fois la terre revenue autour. */
+  places: string[];
+  /** Les vieilles machines ont leur place dans la partie : la prairie est assez vivante. */
+  machines: boolean;
+  beds: Bed[];
+  herbier: Record<Species, Knowledge>;
+  /** Espèces d'arbres dessinées. */
+  arbres: Tree[];
+  /** Animaux aperçus (1 = silhouette, 2 = vu de près). */
+  bestiaire: Record<Animal, 0 | 1 | 2>;
+  /** Dernière observation assise. */
+  survey: Survey | null;
+  /** Aquarelles gardées dans le carnet, dans l'ordre des jours. */
+  album: Page[];
+  /** Liens vus entre animaux et plantes. */
+  links: Link[];
+  /** Conseils déjà donnés par le coffre, par sujet. */
+  advice: Partial<Record<Topic, number>>;
+  /** Mangeoires et gîtes posés dans la clairière. */
+  placed: Shelter[];
+  /** Le camp du géant : trappe dégagée, toile tendue. */
+  camp: { hatch: boolean; tent: boolean };
+  /** Grand coffre, dans le ventre du géant. */
+  chest: Bag;
+  /** Rouille, de 0 à 1. Le compagnon l'avoue ; lui trouve des excuses. */
+  rust: number;
+  /** Jours écoulés, à partir de 1. */
+  day: number;
+  /** Nombre d'actions réussies : sert à cacher l'aide au bout de quelques-unes. */
+  learned: number;
+}
+
+export interface Shelter { kind: Placeable; x: number; z: number; food: { species: Species; count: number } | null }
+
+const REST_SECONDS = 100;
+/** Réserve à partir de laquelle il se réveille. */
+const WAKE = 0.25;
+const each = <T>(value: T) => Object.fromEntries(SPECIES_NAMES.map((s) => [s, value])) as Record<Species, T>;
+
+const newBed = (x: number, z: number): Bed => ({ x, z, species: null, growth: null, soil: 1, water: 0 });
+
+export const newProgress = (): Progress => ({
+  bag: newBag(),
+  dropped: [],
+  eco: newEco(createRng(5)),
+  rules: defaultRules(),
+  taken: [],
+  fitted: [],
+  lamp: 0.8,
+  asleep: false,
+  machines: false,
+  places: [],
+  beds: OLD_BEDS.map(([x, z]) => newBed(x, z)),
+  herbier: each<Knowledge>(0),
+  arbres: [],
+  bestiaire: { papillon: 0, oiseau: 0 },
+  survey: null,
+  album: [],
+  links: [],
+  advice: {},
+  placed: [],
+  camp: { hatch: false, tent: false },
+  chest: Array.from({ length: CHEST_SLOTS }, () => null),
+  rust: 0,
+  day: 1,
+  learned: 0,
+});
+
+export const isLost = (bed: Bed) => bed.growth === null && (bed.idle ?? 0) >= BED_DAYS;
+export const isRepaired = (p: Progress) => p.fitted.length === PARTS.length;
+export const isRipe = (bed: Bed) => bed.growth !== null && bed.growth >= 1;
+/** Santé moyenne du champ : c'est elle qui colore l'herbe autour. */
+export const fieldHealth = (p: Progress) => (p.beds.length ? p.beds.reduce((sum, b) => sum + b.soil, 0) / p.beds.length : 1);
+
+// --- Champ et lanterne ---
+
+/** Fait passer le temps au champ et dans la lanterne. La prairie, elle, avance avec stepEco(). */
+export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, resting = false) {
+  const { rules } = p, sun = (1 - night) * (1 - 0.6 * rain);
+  if (p.asleep) {
+    // Endormi, il ne dépense plus rien ; la poussière laisse passer juste assez de jour.
+    p.lamp = clamp(p.lamp + (dt / rules.lampDay) * sun * (dry > 0.5 ? 0.6 : 1));
+    if (p.lamp >= WAKE) p.asleep = false;
+  } else {
+    p.lamp = clamp(p.lamp + dt * ((sun * (1 - dry)) / rules.lampDay - (night * (resting ? 0.1 : 1)) / rules.lampNight - dry / rules.lampDry));
+    if (p.lamp <= 0) p.asleep = true;
+  }
+
+  // La roue remise en eau garde le champ humide.
+  const shaded = p.places.includes('roue') || p.beds.some((b) => b.species && infoOf(b.species).shade);
+  for (const bed of p.beds) {
+    bed.water = clamp(bed.water - (dt / 25) * (shaded ? 0.4 : 1) + (rain > 0.2 ? dt / 6 : 0));
+    if (bed.growth === null || !bed.species) {
+      bed.soil = clamp(bed.soil + dt / REST_SECONDS);
+      bed.idle = (bed.idle ?? 0) + dt / DAY_SECONDS;
+      continue;
+    }
+    bed.idle = 0;
+    const info = infoOf(bed.species);
+    const hour = info.when === 'jour' ? 1 - night : info.when === 'nuit' ? night : 1;
+    const drink = bed.water > 0 ? 2.4 : info.thirsty ? 0.35 : 1;
+    bed.growth = clamp(bed.growth + (dt / info.grow) * (0.35 + 0.65 * bed.soil) * drink * (0.06 + 0.94 * hour));
+  }
+
+}
+
+/** Donne à la lanterne une graine tenue en main. Les lueurs valent bien plus que les autres. */
+export function feedLamp(p: Progress): boolean {
+  const species = seedInHand(p), hand = p.bag[HAND];
+  if (!species || !hand || !infoOf(species).light || p.lamp > 0.97) return false;
+  if (--hand.count <= 0) p.bag[HAND] = null;
+  p.lamp = clamp(p.lamp + infoOf(species).light);
+  if (p.lamp >= WAKE) p.asleep = false;
+  return true;
+}
+
+/** Creuse une butte. Il faut une terre encore un peu vivante. */
+export function checkDig(p: Progress, x: number, z: number): Soil {
+  if (lifeAt(p.eco, x, z) < 0.12) return 'sec';
+  if (p.beds.length >= MAX_BEDS || p.beds.some((b) => Math.hypot(b.x - x, b.z - z) < 1.25)) return 'butte';
+  return p.eco.plants.some((q) => Math.hypot(q.x - x, q.z - z) < (isTreeKind(q.kind) ? 1.5 : 0.6) && q.kind !== 'herbe') ? 'plante' : 'ok';
+}
+
+export function dig(p: Progress, x: number, z: number): Soil {
+  const answer = checkDig(p, x, z);
+  if (answer !== 'ok') return answer;
+  // L'herbe retournée se perd dans la butte.
+  p.eco.plants = p.eco.plants.filter((q) => q.kind !== 'herbe' || Math.hypot(q.x - x, q.z - z) >= 0.75);
+  p.beds.push(newBed(x, z));
+  return 'ok';
+}
+
+/** La prairie tient-elle assez bien pour s'occuper d'autre chose ? */
+export const readyForMachines = (p: Progress) => p.eco.birds >= 1 && livingArea(p.eco) > 500;
+
+/** La pluie rouille, l'abri et le temps sec dérouillent. */
+export function weather(p: Progress, dt: number, rain: number, sheltered: boolean) {
+  if (rain > 0.15 && !sheltered) p.rust = clamp(p.rust + (dt / 95) * rain);
+  else p.rust = clamp(p.rust - dt / (sheltered ? 60 : 130));
+}
+
+/** Première rencontre : le personnage dessine la plante et la comprend. */
+export function discover(p: Progress, species: Species) {
+  p.herbier[species] = Math.max(1, p.herbier[species]) as Knowledge;
+}
+
+/** `byHand` : la malle dort, on ne garde que ce qui tient dans la main. */
+function store(p: Progress, item: Item, count: number, byHand: boolean) {
+  if (!byHand) return gather(p.bag, item, count);
+  const left = palm(p.bag, item, count);
+  return { inHand: count - left, left };
+}
+
+/** Cueille un pied adulte et connu. Il n'existe plus : la prairie devra faire sans. */
+export function pickPlant(p: Progress, plant: Plant, byHand = false): { inHand: number; seeds: number } | null {
+  const species = plant.kind as Species;
+  if (!ripe(plant) || !p.herbier[species]) return null;
+  const before = p.bag.map((s) => s && { ...s }), seeds = Math.round(p.rules.seedsPicked);
+  const { inHand, left } = store(p, SPECIES[species].seed, seeds, byHand);
+  if (left === seeds) {
+    before.forEach((s, i) => (p.bag[i] = s));
+    return null;
+  }
+  uproot(p.eco, plant.id);
+  p.herbier[species] = Math.max(2, p.herbier[species]) as Knowledge;
+  return { inHand, seeds: seeds - left };
+}
+
+/** Arrache une touffe d'herbe : un peu de ficelle, et un peu de terre nue. */
+export function pullTuft(p: Progress, plant: Plant): boolean {
+  if (plant.g < 0.6 || add(p.bag, 'fibre')) return false;
+  uproot(p.eco, plant.id);
+  return true;
+}
+
+/** À quel point on est loin du vert, de 0 (à quelques pas d'une terre vivante) à 1. */
+export function dryness(p: Progress, x: number, z: number): number {
+  // Au refuge et autour de chaque butte, le coffre ne craint jamais rien.
+  if (underLight(p, x, z)) return 0;
+  if (Math.hypot(x - HAVEN.x, z - HAVEN.z) < HAVEN.r + 3.5 || p.beds.some((b) => Math.hypot(x - b.x, z - b.z) < 5)) return 0;
+  let best = lifeAt(p.eco, x, z);
+  for (const r of [2.5, 5]) for (let i = 0; i < 8; i++) best = Math.max(best, lifeAt(p.eco, x + Math.cos(i * 0.785) * r, z + Math.sin(i * 0.785) * r) * (r > 3 ? 0.8 : 1));
+  return clamp((0.2 - best) / 0.12);
+}
+
+// --- Lieux endormis ---
+
+/** Vie de la terre autour d'un lieu, de 0 à 1 : 1 quand il peut se réveiller. */
+export const readiness = (p: Progress, { x, z }: { x: number; z: number }) =>
+  clamp([[1.6, 1.6], [-1.6, 1.6], [1.6, -1.6], [-1.6, -1.6]].reduce((sum, [dx, dz]) => sum + lifeAt(p.eco, x + dx, z + dz), 0) / 4 / 0.2);
+
+/** Un pylône rallumé veille sur ses alentours : la lanterne n'y craint ni la nuit ni la poussière. */
+export const underLight = (p: Progress, x: number, z: number) =>
+  PLACES.some((place) => place.kind === 'pylone' && p.places.includes(place.id) && Math.hypot(place.x - x, place.z - z) < 10);
+
+// --- Mangeoires et gîtes ---
+
+/** Verse les graines tenues en main dans une mangeoire. */
+export function fillFeeder(p: Progress, index: number): boolean {
+  const feeder = p.placed[index], species = seedInHand(p), hand = p.bag[HAND];
+  if (feeder?.kind !== 'mangeoire' || !species || !hand) return false;
+  if (feeder.food && feeder.food.species !== species) return false;
+  const have = feeder.food?.count ?? 0, moved = Math.min(hand.count, 9 - have);
+  if (moved <= 0) return false;
+  feeder.food = { species, count: have + moved };
+  hand.count -= moved;
+  if (!hand.count) p.bag[HAND] = null;
+  return true;
+}
+
+/** Un oiseau mange une graine. Parfois il en emporte une plus loin : c'est l'espèce qu'il faut alors ressemer. */
+export function eatSeed(p: Progress, index: number, luck: number): Species | null {
+  const feeder = p.placed[index];
+  if (!feeder?.food) return null;
+  const { species } = feeder.food;
+  if (--feeder.food.count <= 0) feeder.food = null;
+  return luck < 0.4 ? species : null;
+}
+
+// --- Pièces et robots ---
+
+export function takePart(p: Progress, id: string, part: Part): boolean {
+  if (p.taken.includes(id)) return false;
+  if (add(p.bag, part)) return false;
+  p.taken.push(id);
+  return true;
+}
+
+/** Ramasse un objet du décor : branche, herbes, lentille. */
+export function takeItem(p: Progress, id: string, item: Item): boolean {
+  if (p.taken.includes(id) || add(p.bag, item)) return false;
+  p.taken.push(id);
+  return true;
+}
+
+/** Pièce que l'arroseur accepterait maintenant. */
+export const nextPart = (p: Progress): Part | null =>
+  PARTS.find((part) => !p.fitted.includes(part) && countOf(p.bag, part) > 0) ?? null;
+
+export function fitPart(p: Progress): Part | null {
+  const part = nextPart(p);
+  if (!part || !useOne(p.bag, part)) return null;
+  p.fitted.push(part);
+  return part;
+}
+
+// --- Champ ---
+
+export const seedInHand = (p: Progress): Species | null => speciesOfSeed(p.bag[HAND]?.item);
+export const seedsInBag = (p: Progress): Item | null => p.bag.find((s, i) => i !== HAND && speciesOfSeed(s?.item))?.item ?? null;
+
+/** On ne sème que ce qu'on tient en main. */
+export function sow(p: Progress, index: number): boolean {
+  const bed = p.beds[index], species = seedInHand(p);
+  if (bed.growth !== null || !species || !useOne(p.bag, SPECIES[species].seed)) return false;
+  bed.species = species;
+  bed.growth = 0;
+  return true;
+}
+
+export interface Harvest { species: Species; item: Item; seeds: number; spilled: number; inHand: number }
+
+/** Un sol riche rend trois graines ; un sol épuisé, juste de quoi ressemer. */
+export function harvest(p: Progress, index: number, byHand = false): Harvest | null {
+  const bed = p.beds[index];
+  if (!isRipe(bed) || !bed.species) return null;
+  const species = bed.species, info = infoOf(species);
+  const seeds = bed.soil > 0.6 ? 3 : bed.soil > 0.25 ? 2 : 1;
+  const { inHand, left: spilled } = store(p, info.seed, seeds, byHand);
+  p.herbier[species] = 3;
+  bed.growth = bed.species = null;
+  bed.soil = clamp(bed.soil + info.soil);
+  return { species, item: info.seed, seeds, spilled, inHand };
+}
+
+// --- Anciennes parties ---
+
+/** Anciennes valeurs par défaut : une règle jamais touchée suit le nouveau réglage. */
+const FORMER: Partial<Record<keyof Rules, number>> = { tip: 0.55, insectsCome: 1.6, insectsLeave: 2, birdsCome: 0.6, birdsLeave: 0.8, arrive: 4, seedsPicked: 2 };
+const freshen = (old: Partial<Rules> = {}): Rules =>
+  ({ ...defaultRules(), ...Object.fromEntries(Object.entries(old).filter(([k, v]) => v !== FORMER[k as keyof Rules])) });
+
+/** Convertit toute partie enregistrée par une version précédente. */
+export function upgradeProgress(old: unknown): Progress {
+  const p = old as Partial<Omit<Progress, 'bag'>> & { bag: Bag | { parts: Item[]; seeds: number } };
+  let bag: Bag;
+  if (Array.isArray(p.bag)) {
+    bag = p.bag;
+  } else {
+    bag = newBag();
+    for (const part of p.bag.parts) add(bag, part);
+    if (p.bag.seeds) add(bag, 'graine', p.bag.seeds);
+  }
+  const fresh = newProgress();
+  // La seule plante d'avant était la lueur.
+  const beds = (p.beds ?? fresh.beds).map((b, i) => ({ ...b, x: b.x ?? -5.2 + ((i % 3) - 1) * 1.55, z: b.z ?? 9.2 + (i < 3 ? -0.8 : 0.8), species: b.species ?? (b.growth !== null ? ('lueur' as const) : null) }));
+  const herbier = { ...fresh.herbier, ...p.herbier };
+  if (!p.herbier && (p.taken?.some((t) => t.startsWith('lueur')) || countOf(bag, 'graine'))) herbier.lueur = 2;
+  // Avant l'écosystème, les plantes étaient de simples emplacements : on ne garde que les pièces prises.
+  const taken = (p.taken ?? []).filter((id) => !/-\d+$/.test(id));
+  // Avant l'album, le carnet ne gardait qu'une aquarelle, enregistrée avec l'observation.
+  const { survey } = p as { survey?: (Survey & Partial<Page>) | null };
+  const album = p.album ?? (survey?.image
+    ? [{ id: 'ancienne', day: survey.day ?? 1, hour: survey.hour ?? 12, sky: survey.sky ?? '', notes: survey.notes ?? [], image: survey.image }]
+    : []);
+  const kept = survey?.reach ? { counts: survey.counts, reach: survey.reach, trees: survey.trees } : null;
+  return { ...fresh, ...p, bag, beds, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
+}

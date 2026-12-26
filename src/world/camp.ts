@@ -1,0 +1,167 @@
+import * as THREE from 'three';
+import { damp } from '@shared/math';
+import { MeshBuilder } from '@shared/mesh-builder';
+import { createRng } from '@shared/rng';
+import { styledMaterial } from '../render/atmosphere';
+import { CLEARING } from './clearing';
+import { LeafCloud } from './leaf-cloud';
+import type { World } from './world';
+
+const CANVAS = '#e2cda0', CANVAS_DARK = '#c79f66', PATCH = '#7f9099', WOOD = '#5b4531', ROPE = '#a88d5a', DARK = '#1c1a18', COPPER = '#8a5a3a', IRON = '#4b4a48', STRAW = '#b79a58';
+
+/**
+ * Coins de la voile : x, hauteur au-dessus du campement, z. Un coin haut vers l'épaule du géant,
+ * un autre vers le pylône, le dernier plus bas, tiré au sol par une corde.
+ */
+const CORNERS: readonly [number, number, number][] = [[-1.35, 3.75, -8.5], [4.7, 3.35, -9.7], [2.5, 2.05, -4.75]];
+/** Piquet qui retient le coin bas. */
+const PEG: readonly [number, number] = [3.15, -3.35];
+
+/** Le camp au pied du géant : la trappe de son ventre et la voile tendue à côté. */
+export class Camp {
+  readonly group = new THREE.Group();
+  /** Point au sol devant la trappe, et la trappe elle-même. */
+  readonly hatchFoot = new THREE.Vector3();
+  readonly hatchMouth = new THREE.Vector3();
+  readonly tentAt: THREE.Vector3;
+  /** Vue qu'on a en s'asseyant dessous : l'étang et la clairière. */
+  readonly tentTurn = CLEARING.tent.turn;
+  /** Coins de la voile dans le monde, pour arrêter la pluie. */
+  readonly corners: THREE.Vector3[];
+  private sail = new THREE.Group();
+  private remains: THREE.Mesh;
+  private door = new THREE.Group();
+  private moss: THREE.Mesh;
+  private wide = 0;
+
+  constructor(world: World) {
+    const { x, z } = CLEARING.tent;
+    this.tentAt = new THREE.Vector3(x, world.groundAt(x, z), z);
+    const solid = (b: MeshBuilder, parent: THREE.Object3D, options = {}) => {
+      const mesh = new THREE.Mesh(b.build(), styledMaterial({ grain: 0.16, ...options }));
+      mesh.castShadow = mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    this.corners = CORNERS.map(([cx, cy, cz]) => new THREE.Vector3(cx, this.tentAt.y + cy, cz));
+    const [toGiant, toPylon, low] = this.corners;
+    const shoulder = world.sleeper.group.localToWorld(new THREE.Vector3(2.75, 4.75, 0.35));
+    const pylon = new THREE.Vector3(CLEARING.pylons[0][0] - 0.35, this.tentAt.y + 3.6, CLEARING.pylons[0][1]);
+    const peg = new THREE.Vector3(PEG[0], world.groundAt(PEG[0], PEG[1]), PEG[1]);
+    const rope = (b: MeshBuilder, from: THREE.Vector3, to: THREE.Vector3, slack: number, r = 0.022) =>
+      b.tube([from.toArray(), from.clone().lerp(to, 0.5).setY((from.y + to.y) / 2 - slack).toArray(), to.toArray()], r, ROPE, 8, 4);
+    const stake = (b: MeshBuilder) => b.cylinder(0.045, 0.065, 0.6, 5, WOOD, { at: [peg.x, peg.y + 0.18, peg.z], rot: [0.35, 0, -0.15] });
+
+    // Avant la voile : un piquet et deux bouts de corde qui pendent, laissés par d'autres.
+    const remains = new MeshBuilder();
+    stake(remains);
+    for (const [from, x2, z2, drop] of [[shoulder, 0.25, 0.1, 1.7], [pylon, -0.2, 0.15, 1.3]] as const) {
+      rope(remains, from, from.clone().add(new THREE.Vector3(x2, -drop, z2)), 0.05);
+    }
+    this.remains = solid(remains, this.group);
+
+    // Cordes et anneaux. La natte et le rondin, eux, attendent là depuis longtemps.
+    const rig = new MeshBuilder();
+    stake(rig);
+    rope(rig, toGiant, shoulder, 0.02);
+    rope(rig, toPylon, pylon, 0.12);
+    rope(rig, low, peg.clone().setY(peg.y + 0.38), 0);
+    for (const c of this.corners) rig.add(new THREE.TorusGeometry(0.085, 0.024, 4, 8), IRON, { at: c.toArray(), rot: [1.1, 0.4, 0] });
+    solid(rig, this.sail);
+    const rug = new MeshBuilder(), { x: rx, y: ry, z: rz } = this.tentAt;
+    rug.cylinder(1.35, 1.4, 0.07, 9, STRAW, { at: [rx, ry + 0.03, rz], scale: [1, 1, 0.92] });
+    rug.cylinder(0.2, 0.22, 1.3, 7, WOOD, { at: [rx - 1.0, ry + 0.17, rz - 0.75], rot: [Math.PI / 2, 0, 0.75] });
+    solid(rug, this.group);
+    this.sail.add(shadeSail(this.corners));
+    this.group.add(this.sail);
+
+    // Trappe : l'ancien hublot du ventre, qui bascule sur le côté.
+    const { belly } = world.sleeper;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(0.5, 10), new THREE.MeshBasicMaterial({ color: DARK }));
+    hole.position.z = 0.118;
+    this.door.position.set(-0.52, 0, 0.12);
+    solid(new MeshBuilder().cylinder(0.53, 0.53, 0.09, 10, COPPER, { at: [0.52, 0, 0.05], rot: [Math.PI / 2, 0, 0] })
+      .cylinder(0.3, 0.3, 0.05, 8, IRON, { at: [0.52, 0, 0.1], rot: [Math.PI / 2, 0, 0] })
+      .box(0.09, 0.3, 0.09, IRON, { at: [0.86, 0, 0.13] })
+      .cylinder(0.06, 0.06, 0.5, 5, IRON, { at: [0, 0, 0.03] }), this.door, { moss: 0.5 });
+    const cover = new LeafCloud(createRng(31));
+    cover.blob(new THREE.Vector3(0, 0.02, 0.2), 0.62, 90, ['#5f7030', '#7a8430', '#4c6428'], 0.35, 0.34);
+    this.moss = new THREE.Mesh(cover.build(), styledMaterial({ foliage: true, wither: true, flutter: false, grain: 0.05 }));
+    this.moss.castShadow = true;
+    belly.add(hole, this.door, this.moss);
+    belly.updateWorldMatrix(true, false);
+    belly.getWorldPosition(this.hatchMouth);
+    const out = this.hatchMouth.clone().sub(world.sleeper.group.position).setY(0).normalize();
+    this.hatchFoot.copy(world.sleeper.group.position).addScaledVector(out, 2.75);
+    this.hatchFoot.y = world.groundAt(this.hatchFoot.x, this.hatchFoot.z);
+  }
+
+  /** À l'abri sous la voile ? */
+  covers(at: THREE.Vector3, built: boolean) {
+    if (!built) return false;
+    const [a, b, c] = this.corners;
+    const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+    const u = ((b.z - c.z) * (at.x - c.x) + (c.x - b.x) * (at.z - c.z)) / d, v = ((c.z - a.z) * (at.x - c.x) + (a.x - c.x) * (at.z - c.z)) / d;
+    return Math.min(u, v, 1 - u - v) > 0.07;
+  }
+
+  update(dt: number, camp: { hatch: boolean; tent: boolean }, open: boolean) {
+    this.sail.visible = camp.tent;
+    this.remains.visible = !camp.tent;
+    this.moss.visible = !camp.hatch;
+    this.wide = damp(this.wide, open ? 1 : 0, 6, dt);
+    this.door.rotation.y = -this.wide * 2.1;
+  }
+}
+
+/** Voile d'ombrage : trois coins tendus, des bords creusés, un ventre qui respire avec le vent. */
+function shadeSail([a, b, c]: THREE.Vector3[]): THREE.Group {
+  const center = new THREE.Vector3().add(a).add(b).add(c).divideScalar(3), N = 9;
+  const at = (i: number, j: number) => {
+    const u = i / N, v = j / N, w = 1 - u - v;
+    const p = new THREE.Vector3().addScaledVector(a, u).addScaledVector(b, v).addScaledVector(c, w);
+    // Chaque bord se creuse vers le milieu, d'autant moins qu'on s'en éloigne.
+    const hollow = 0.62 * (u * v * (1 - w) ** 2 + v * w * (1 - u) ** 2 + w * u * (1 - v) ** 2);
+    p.lerp(center, Math.min(0.5, hollow));
+    p.y -= u * v * w * 27 * 0.22;
+    return { p, loose: Math.min(1, u * v * w * 27) };
+  };
+  const positions: number[] = [], colors: number[] = [], loose: number[] = [], color = new THREE.Color();
+  const face = (corners: [number, number][], shade: number) => {
+    const [i, j] = corners[0];
+    const patched = i === 2 && j === 2;
+    color.set(patched ? PATCH : i > 4 ? '#ead8b0' : CANVAS).multiplyScalar(shade);
+    for (const [x, y] of corners) {
+      const { p, loose: l } = at(x, y);
+      positions.push(p.x, p.y, p.z);
+      colors.push(color.r, color.g, color.b);
+      loose.push(l);
+    }
+  };
+  for (let i = 0; i < N; i++) for (let j = 0; i + j < N; j++) {
+    const shade = 0.95 + ((i * 5 + j * 3) % 4) * 0.025;
+    face([[i, j], [i, j + 1], [i + 1, j]], shade);
+    if (i + j < N - 1) face([[i + 1, j], [i, j + 1], [i + 1, j + 1]], shade * 0.985);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setAttribute('aLoose', new THREE.Float32BufferAttribute(loose, 1));
+  g.computeVertexNormals();
+  const material = styledMaterial({
+    grain: 0.12, seeThrough: true, vertexPars: 'attribute float aLoose;',
+    vertexBody: 'transformed.y += aLoose * uWind * (0.055 * sin(uTime * 1.7 + position.x * 0.7) + 0.03 * sin(uTime * 4.1 + position.z * 1.6 + position.x));',
+  });
+  material.side = THREE.DoubleSide;
+  const cloth = new THREE.Mesh(g, material);
+  cloth.castShadow = cloth.receiveShadow = true;
+  // Ourlet : une corde cousue dans le bord.
+  const hem = new MeshBuilder();
+  for (const side of [(k: number) => at(k, N - k), (k: number) => at(0, k), (k: number) => at(k, 0)]) {
+    hem.tube(Array.from({ length: N + 1 }, (_, k) => side(k).p.toArray() as [number, number, number]), 0.042, CANVAS_DARK, 18, 4);
+  }
+  const border = new THREE.Mesh(hem.build(), styledMaterial({ grain: 0.12, seeThrough: true }));
+  border.castShadow = true;
+  return new THREE.Group().add(cloth, border);
+}

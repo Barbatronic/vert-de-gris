@@ -1,0 +1,69 @@
+import '@fontsource/caveat/latin-600.css';
+import '@fontsource/caveat/latin-700.css';
+import './style.css';
+import { Game } from './game';
+import { fromDataUrl } from '@shared/save';
+import { GameData, pictures, saves } from './settings';
+import { Ui } from './ui';
+
+async function start() {
+  const canvas = document.getElementById('scene') as HTMLCanvasElement;
+  const params = new URLSearchParams(location.search);
+  const data = await saves.load();
+  // Avant l'album, l'unique aquarelle était dans la partie elle-même.
+  for (const page of data.progress.album) {
+    const image = fromDataUrl(page.image);
+    delete page.image;
+    if (image) await pictures.put(page.id, image);
+  }
+  await pictures.keepOnly(data.progress.album.map((p) => p.id));
+  const game = new Game(canvas, data);
+
+  let restarting = false;
+  const restart = async (data: GameData) => {
+    restarting = true;
+    await saves.save(data);
+    location.reload();
+  };
+  const ui = new Ui(game, (data) => void restart(data));
+
+  const wake = () => game.audio.start();
+  addEventListener('pointerdown', wake);
+  addEventListener('keydown', wake);
+  // Sur iPhone, le son ne se débloque qu'au lever du doigt.
+  addEventListener('touchend', wake);
+
+  const save = async () => {
+    if (restarting) return;
+    await saves.save(game.snapshot());
+    if (!saves.persistent) ui.say('Ce navigateur bloque la sauvegarde : pense à copier ta partie.');
+  };
+  setInterval(save, 5000);
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => document.hidden && void save());
+
+  // ?test : l'image avance seulement sur demande, pour les captures automatiques.
+  if (params.has('test')) {
+    Object.assign(window, { game, ui });
+    document.body.classList.add('ready');
+    return;
+  }
+
+  let last = performance.now();
+  const frame = (now: number) => {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    // Options ouvertes : le monde continue de vivre derrière, pour juger la lumière.
+    game.update(dt);
+    ui.update(dt);
+    game.render();
+    document.body.classList.add('ready');
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+start().catch((error) => {
+  console.error(error);
+  document.body.classList.add('failed');
+});

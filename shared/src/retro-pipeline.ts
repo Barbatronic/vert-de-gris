@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+
+/**
+ * Rendu « rétro soigné » : la scène est calculée en basse résolution (léger pour
+ * les PC modestes), puis agrandie avec halo lumineux, flou de maquette et étalonnage.
+ */
+const VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const BRIGHT = /* glsl */ `
+  uniform sampler2D tScene; uniform float uThreshold; varying vec2 vUv;
+  void main() {
+    vec3 c = min(texture2D(tScene, vUv).rgb, vec3(8.0));
+    float l = max(c.r, max(c.g, c.b));
+    gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold * 2.2, l), 1.0);
+  }
+`;
+
+const BLUR = /* glsl */ `
+  uniform sampler2D tScene; uniform vec2 uStep; varying vec2 vUv;
+  void main() {
+    vec3 c = texture2D(tScene, vUv).rgb * 0.227;
+    c += (texture2D(tScene, vUv + uStep * 1.385).rgb + texture2D(tScene, vUv - uStep * 1.385).rgb) * 0.316;
+    c += (texture2D(tScene, vUv + uStep * 3.231).rgb + texture2D(tScene, vUv - uStep * 3.231).rgb) * 0.070;
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+const FINAL = /* glsl */ `
+  uniform sampler2D tScene, tSoft, tGlow, tWide;
+  uniform vec2 uInner, uOuter;
+  uniform float uExposure, uTilt, uBloom;
+  uniform vec3 uShadowTint, uLightTint, uVeil;
+  uniform float uVeilPower, uTime;
+  uniform sampler2D tMask; uniform float uOutline;
+  varying vec2 vUv;
+
+  vec3 filmic(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
+  void main() {
+    // Agrandissement net : chaque pixel d'origine garde un bord franc mais régulier.
+    vec2 p = vUv * uInner;
+    vec2 snapped = (floor(p) + 0.5 + clamp((fract(p) - 0.5) * uOuter / uInner, -0.5, 0.5)) / uInner;
+    vec3 c = texture2D(tScene, snapped).rgb;
+
+    // Voile sur ce qu'on ne comprend pas encore : un halo flou qui ondule.
+    if (uVeilPower > 0.004) {
+      vec2 off = (vUv - uVeil.xy) * vec2(uOuter.x / uOuter.y, 1.0) / uVeil.z;
+      float a = atan(off.y, off.x);
+      float d = length(off) * (1.0 + 0.10 * sin(a * 3.0 + uTime * 1.3) + 0.07 * sin(a * 5.0 - uTime * 0.9));
+      float veil = (1.0 - smoothstep(0.42, 1.0, d)) * uVeilPower;
+      if (veil > 0.003) {
+        vec3 haze = vec3(0.0);
+        float spread = uVeil.z * 0.20;
+        for (int i = 0; i < 14; i++) {
+          float t = float(i) * 2.39996 + uTime * 0.35;
+          vec2 o = vec2(cos(t), sin(t)) * sqrt((float(i) + 0.5) / 14.0) * spread;
+          haze += texture2D(tSoft, vUv + o * vec2(uOuter.y / uOuter.x, 1.0)).rgb;
+        }
+        haze /= 14.0;
+        float grey = dot(haze, vec3(0.3, 0.59, 0.11));
+        haze = mix(haze, vec3(grey) * vec3(1.06, 1.02, 0.94), 0.35) * 1.12 + 0.03;
+        c = mix(c, haze, min(1.0, veil * 1.15));
+      }
+    }
+
+    float tilt = smoothstep(0.24, 0.62, abs(vUv.y - 0.46)) * uTilt;
+    c = mix(c, texture2D(tSoft, vUv).rgb, tilt);
+    c += (texture2D(tGlow, vUv).rgb * 0.55 + texture2D(tWide, vUv).rgb * 0.75) * uBloom;
+
+    // Contour clair autour de l'objet désigné, d'un trait un peu irrégulier.
+    float edge = 0.0;
+    if (uOutline > 0.004) {
+      float around = 0.0, inside = texture2D(tMask, vUv).r;
+      float wide = 1.7 + 0.5 * sin(vUv.x * 210.0 + vUv.y * 170.0);
+      for (int i = 0; i < 12; i++) {
+        float t = float(i) * 0.5236;
+        around = max(around, texture2D(tMask, vUv + vec2(cos(t), sin(t)) * wide / uInner).r);
+      }
+      edge = around * (1.0 - inside) * uOutline;
+    }
+
+    c = filmic(c * uExposure);
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c *= mix(uShadowTint, uLightTint, smoothstep(0.05, 0.75, l));
+    c = mix(vec3(l), c, 1.08);
+    vec2 v = (vUv - 0.5) * vec2(1.05, 1.2);
+    c *= 1.0 - dot(v, v) * 0.62;
+    c = mix(c, vec3(0.97, 0.94, 0.86), edge);
+    gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+    float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    gl_FragColor.rgb += (dither - 0.5) / 160.0;
+  }
+`;
+
+export class RetroPipeline {
+  exposure = 1;
+  bloom = 1;
+  tilt = 0.85;
+  readonly shadowTint = new THREE.Color(0.93, 0.97, 1.08);
+  readonly lightTint = new THREE.Color(1.04, 1.0, 0.93);
+  /** Zone voilée : x, y et rayon en fraction de l'écran (y vers le haut), puis force de 0 à 1. */
+  readonly veil = { x: 0.5, y: 0.5, radius: 0.1, power: 0 };
+  time = 0;
+  /** Silhouettes à cerner, dessinées en blanc sur noir, et force du trait. */
+  readonly outline: { scene: THREE.Scene | null; power: number } = { scene: null, power: 0 };
+  /** Hauteur, en pixels, de l'image de base. */
+  innerHeight = 540;
+  samples = 4;
+
+  private scene!: THREE.WebGLRenderTarget;
+  private mask!: THREE.WebGLRenderTarget;
+  private soft: THREE.WebGLRenderTarget[] = [];
+  private glow: THREE.WebGLRenderTarget[] = [];
+  private wide: THREE.WebGLRenderTarget[] = [];
+  private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  private quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private bright = pass(BRIGHT, { tScene: null, uThreshold: 1.15 });
+  private blur = pass(BLUR, { tScene: null, uStep: new THREE.Vector2() });
+  private final = pass(FINAL, {
+    tScene: null, tSoft: null, tGlow: null, tWide: null, tMask: null, uOutline: 0,
+    uInner: new THREE.Vector2(), uOuter: new THREE.Vector2(),
+    uVeil: new THREE.Vector3(), uVeilPower: 0, uTime: 0,
+    uExposure: 1, uTilt: 0, uBloom: 1, uShadowTint: this.shadowTint, uLightTint: this.lightTint,
+  });
+
+  constructor(private renderer: THREE.WebGLRenderer) {
+    this.quad.frustumCulled = false;
+  }
+
+  get aspect() {
+    return innerWidth / Math.max(1, innerHeight);
+  }
+
+  /** À rappeler quand la fenêtre ou la qualité change. */
+  resize(width: number, height: number) {
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setSize(width, height, false);
+    const outer = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const h = Math.max(1, Math.min(this.innerHeight, outer.y));
+    const w = Math.max(1, Math.round((h * outer.x) / Math.max(1, outer.y)));
+    this.dispose();
+    this.scene = target(w, h, this.samples, true);
+    this.mask = target(w, h, this.samples);
+    this.soft = pair(w / 2, h / 2);
+    this.glow = pair(w / 4, h / 4);
+    this.wide = pair(w / 12, h / 12);
+    this.final.uniforms.uInner.value.set(w, h);
+    this.final.uniforms.uOuter.value.copy(outer);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.Camera) {
+    this.renderer.setRenderTarget(this.scene);
+    this.renderer.render(scene, camera);
+    const { outline } = this, traced = !!outline.scene && outline.power > 0.004;
+    if (traced) {
+      this.renderer.setRenderTarget(this.mask);
+      this.renderer.render(outline.scene!, camera);
+    }
+
+    this.blurInto(this.scene.texture, this.soft);
+    this.bright.uniforms.tScene.value = this.scene.texture;
+    this.draw(this.bright, this.glow[0]);
+    this.blurInto(this.glow[0].texture, this.glow);
+    this.blurInto(this.glow[0].texture, this.wide, 2);
+
+    const u = this.final.uniforms;
+    u.tScene.value = this.scene.texture;
+    u.tSoft.value = this.soft[0].texture;
+    u.tGlow.value = this.glow[0].texture;
+    u.tWide.value = this.wide[0].texture;
+    u.uExposure.value = this.exposure;
+    u.uVeil.value.set(this.veil.x, this.veil.y, this.veil.radius);
+    u.uVeilPower.value = this.veil.power;
+    u.uTime.value = this.time;
+    u.tMask.value = this.mask.texture;
+    u.uOutline.value = traced ? outline.power : 0;
+    u.uTilt.value = this.tilt;
+    u.uBloom.value = this.bloom;
+    this.draw(this.final, null);
+  }
+
+  private blurInto(source: THREE.Texture, [a, b]: THREE.WebGLRenderTarget[], rounds = 1) {
+    let from = source;
+    for (let i = 0; i < rounds; i++) {
+      this.blur.uniforms.tScene.value = from;
+      this.blur.uniforms.uStep.value.set(1 / b.width, 0);
+      this.draw(this.blur, b);
+      this.blur.uniforms.tScene.value = b.texture;
+      this.blur.uniforms.uStep.value.set(0, 1 / a.height);
+      this.draw(this.blur, a);
+      from = a.texture;
+    }
+  }
+
+  private draw(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
+    this.quad.material = material;
+    this.renderer.setRenderTarget(to);
+    this.renderer.render(this.quad, this.quadCamera);
+  }
+
+  private dispose() {
+    [this.scene, this.mask, ...this.soft, ...this.glow, ...this.wide].forEach((t) => t?.dispose());
+  }
+}
+
+function pass(fragmentShader: string, uniforms: Record<string, unknown>) {
+  return new THREE.ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader,
+    uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])),
+    depthTest: false,
+    depthWrite: false,
+  });
+}
+
+function target(w: number, h: number, samples = 0, depthBuffer = false) {
+  return new THREE.WebGLRenderTarget(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), {
+    type: THREE.HalfFloatType, samples, depthBuffer,
+  });
+}
+
+const pair = (w: number, h: number) => [target(w, h), target(w, h)];

@@ -1,0 +1,244 @@
+import * as THREE from 'three';
+import { damp } from '@shared/math';
+import { MeshBuilder } from '@shared/mesh-builder';
+import { between, createRng } from '@shared/rng';
+import { atmosphere, styledMaterial } from '../render/atmosphere';
+import { CLEARING, Obstacle } from './clearing';
+import { LeafCloud } from './leaf-cloud';
+import { Terrain } from './terrain';
+
+const OCHRE = '#9c7a48', CREAM = '#b9aa84', IRON = '#4b4a48', DARK = '#2e2f32', RUST = '#74503a', COPPER = '#8a5a3a';
+
+/** Le Semeur : ancienne machine agricole, endormie assise au bord de la clairière. */
+export class Sleeper {
+  readonly group = new THREE.Group();
+  readonly obstacles: Obstacle[];
+  readonly face = new THREE.Vector3();
+  /** Creux de la main ouverte : on peut y grimper. */
+  readonly palm = new THREE.Vector3();
+  /** Hublot du ventre : le grand coffre s'ouvre là. */
+  readonly belly = new THREE.Group();
+  private stirred = 0;
+  /** 0 = endormi, 1 = il t'a remarqué. */
+  attention = 0;
+  private lamps: THREE.MeshBasicMaterial[] = [];
+  private glow = new THREE.PointLight('#ffb35c', 0, 11, 1.7);
+  private head = new THREE.Group();
+  private torso = new THREE.Group();
+
+  constructor(terrain: Terrain) {
+    const { x, z, turn } = CLEARING.sleeper;
+    const metal = styledMaterial({ moss: 1, grain: 0.22 });
+    const solid = (b: MeshBuilder, parent: THREE.Object3D) => {
+      const mesh = new THREE.Mesh(b.build(), metal);
+      mesh.castShadow = mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    // Bassin et chenilles, à moitié avalés par la terre.
+    const base = new MeshBuilder();
+    base.cylinder(1.9, 2.2, 1.3, 10, IRON, { at: [0, 0.55, 0] });
+    for (const s of [-1, 1]) {
+      base.group({ at: [s * 2.05, 0.35, 1.7], rot: [0.05, s * 0.18, s * 0.06] }, () => {
+        base.box(1.15, 1.15, 3.9, DARK);
+        base.cylinder(0.66, 0.66, 1.25, 10, RUST, { at: [0, 0, 1.9], rot: [0, 0, Math.PI / 2] });
+        base.cylinder(0.3, 0.3, 1.4, 6, COPPER, { at: [0, 0, 1.9], rot: [0, 0, Math.PI / 2] });
+        for (let i = 0; i < 8; i++) base.box(1.3, 0.16, 0.24, IRON, { at: [0, 0.62, -1.7 + i * 0.48] });
+        base.box(0.9, 0.5, 1.3, OCHRE, { at: [0, 0.75, -0.9] });
+      });
+    }
+    solid(base, this.group);
+
+    // Torse : une grande cuve à graines, penchée en avant.
+    const body = new MeshBuilder();
+    body.lathe([[0, -2.2], [1.7, -2.1], [2.25, -1.2], [2.4, 0]], 12, IRON);
+    body.lathe([[2.42, 0], [2.42, 0.45]], 12, CREAM);
+    body.lathe([[2.4, 0.45], [2.3, 1.5], [1.85, 2.3], [1.1, 2.7], [0, 2.8]], 12, OCHRE);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      body.box(0.16, 0.16, 0.16, DARK, { at: [Math.sin(a) * 2.42, 0.22, Math.cos(a) * 2.42], rot: [0, a, 0] });
+    }
+    // Hublot du ventre et plaques rapportées.
+    body.cylinder(0.72, 0.8, 0.22, 10, DARK, { at: [0, -0.85, 2.18], rot: [Math.PI / 2 + 0.28, 0, 0] });
+    body.box(1.1, 0.9, 0.12, CREAM, { at: [-1.35, 1.0, 1.86], rot: [-0.12, -0.62, 0.08] });
+    body.box(0.7, 0.8, 0.12, RUST, { at: [1.5, 0.95, 1.72], rot: [-0.12, 0.72, -0.1] });
+    // Cheminée dans le dos, où un arbre a poussé.
+    body.cylinder(0.42, 0.5, 1.5, 8, IRON, { at: [0.95, 2.7, -1.0], rot: [-0.16, 0, -0.14] });
+    body.cylinder(0.55, 0.55, 0.22, 8, RUST, { at: [1.06, 3.4, -1.12], rot: [-0.16, 0, -0.14] });
+    body.tube([[-1.2, 2.0, -1.2], [-1.9, 2.6, -0.4], [-2.2, 1.6, 0.4]], 0.13, COPPER);
+    body.tube([[1.6, 1.8, 0.9], [2.3, 2.3, 0.5], [2.6, 1.3, 0.3]], 0.11, DARK);
+    this.torso.position.set(0, 3.0, -0.1);
+    this.torso.rotation.set(0.17, 0, 0.07);
+    solid(body, this.torso);
+    this.belly.position.set(0, -0.85, 2.18);
+    this.belly.rotation.x = 0.28;
+    this.torso.add(this.belly);
+
+    // Bras gauche : la main ouverte posée au sol, une pousse dans la paume.
+    const arms = new MeshBuilder();
+    arms.ball(0.95, OCHRE, { at: [2.6, 1.15, 0.2], scale: [0.85, 1, 1] });
+    arms.tube([[2.85, 1.0, 0.3], [3.75, -0.2, 0.9], [3.55, -1.5, 2.2]], 0.42, IRON, 8, 7);
+    arms.cylinder(0.62, 0.74, 2.1, 8, OCHRE, { at: [3.4, -2.1, 3.0], rot: [1.12, 0, -0.1] });
+    arms.cylinder(0.78, 0.78, 0.25, 8, CREAM, { at: [3.3, -2.45, 3.85], rot: [1.12, 0, -0.1] });
+    // Bras droit : effondré, godet planté dans la terre.
+    arms.ball(0.95, OCHRE, { at: [-2.6, 1.05, 0.2], scale: [0.85, 1, 1] });
+    arms.tube([[-2.8, 0.9, 0.2], [-3.9, 0.3, 0.2], [-4.2, -1.4, 0.5]], 0.42, IRON, 8, 7);
+    arms.cylinder(0.58, 0.72, 1.9, 8, OCHRE, { at: [-4.25, -2.0, 0.7], rot: [0.15, 0, 0.05] });
+    solid(arms, this.torso);
+
+    const hands = new MeshBuilder();
+    hands.group({ at: [3.15, 0.32, 5.1], rot: [0.05, -0.1, 0] }, () => {
+      hands.cylinder(0.85, 0.7, 0.4, 8, DARK);
+      for (let i = -1; i <= 1; i++) {
+        hands.group({ at: [i * 0.55, 0.05, 0.75], rot: [0, i * 0.3, 0] }, () => {
+          hands.box(0.38, 0.32, 1.0, IRON, { at: [0, 0, 0.3], rot: [-0.12, 0, 0] });
+          hands.box(0.32, 0.28, 0.7, OCHRE, { at: [0, 0.32, 0.95], rot: [-0.8, 0, 0] });
+        });
+      }
+      hands.box(0.34, 0.3, 0.9, IRON, { at: [-0.95, 0.12, 0.05], rot: [-0.3, -0.9, 0] });
+      hands.ball(0.62, '#54432c', { at: [0, 0.2, 0], scale: [1, 0.45, 1] });
+    });
+    hands.group({ at: [-4.3, 0.2, 1.1], rot: [0.5, 0.2, 0.08] }, () => {
+      hands.box(1.7, 1.0, 1.0, RUST);
+      for (let i = 0; i < 4; i++) hands.box(0.2, 0.55, 0.2, IRON, { at: [-0.66 + i * 0.44, -0.6, 0.35], rot: [0.3, 0, 0] });
+    });
+    solid(hands, this.group);
+
+    // Tête : un large tambour, trois lampes, baissée comme quelqu'un qui dort.
+    const head = new MeshBuilder();
+    head.cylinder(1.0, 1.0, 2.5, 10, OCHRE, { rot: [0, 0, Math.PI / 2] });
+    for (const s of [-1, 1]) {
+      head.cylinder(1.08, 1.08, 0.3, 10, CREAM, { at: [s * 1.2, 0, 0], rot: [0, 0, Math.PI / 2] });
+      head.cylinder(0.4, 0.5, 0.35, 8, DARK, { at: [s * 1.45, 0, 0], rot: [0, 0, Math.PI / 2] });
+    }
+    head.box(2.0, 0.72, 0.3, DARK, { at: [0, 0.02, 0.92] });
+    head.box(2.2, 0.2, 0.62, RUST, { at: [0, 0.52, 0.95], rot: [0.28, 0, 0] });
+    head.cylinder(0.05, 0.07, 1.5, 5, IRON, { at: [-0.8, 1.6, -0.2], rot: [0.1, 0, 0.35] });
+    solid(head, this.head);
+    [-0.62, 0, 0.62].forEach((lx, i) => {
+      const material = new THREE.MeshBasicMaterial({ color: '#000', fog: false });
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(i === 1 ? 0.27 : 0.2, i === 1 ? 0.27 : 0.2, 0.12, 8).rotateX(Math.PI / 2), material);
+      lamp.position.set(lx, 0, 1.08);
+      this.lamps.push(material);
+      this.head.add(lamp);
+    });
+    this.glow.position.set(0, -0.2, 2.2);
+    this.head.add(this.glow);
+    this.head.position.set(0, 2.75, 1.55);
+    this.head.rotation.set(0.42, 0.06, -0.09);
+    this.torso.add(this.head);
+
+    // La nature a repris ses droits : arbre du dos, pousse dans la main, lianes.
+    const rng = createRng(5);
+    const leaves = new LeafCloud(rng);
+    const twigs = new MeshBuilder();
+    twigs.tube([[1.0, 3.2, -1.1], [1.25, 4.5, -1.3], [0.9, 5.6, -1.1], [1.1, 6.4, -1.2]], 0.13, '#5b4531', 10);
+    twigs.tube([[1.2, 4.6, -1.3], [2.0, 5.3, -1.0], [2.3, 5.8, -0.8]], 0.07, '#5b4531', 6);
+    const green = ['#7a8430', '#98903a', '#5f7030'];
+    leaves.blob(new THREE.Vector3(1.05, 6.5, -1.2), 1.35, 170, green, 0.8, 0.42);
+    leaves.blob(new THREE.Vector3(2.35, 5.9, -0.8), 0.9, 90, green, 0.8, 0.4);
+    leaves.blob(new THREE.Vector3(0.2, 5.7, -1.0), 0.85, 80, green, 0.8, 0.4);
+    leaves.blob(new THREE.Vector3(-1.2, 2.35, -0.6), 0.8, 45, ['#5d7030', '#73823a'], 0.45, 0.4);
+    const vine = new THREE.Color();
+    for (let v = 0; v < 26; v++) {
+      const a = between(rng, -2.6, 2.6), length = between(rng, 0.9, 3.1), r = 2.5;
+      const sx = Math.sin(a) * r, sz = Math.cos(a) * r;
+      if (Math.abs(a) < 0.5 && rng() < 0.7) continue;
+      for (let t = 0; t < length; t += 0.17) {
+        vine.set('#4f6a2a').lerp(new THREE.Color('#8c8f3c'), rng() * 0.7);
+        const at = new THREE.Vector3(sx + Math.sin(t * 3 + v) * 0.07, 1.6 - t, sz);
+        const out = new THREE.Vector3(Math.sin(a), 0.1, Math.cos(a));
+        leaves.card(at, out, between(rng, 0.2, 0.36), vine, out.clone().setY(0.5).normalize());
+      }
+    }
+    solid(twigs, this.torso);
+    const leafMaterial = styledMaterial({ foliage: true, wither: true, grain: 0.05 });
+    const foliage = new THREE.Mesh(leaves.build(), leafMaterial);
+    foliage.castShadow = foliage.receiveShadow = true;
+    this.torso.add(foliage);
+
+    const sprout = new LeafCloud(rng);
+    sprout.blob(new THREE.Vector3(0, 0.75, 0), 0.32, 26, ['#a3b944', '#c0c653'], 1, 0.28);
+    const sproutMesh = new THREE.Mesh(sprout.build(), leafMaterial);
+    sproutMesh.position.set(3.15, 0.5, 5.1);
+    sproutMesh.castShadow = true;
+    this.group.add(sproutMesh, this.torso);
+
+    this.group.position.set(x, terrain.heightAt(x, z) - 0.2, z);
+    this.group.rotation.y = turn;
+    this.group.updateMatrixWorld(true);
+    this.head.getWorldPosition(this.face);
+    this.obstacles = ([[0, 0, 2.3], [2.15, 0.7, 0.95, 1.36], [2.2, 2.0, 0.9, 1.06], [2.35, 3.3, 0.9, 1.06], [-2.15, 0.7, 0.95, 1.36], [-2.2, 2.0, 0.9, 1.06], [-2.35, 3.3, 0.9, 1.06], [3.5, 3.4, 0.7], [3.15, 5.2, 1.2, 0.66], [-4.3, 1.0, 1.15]] as [number, number, number, number?][])
+      .map(([ox, oz, r, top]) => {
+        const p = this.group.localToWorld(new THREE.Vector3(ox, 0, oz));
+        return { x: p.x, z: p.z, r, top: top === undefined ? undefined : this.group.position.y + top };
+      });
+    this.palm.copy(this.group.localToWorld(new THREE.Vector3(3.15, 0.66, 5.2)));
+  }
+
+  /** S'éveille un instant, même si personne n'est près de lui. */
+  stir() {
+    this.stirred = 5;
+  }
+
+  /** `near` : 0 à 1 selon la proximité du joueur. */
+  update(time: number, dt: number, near: number) {
+    this.attention = damp(this.attention, near > 0.35 || this.stirred > 0 ? 1 : 0, 0.9, dt);
+    this.stirred = Math.max(0, this.stirred - dt);
+    const night = atmosphere.uNight.value;
+    // Au repos : une seule lampe, qui respire lentement. À l'approche, les trois s'éveillent.
+    const breath = Math.pow(Math.max(0, Math.sin(time * 0.7)), 3);
+    this.lamps.forEach((lamp, i) => {
+      const flicker = Math.sin(time * 31 + i * 9) > -0.9 + (1 - this.attention) * 0.4 ? 1 : 0.35;
+      const rest = i === 1 ? 0.3 + breath * 0.9 : 0;
+      const power = Math.max(rest, this.attention * (i === 1 ? 3.2 : 2.4) * flicker);
+      lamp.color.setRGB(0.05 + power * 1.25, 0.04 + power * 0.72, 0.03 + power * 0.28);
+    });
+    this.glow.intensity = (0.4 + night * 1.6) * (breath * 2 + this.attention * 16);
+    this.head.rotation.x = 0.42 - this.attention * 0.16 + Math.sin(time * 0.7) * 0.012;
+    this.torso.scale.y = 1 + Math.sin(time * 0.7) * 0.003;
+  }
+}
+
+/** Pylônes tombés, câbles et roue dentée : traces de ceux d'avant. */
+export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Obstacle[] } {
+  const b = new MeshBuilder();
+  const obstacles: Obstacle[] = [];
+  const tops: [number, number, number][] = [];
+  CLEARING.pylons.forEach(([x, z, turn], i) => {
+    const y = terrain.heightAt(x, z);
+    const lean = [0.12, -0.2, 0.3][i], h = [5.2, 4.2, 3.4][i];
+    b.group({ at: [x, y - 0.3, z], rot: [lean * 0.4, turn, lean] }, () => {
+      b.cylinder(0.75, 0.95, 0.7, 8, '#8d8674', { at: [0, 0.3, 0] });
+      b.cylinder(0.2, 0.32, h, 6, IRON, { at: [0, h / 2 + 0.4, 0] });
+      b.box(2.4, 0.2, 0.24, RUST, { at: [0, h * 0.86, 0], rot: [0, 0, 0.08] });
+      b.box(1.5, 0.16, 0.2, IRON, { at: [0, h * 0.66, 0], rot: [0, 0, -0.06] });
+      for (const s of [-1, 1]) b.cylinder(0.13, 0.17, 0.34, 6, CREAM, { at: [s * 1.05, h * 0.86 + 0.26, 0] });
+      b.box(0.6, 0.75, 0.42, OCHRE, { at: [0, 1.55, 0.26] });
+    });
+    tops.push([x - Math.sin(lean) * h * 0.86, y + h * 0.86, z]);
+    obstacles.push({ x, z, r: 0.95 });
+  });
+  // Câble rompu : il pend du premier pylône et disparaît dans l'herbe.
+  const [cx, cy, cz] = tops[0];
+  const gx = cx - 5.4, gz = cz - 1.6;
+  b.tube([[cx - 1, cy + 0.2, cz], [cx - 2.4, cy - 2.3, cz - 0.5], [gx + 1, terrain.heightAt(gx + 1, gz) + 0.4, gz], [gx, terrain.heightAt(gx, gz) - 0.1, gz]], 0.05, DARK, 20, 4);
+
+  // Grande roue dentée, à demi enterrée.
+  const wx = 8.6, wz = 6.2, wy = terrain.heightAt(wx, wz);
+  b.group({ at: [wx, wy + 0.35, wz], rot: [0.12, 0.75, 0.22] }, () => {
+    b.add(new THREE.TorusGeometry(1.35, 0.2, 5, 16), RUST);
+    b.cylinder(0.34, 0.34, 0.45, 8, IRON, { rot: [Math.PI / 2, 0, 0] });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      b.box(0.36, 0.32, 0.34, RUST, { at: [Math.cos(a) * 1.6, Math.sin(a) * 1.6, 0], rot: [0, 0, a] });
+      if (i % 3 === 0) b.box(1.25, 0.18, 0.16, COPPER, { at: [Math.cos(a) * 0.75, Math.sin(a) * 0.75, 0], rot: [0, 0, a] });
+    }
+  });
+  obstacles.push({ x: wx, z: wz, r: 0.9 }, { x: wx + 0.95, z: wz - 0.9, r: 0.7 }, { x: wx - 0.95, z: wz + 0.9, r: 0.7 });
+
+  const mesh = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.9, grain: 0.22 }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  return { mesh, obstacles };
+}

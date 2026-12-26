@@ -1,0 +1,188 @@
+/**
+ * Ce que le personnage écrit quand il s'assoit pour observer.
+ * Rien n'est chiffré ni expliqué : il note ce qu'il voit, au joueur d'en tirer les causes.
+ */
+import type { Animal } from './fauna';
+import { Balance, countKind, isTreeKind, livingArea } from './eco';
+import { Progress, fieldHealth, isRepaired } from './progress';
+import { TREES } from './trees';
+import { PLACES } from '../world/beacons';
+import { SPECIES_NAMES, Species } from './species';
+
+/** Ce qu'il retient de sa dernière observation, pour comparer. */
+export interface Survey {
+  /** Pieds restants par espèce ce jour-là, pour comparer la fois suivante. */
+  counts: Record<Species, number>;
+  /** Rayon approximatif de la terre vivante, en mètres. */
+  reach: number;
+  trees: number;
+}
+
+/** Ce qui se passe autour au moment de l'observation. */
+export interface Scene { balance: Balance; butterflies: number; birds: number; rain: number; night: number; /** Rouille au moment où il s'est assis. */ stiff?: number }
+
+const ABSENCE: Record<Species, string> = {
+  lueur: 'Les nuits sont plus noires. Plus une seule ampoule allumée.',
+  candeline: "L'herbe claire est restée vide. Il y avait du blanc, avant.",
+  braisette: "Aucune tache orange au soleil. J'ai cherché longtemps.",
+  songe: "Du bleu, il n'en reste que dans mes pages.",
+  quenouille: "La berge est nue. On voit l'eau d'un bout à l'autre.",
+  ronce: 'Plus une épine au bord de la terre sèche.',
+  crosse: 'Rien ne pousse plus au pied des arbres. La terre y est sèche.',
+};
+
+const RARE: Record<Species, string> = {
+  lueur: 'Il faut chercher pour trouver une diodelle, maintenant.',
+  candeline: "Quelques points blancs dans l'herbe, pas plus.",
+  braisette: "L'orange se fait rare.",
+  songe: 'Une ou deux clochettes bleues, isolées.',
+  quenouille: "La berge s'éclaircit.",
+  ronce: 'Les barbelonces sont clairsemées.',
+  crosse: 'Presque plus de ressorts sous les arbres.',
+};
+
+const EXCUSES = [
+  "Mes genoux grincent. L'humidité, sûrement.",
+  "Encore ce bruit dans l'épaule. J'ai dû mal dormir.",
+  'Mes doigts sont raides, avec cette pluie. Ça passera au soleil.',
+];
+
+const NEAR = ["Le vert s'arrête à quelques pas du géant. Après, c'est de la terre.", 'Autour de nous, une petite île verte. Et rien derrière.'];
+
+/** Rayon d'un disque de même surface que la terre vivante. */
+export const reachOf = (p: Progress) => Math.sqrt(livingArea(p.eco) / Math.PI);
+
+export function surveyOf(p: Progress): Survey {
+  return {
+    counts: Object.fromEntries(SPECIES_NAMES.map((s) => [s, countKind(p.eco, s)])) as Record<Species, number>,
+    reach: reachOf(p),
+    trees: p.eco.plants.filter((t) => isTreeKind(t.kind) && !t.dead).length,
+  };
+}
+
+export function writeNotes(p: Progress, scene: Scene, before: Survey | null): string[] {
+  const now = surveyOf(p), left = now.counts, { balance } = scene;
+  // Les plus graves d'abord ; on n'en garde que quelques-unes.
+  const worries: string[] = [], remarks: string[] = [];
+
+  // On ne regrette que ce qu'on a connu.
+  const known = SPECIES_NAMES.filter((s) => p.herbier[s] > 0);
+  for (const s of known) if (left[s] === 0) worries.push(ABSENCE[s]);
+
+  // Jusqu'où va le vert : la mesure la plus honnête de l'équilibre.
+  if (before && now.reach < before.reach - 0.8) worries.unshift('La terre nue a gagné du terrain. Elle est plus près que la dernière fois.');
+  else if (before && now.reach > before.reach + 1) remarks.unshift("Le vert va plus loin qu'avant. J'ai compté mes pas.");
+  else if (now.reach < 9) remarks.push(NEAR[p.day % 2]);
+  else if (balance.total > 0.65) remarks.push('Au bord, il pousse des choses que je n\'ai pas semées.');
+
+  // Arbres dépouillés.
+  const bare = p.eco.plants.find((t) => isTreeKind(t.kind) && !t.dead && t.g > 0.6 && (t.wood ?? 1) < 0.45);
+  if (bare && isTreeKind(bare.kind)) worries.push(p.arbres.includes(bare.kind) ? `On voit le ciel à travers le ${TREES[bare.kind].name.toLowerCase()}. Il a trop donné.` : "On voit le ciel à travers l'arbre. Il a trop donné.");
+  if (before && now.trees < before.trees) worries.unshift("Un arbre a séché debout. Je crois que c'est notre faute.");
+  else if (before && now.trees > before.trees) remarks.unshift('Un jeune arbre ! Pas plus haut que moi.');
+
+  if (balance.excess > 0.35) worries.push("C'est presque toujours la même plante, partout. C'est joli, mais ça sonne creux.");
+  for (const s of known) if (left[s] === 1) worries.push(RARE[s]);
+
+  const health = fieldHealth(p);
+  if (health < 0.45) worries.push("Autour du champ, l'herbe est couchée et grise. Elle ne l'était pas.");
+  else if (health < 0.8) worries.push("L'herbe pâlit un peu du côté du champ.");
+
+  if (scene.rain > 0.3) remarks.push('Il pleut. Rien ne vole.');
+  else if (scene.butterflies === 0 && scene.night < 0.5) worries.push("Pas une aile de toute l'observation. Il n'y a pas assez de fleurs.");
+  else if (scene.night < 0.5 && scene.butterflies >= 4) remarks.push("Ça va et vient d'une fleur à l'autre, sans arrêt.");
+  if (scene.birds > 0) remarks.push("Un oiseau s'est posé pendant que je dessinais.");
+  else if (balance.birds < 0.2 && now.trees > 0) remarks.push("Aucun oiseau. Un seul arbre, ce n'est pas une forêt.");
+  if (scene.night > 0.7) remarks.push('La nuit, on entend surtout les grillons.');
+  if (p.lamp < 0.25) worries.push('La lanterne tire sur le rouge.');
+  // Il ne comprend pas, ou ne veut pas comprendre.
+  if (Math.max(p.rust, scene.stiff ?? 0) > 0.25) remarks.unshift(EXCUSES[p.day % EXCUSES.length]);
+  if (p.places.length < PLACES.length) remarks.push(p.places.length ? `Au loin, ${PLACES.length - p.places.length > 1 ? 'des lumières clignotent' : 'une lumière clignote'} encore dans la poussière.` : 'Dans la poussière, des lumières faibles. Personne ne les a éteintes.');
+  if (p.machines && !isRepaired(p)) remarks.push("Le petit robot près du champ n'a toujours pas bougé.");
+
+  if (before) {
+    const change = SPECIES_NAMES.reduce((sum, s) => sum + left[s] - (before.counts[s] ?? left[s]), 0);
+    if (change >= 3) remarks.unshift("Il y a plus de couleurs que sur ma dernière page.");
+    else if (change <= -3) worries.unshift("En comparant avec ma dernière page, il manque des couleurs.");
+  }
+  if (!worries.length && remarks.length < 2) remarks.push('Tout a l\'air à sa place, ce matin comme hier.');
+  return [...worries.slice(0, 3), ...remarks].slice(0, 4);
+}
+
+export function momentOf(hour: number): string {
+  if (hour < 5 || hour >= 22.5) return 'dans la nuit';
+  if (hour < 7.5) return "à l'aube";
+  if (hour < 11.5) return 'le matin';
+  if (hour < 14) return 'vers midi';
+  if (hour < 17.5) return "l'après-midi";
+  return hour < 20.5 ? "en fin d'après-midi" : 'au crépuscule';
+}
+
+/** Un lien vu de ses propres yeux entre un animal et une plante. */
+export type Link = `${Animal}>${Species}`;
+
+// --- Conseils du coffre ----------------------------------------------------
+
+/** Pour chaque sujet, des phrases de plus en plus précises. Une étape par occasion. */
+export const ADVICE = {
+  insecte: ["Oh… il s'est envolé.", 'Il nous entend arriver, je crois.', "Et si on s'asseyait ? Ils finissent par oublier qu'on est là.", 'Pour voir ses ailes, il faudrait une sorte de verre qui grossit…'],
+  oiseau: ["Dommage, il s'est enfui.", 'Celui-là ne laisse approcher personne.', "Assis, sans bouger, on l'aurait peut-être vu picorer.", 'Si seulement on pouvait le regarder de loin…'],
+  debut: ["Il n'en reste qu'une. Une seule fleur.", 'La nuit, sans ces petites boules qui brillent, je m\'éteins. Il en faudrait d\'autres.', "Il y a de vieilles buttes, là, dans la terre. On pourrait y semer."],
+  sterile: ["Oula… Ici, il n'y a plus rien.", "Ma flamme n'aime pas cet air. Ne traînons pas.", 'Rien ne pousse. Pas même une mauvaise herbe.', "C'est triste, par là. On rentre ?", 'La terre est toute craquelée. Elle attend peut-être quelque chose.'],
+  loin: ['Là-bas, dans la poussière… tu vois cette petite lumière ?', "Il y en a d'autres. On dirait qu'elles attendent.", "Si le vert allait jusque-là, peut-être qu'elles se réveilleraient."],
+  pylone: ['Il s\'est rallumé ! Sous sa lumière, je ne crains plus la nuit.', "Encore un. On pourrait aller plus loin, maintenant."],
+  roue: ["Écoute… de l'eau, dans la roue. Les buttes ne sécheront plus si vite."],
+  caisse: ['Le couvercle a bougé. Les racines ont lâché.', 'Une autre caisse. Quelqu\'un avait pensé à nous, on dirait.'],
+  cache: ["Des graines ! Quelqu'un les avait gardées au sec.", "Celles-là, je ne les connais pas. On essaie ?"],
+  retour: ['Ma lumière baisse. On devrait rentrer.', 'Je vois tout en rouge. Le vert, vite.', "Encore un peu et je m'endors ici."],
+  dodo: ['Une diodelle… si tu en trouves une…', 'Je ferme juste… les yeux…'],
+  reveil: ["Oh. J'ai dormi ?", 'Me revoilà. Tu es resté tout ce temps ?'],
+  merci: ['Mmh. Ça réchauffe.', "J'y vois clair !", 'Garde-en pour semer, quand même.'],
+  houe: ['Deux branches et une touffe de filasse : je peux t\'aider à faire une houe. On creuserait d\'autres buttes.'],
+  insectes: ['Tu as entendu ? Quelque chose bourdonne.', "Ils reviennent pour les fleurs. Qui sait ce qu'ils transportent."],
+  graines: ["S'il y avait des graines à picorer quelque part, des oiseaux viendraient peut-être."],
+  nouvelle: ["Celle-là, on ne l'a pas semée."],
+  machines: ['Dis… le petit robot, là-bas. Maintenant que ça va mieux ici, on pourrait l\'aider.'],
+  repos: ['Tu dormais ? Moi aussi, un peu.', "Regarde. Ça a poussé, pendant qu'on ne faisait rien.", 'On est restés longtemps, non ?'],
+  sec: ["La terre est trop sèche ici. Ça ne prendra pas.", 'Plus près du vert, elle aurait une chance.', "Le bord, juste au bord : c'est là qu'il faut semer."],
+  plante: ["Il y a déjà une plante, juste là. Un pas de côté, et ça ira."],
+  butte: ['On est contre une butte. Sème dessus, ou écarte-toi un peu.'],
+  obstacle: ['Rien ne tiendra ici.'],
+  semer: ['Sur une butte, une fleur donne plusieurs graines. Mais elle reste là.', "En pleine terre, elle n'en rend qu'une. Mais le vert avance, et elle se ressème toute seule.", "Multiplier sur les buttes, puis étendre dehors. Qu'est-ce que tu en dis ?"],
+  eau: ['Celle-là veut les pieds dans l\'eau. Près de la mare, peut-être.'],
+  arbre: ['Doucement… Il en a déjà donné beaucoup.', 'On voit le ciel à travers ses feuilles. Laisse-le souffler.'],
+  nu: ["Il n'a plus une seule branche. J'espère qu'il s'en remettra."],
+  touffe: ['Garde-la. Tressée, la filasse fait de la bonne ficelle.', "Là où tu arraches, la terre pâlit. Tu as vu ?"],
+  revient: ['Tu as vu ? Ça pousse tout seul, là-bas.'],
+  ronce: ['Aïe ! Elle mord.', "Une pince de bois, et tu pourrais la tenir à distance.", "Vers midi, elle a l'air plus calme."],
+  bois: ['Garde ce bois. Il y a un petit atelier au fond de ma malle.', 'Du bois, de la filasse… On peut faire des choses, avec ça.', 'Les arbres morts, dans la poussière, ont encore un peu de bois. Il faudrait faire vite.'],
+  lentille: ["Oh. C'était son œil.", "Il n'y en a qu'une. Loupe ou longue-vue, il faudra choisir."],
+  rouille: ['Hiii… Pardon. Ma charnière prend l\'eau.', "Tu as grincé, toi aussi. Non ? J'ai dû mal entendre."],
+  toile: ["Une voile tendue à l'épaule du géant, et on resterait au sec.", "Des cordes pendent encore, là-haut. Mon atelier sait faire une voile."],
+  trappe: ["Oh… Il y a de la place, là-dedans. Bien plus que chez moi."],
+  maison: ['Écoute la pluie. On est bien, ici.', "Ça ressemble à une maison, tu ne trouves pas ?"],
+  assis: ["On s'en va déjà ? Tu n'avais pas fini ta page."],
+  lampe: ["J'y vois moins bien, tu sais.", 'Ma flamme a faim. Ça brillait, ce que tu as cueilli.', 'Une graine de diodelle, et je repars.'],
+  eteinte: ['Il n\'y en a plus une seule dehors.', "S'il te reste une graine, sème-la. Il suffit d'une."],
+  oubli: ["Une butte s'est affaissée. Personne n'y avait rien semé.", 'Trois jours sans rien, et la terre reprend sa place.'],
+  terre: ['Les buttes sont fatiguées. Elles donnent moins.', 'On pourrait les laisser dormir un peu. Ou y semer autre chose.'],
+} as const satisfies Record<string, readonly string[]>;
+
+/** Malle pleine : dit à chaque fois, à tour de rôle, car il faut comprendre pourquoi rien ne se passe. */
+export const FULL = [
+  "Intéressant… mais je n'ai plus de place.",
+  'Ma malle déborde. Pose quelque chose, et je le prends.',
+  "J'aimerais bien, mais ça ne rentre plus.",
+  "Il faudrait faire du tri là-dedans, d'abord.",
+];
+
+export type Topic = keyof typeof ADVICE;
+
+/** Prochaine phrase sur ce sujet, ou null s'il a déjà tout dit. */
+export function nextAdvice(p: Progress, topic: Topic): string | null {
+  const said = p.advice[topic] ?? 0;
+  const line = (ADVICE[topic] as readonly string[])[said];
+  if (!line) return null;
+  p.advice[topic] = said + 1;
+  return line;
+}

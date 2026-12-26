@@ -1,0 +1,416 @@
+import { cursorOf } from './cursors';
+import * as THREE from 'three';
+import { Input } from '@shared/input';
+import { clamp, damp, lerp, smoothstep } from '@shared/math';
+import { RetroPipeline } from '@shared/retro-pipeline';
+import { hashSeed } from '@shared/rng';
+import { Companion } from './actors/companion';
+import { Player } from './actors/player';
+import { Audio } from './audio';
+import { paintScene } from '@shared/sketch';
+import type { Animal } from './gameplay/fauna';
+import type { Species } from './gameplay/species';
+import { Gameplay } from './gameplay/gameplay';
+import { MousePlay } from './gameplay/mouse-play';
+import { atmosphere } from './render/atmosphere';
+import { DayCycle } from './render/day-cycle';
+import { Tree, isTree } from './gameplay/trees';
+import { drawAnimal, drawPlant, drawTree, photographItems } from './render/icons';
+import { SKIES, Weather } from './render/weather';
+import { GameData, QUALITIES } from './settings';
+import { World } from './world/world';
+
+/** Durée réelle d'une journée complète, en secondes. */
+const DAY_SECONDS = 12 * 60;
+const PITCH_MIN = 0.12, PITCH_MAX = 1.42;
+/** Inclinaison naturelle selon le zoom. */
+const slope = (zoom: number) => 0.62 + zoom * 0.2;
+
+export class Game {
+  readonly input: Input;
+  readonly audio = new Audio();
+  time = 0;
+  hour: number;
+  moved = 0;
+
+  private renderer: THREE.WebGLRenderer;
+  private pipeline: RetroPipeline;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(32, 1, 0.3, 240);
+  private world: World;
+  private cycle: DayCycle;
+  private player: Player;
+  private companion: Companion;
+  readonly gameplay: Gameplay;
+  readonly weather: Weather;
+  readonly icons: ReturnType<typeof photographItems>;
+  private mouse: MousePlay;
+  private floor = 0;
+  private lookIn = 0;
+  private rest = 0;
+  private rows = 480;
+  private lift = -0.08;
+  private homing = 0;
+  private wasSitting = false;
+  private posing = false;
+  private pose = 0;
+  private nudge = 0;
+  private around = 0;
+  private stepBack = 0;
+  private spy = 0;
+  private spied = new THREE.Vector3();
+  private eye = new THREE.Vector3();
+  private gazeAt = new THREE.Vector3();
+  private animals = new Map<Animal, string>();
+  private veiled = new THREE.Vector3();
+  private plates = new Map<Species | Tree, ReturnType<typeof drawPlant>>();
+  private orbit = { turn: 0.12, zoom: 0.45, zoomTo: 0.45, /** Inclinaison choisie par le joueur, en plus de celle du zoom. */ rise: 0, riseTo: 0, focus: new THREE.Vector3() };
+
+  constructor(private canvas: HTMLCanvasElement, readonly data: GameData) {
+    const quality = QUALITIES[data.settings.quality] ?? QUALITIES.normale;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.icons = photographItems(this.renderer);
+    this.pipeline = new RetroPipeline(this.renderer);
+    this.rows = quality.height;
+    this.pipeline.samples = quality.samples;
+
+    this.input = new Input(canvas);
+    this.world = new World(hashSeed(data.seed), quality);
+    this.cycle = new DayCycle(this.scene, quality.shadow);
+    this.player = new Player(this.world);
+    this.companion = new Companion(this.world);
+    this.companion.onChirp = (mood) => this.audio.chirp(mood);
+    this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
+    this.scene.add(this.world.group, this.player.group, this.companion.group, this.gameplay.group);
+    this.mouse = new MousePlay(this.world, this.player, this.companion, this.gameplay, this.camera);
+    // Les parties d'avant la météo n'ont pas ce réglage.
+    data.settings.sky ??= 'auto';
+    this.weather = new Weather(data.settings.sky, quality.drops);
+    this.weather.onThunder = (distance) => this.audio.thunder(distance);
+    this.scene.add(this.weather.group);
+
+    this.hour = data.hour;
+    this.player.place(data.player.x, data.player.z);
+    this.companion.place(this.player.position);
+    this.orbit.focus.copy(this.player.position);
+    this.audio.enabled = data.settings.sound;
+    (this.world.motes.material as THREE.ShaderMaterial).uniforms.uPixel.value = quality.height / 480;
+
+    this.resize();
+    addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    const width = this.canvas.clientWidth || innerWidth, height = this.canvas.clientHeight || innerHeight;
+    // Téléphone debout : plus de lignes, sinon l'image n'a presque plus de colonnes.
+    this.pipeline.innerHeight = Math.round(this.rows * (width < height ? 1.9 : 1));
+    this.pipeline.resize(width, height);
+    this.camera.aspect = width / Math.max(1, height);
+    // Fenêtre étroite : on élargit le champ pour garder la scène lisible.
+    this.camera.fov = this.camera.aspect < 1 ? 46 : 32;
+    this.camera.updateProjectionMatrix();
+  }
+
+  update(dt: number) {
+    this.time += dt;
+    this.input.poll(dt);
+    if (this.data.settings.timeFlows || this.gameplay.pace > 1) {
+      this.hour += (dt * this.gameplay.pace * 24) / DAY_SECONDS;
+      if (this.hour >= 24) {
+        this.hour -= 24;
+        this.gameplay.progress.day++;
+      }
+    }
+
+    const { orbit, player, companion, input } = this;
+    const drift = player.sitting ? this.homing * (1 - Math.exp(-1.6 * dt)) : this.homing;
+    this.homing -= drift;
+    if (player.sitting) orbit.turn += drift;
+    input.tiltSense = player.sitting ? -1 : 1;
+    orbit.turn += input.look.turn;
+    if (player.sitting) this.stepBack = clamp(this.stepBack + input.look.zoom);
+    else orbit.zoomTo = clamp(orbit.zoomTo + input.look.zoom);
+    orbit.zoom = damp(orbit.zoom, orbit.zoomTo, 6, dt);
+    // Du ras du sol à la vue presque verticale.
+    if (!player.sitting) orbit.riseTo = clamp(orbit.riseTo + input.look.rise, PITCH_MIN - slope(orbit.zoomTo), PITCH_MAX - slope(orbit.zoomTo));
+    orbit.rise = damp(orbit.rise, orbit.riseTo, 14, dt);
+
+    const sin = Math.sin(orbit.turn), cos = Math.cos(orbit.turn);
+    const { x, y } = input.move;
+    // Malle ouverte : les commandes servent à ranger, le personnage attend.
+    const sorting = this.gameplay.reading;
+    this.mouse.update(dt, input);
+    const { hover, walk } = this.mouse;
+    this.gameplay.hovered = this.mouse.pursued ?? (hover?.kind === 'target' ? hover.target.at : null);
+    this.canvas.style.cursor = cursorOf(input.pointer.turning ? 'tourner' : this.mouse.cursor);
+    const clicked = this.mouse.active;
+    player.update(dt, this.time, sorting ? { x: 0, z: 0, run: false, jump: false, jumpHeld: false } : clicked ? {
+      x: walk.x, z: walk.z, run: walk.run || input.isHeld('run'), jump: walk.jump || input.take('jump'), jumpHeld: true,
+    } : {
+      x: x * cos + y * sin, z: y * cos - x * sin,
+      run: input.isHeld('run'), jump: input.take('jump'), jumpHeld: input.isHeld('jump'),
+    });
+    this.moved += Math.hypot(player.velocity.x, player.velocity.z) * dt;
+
+    const face = this.world.sleeper.face;
+    const near = 1 - smoothstep(5.5, 9.5, Math.hypot(player.position.x - face.x, player.position.z - face.z));
+    this.world.sleeper.update(this.time, dt, near);
+    this.weather.update(dt);
+    this.gameplay.update(dt, this.time, this.hour);
+    if (!sorting) {
+      if (input.take('act')) this.gameplay.act();
+      if (input.take('bag')) this.gameplay.openBag();
+      if (input.take('book')) this.gameplay.openNotebook();
+      if (input.take('sit')) this.gameplay.sit(orbit.turn + Math.PI);
+      // Sous la voile, on s'assoit face à la clairière.
+      if (player.sitting && !this.wasSitting && (player.nestled || this.gameplay.home)) {
+        const gap = this.gameplay.camp.tentTurn - Math.PI - orbit.turn;
+        this.homing = Math.atan2(Math.sin(gap), Math.cos(gap));
+      }
+      this.wasSitting = player.sitting;
+    }
+    const lure = this.gameplay.lure ?? (near > 0.35 ? face : null);
+    companion.lead = { heading: player.heading, speed: Math.hypot(player.velocity.x, player.velocity.z) };
+    companion.update(dt, this.time, player.position, lure, atmosphere.uNight.value);
+
+    // Caméra de maquette : plus on s'approche, plus elle descend vers l'horizon.
+    orbit.focus.x = damp(orbit.focus.x, player.position.x + player.velocity.x * 0.35, 3.2, dt);
+    // La caméra ne suit pas chaque saut, seulement le sol où l'on se pose.
+    if (player.grounded || player.position.y < this.floor) this.floor = player.position.y;
+    orbit.focus.y = damp(orbit.focus.y, this.floor + 0.9, 3.2, dt);
+    orbit.focus.z = damp(orbit.focus.z, player.position.z + player.velocity.z * 0.35, 3.2, dt);
+    // La caméra s'approche quand on regarde dans la malle.
+    this.lookIn = damp(this.lookIn, this.gameplay.bagOpen ? 1 : this.gameplay.study && !this.gameplay.study.wide ? 0.62 : 0, this.gameplay.study ? 1.6 : 5, dt);
+    const distance = lerp((7.5 + orbit.zoom * 23) * (this.camera.aspect < 1 ? 1.15 : 1), 11.5, this.lookIn);
+    // Vue assez plongeante : tout l'écran montre du sol où l'on peut viser.
+    const pitch = clamp(slope(orbit.zoom) + orbit.rise, PITCH_MIN, PITCH_MAX);
+    this.eye.set(
+      orbit.focus.x + sin * Math.cos(pitch) * distance,
+      orbit.focus.y + Math.sin(pitch) * distance,
+      orbit.focus.z + cos * Math.cos(pitch) * distance,
+    );
+    this.eye.y = Math.max(this.eye.y, this.world.groundAt(this.eye.x, this.eye.z) + 1);
+    this.gazeAt.set(orbit.focus.x, orbit.focus.y - 0.1 + this.lookIn * 2.4, orbit.focus.z);
+    this.contemplate(dt);
+    this.camera.position.copy(this.eye);
+    this.camera.lookAt(this.gazeAt);
+
+    this.veil(dt, hover?.kind === 'target' && hover.target.unknown ? hover.target.at : null);
+    atmosphere.uTime.value = this.time;
+    atmosphere.uFocus.value.copy(orbit.focus);
+    atmosphere.uPlayer.value.copy(player.position);
+    atmosphere.uCompanion.value.copy(companion.position);
+    atmosphere.uCam.value.copy(this.camera.position);
+    const mood = this.cycle.update(this.hour, orbit.focus, { ...this.weather.now, flash: this.weather.flash });
+    this.pipeline.outline.scene = this.world.flora.silhouette;
+    this.pipeline.outline.power = this.gameplay.outlined;
+    this.pipeline.exposure = mood.exposure;
+    this.pipeline.bloom = mood.bloom;
+    this.audio.update(dt, this.time, mood.night, this.world.sleeper.attention, this.weather.now);
+  }
+
+  /** Brouille à l'écran la plante inconnue qu'on regarde ; dessiner lève le voile peu à peu. */
+  private veil(dt: number, pointed: THREE.Vector3 | null) {
+    const { study, target } = this.gameplay;
+    const at = study?.at ?? pointed ?? (target?.unknown ? target.at : null);
+    const { veil } = this.pipeline;
+    this.pipeline.time = this.time;
+    veil.power = damp(veil.power, at ? (study ? 1 - study.clarity : 1) : 0, study ? 12 : 6, dt);
+    if (at) this.veiled.copy(at);
+    if (veil.power < 0.004) return;
+    this.camera.updateMatrixWorld();
+    const p = this.veiled.clone();
+    p.y += 0.42;
+    const top = p.clone().addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion), 1.05).project(this.camera);
+    p.project(this.camera);
+    veil.x = p.x * 0.5 + 0.5;
+    veil.y = p.y * 0.5 + 0.5;
+    veil.radius = Math.abs(top.y - p.y) * 0.5;
+  }
+
+  /**
+   * Assis, la caméra descend sur l'épaule du personnage. Tant qu'il regarde, il se tourne avec elle ;
+   * dès qu'il peint, il garde la pose et la caméra tourne librement autour de lui.
+   */
+  private contemplate(dt: number) {
+    const { player, companion, orbit, input } = this, sitting = player.sitting, { spying } = this.gameplay;
+    this.rest = damp(this.rest, sitting ? 1 : 0, sitting ? 1.7 : 2.6, dt);
+    const { seated } = this.gameplay, posing = seated === 'peint' || seated === 'fini' || seated === 'bricole';
+    if (posing && !this.posing) {
+      // La caméra s'écarte d'elle-même pour montrer la page ; la souris garde la main.
+      this.pose = orbit.turn + Math.PI;
+      this.nudge = 0.72;
+    }
+    this.posing = posing;
+    this.around = damp(this.around, posing ? 1 : 0, 1.8, dt);
+    if (posing) {
+      const step = this.nudge * (1 - Math.exp(-1.8 * dt));
+      this.nudge -= step;
+      orbit.turn += step;
+      this.lift -= step * 0.32;
+    }
+    const view = orbit.turn + Math.PI, gaze = posing ? this.pose : view;
+    if (sitting) {
+      player.lookTo(gaze);
+      this.lift = clamp(this.lift + input.look.tilt, posing ? -0.9 : -0.35, 0.5);
+      // Le coffre s'installe à ta gauche, et regarde avec toi.
+const across = 1.25, ahead = posing ? -0.25 : 0.55;
+      companion.seatSpot = { x: player.position.x + Math.cos(gaze) * across + Math.sin(gaze) * ahead, z: player.position.z - Math.sin(gaze) * across + Math.cos(gaze) * ahead, look: gaze };
+    } else {
+      companion.seatSpot = null;
+      if (this.rest < 0.05) {
+        this.lift = -0.08;
+        this.stepBack = 0;
+      }
+    }
+    const k = smoothstep(0, 1, this.rest), p = player.position;
+    if (k > 0.001) {
+      const fx = Math.sin(view), fz = Math.cos(view), breath = Math.sin(this.time * 0.8) * 0.012;
+      const back = lerp(1.3, 1.4, this.around) * (this.camera.aspect < 1 ? 1.25 : 1) + this.stepBack * 2.4, upright = this.camera.aspect < 1 ? 0.45 : 1, side = lerp(0.95, 0.6, this.around) * upright;
+      // En tournant autour de lui, baisser les yeux fait aussi monter la caméra.
+      const height = lerp(1.5, 1.82 + clamp(-0.25 - this.lift, 0, 1) * 1.2, this.around) + this.stepBack * 0.5;
+      const seat = new THREE.Vector3(p.x - fx * back - fz * side, p.y + height + breath, p.z - fz * back + fx * side);
+      seat.y = Math.max(seat.y, this.world.groundAt(seat.x, seat.z) + 0.7);
+      this.eye.lerp(seat, k);
+      this.gazeAt.lerp(new THREE.Vector3(seat.x + fx * 20, seat.y + Math.tan(this.lift) * 20 + breath * 8, seat.z + fz * 20), k);
+    }
+    // Longue-vue : l'œil du personnage, très resserré sur l'animal.
+    this.spy = damp(this.spy, spying ? 1 : 0, spying ? 3.4 : 5, dt);
+    if (spying) this.spied.copy(spying);
+    if (this.spy > 0.002) {
+      // Près de l'animal, sur la ligne de regard : rien ne le cache, comme si l'on avait trouvé l'ouverture.
+      const near = this.spied.clone().sub(p).setY(0).normalize().multiplyScalar(-2.3);
+      const head = this.spied.clone().add(near).setY(this.spied.y + 0.32);
+      this.eye.lerp(head, Math.min(1, this.spy * 1.6));
+      const sway = new THREE.Vector3(Math.sin(this.time * 1.3), Math.sin(this.time * 1.7), 0).multiplyScalar(0.025);
+      this.gazeAt.lerp(this.spied.clone().add(sway).setY(this.spied.y + 0.16 + sway.y), Math.min(1, this.spy * 1.6));
+    }
+    const base = this.camera.aspect < 1 ? 46 : 32;
+    const fov = lerp(lerp(base, this.camera.aspect < 1 ? 66 : 52, k), 24, this.spy);
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    player.group.visible = this.spy < 0.35;
+    this.pipeline.tilt = lerp(0.85, 0, Math.max(k, this.spy));
+    atmosphere.uRest.value = Math.max(k, this.spy);
+  }
+
+  /** Force de la vue à la longue-vue, pour le masque rond de l'interface. */
+  get spyglass() {
+    return this.spy;
+  }
+
+  /** L'appui maintenu prélèverait ou poserait-il quelque chose ici ? */
+  get holdable() {
+    return this.mouse.ringed;
+  }
+
+  /** Texte de l'action sous le curseur, vide s'il n'y a rien à faire. */
+  get label() {
+    return this.gameplay.reading || this.input.pointer.turning || this.spy > 0.1 ? '' : this.mouse.label;
+  }
+
+  /** Peint ce que le personnage a sous les yeux ; ce qui a disparu reste au crayon. */
+  private paintLandscape() {
+    const w = 640, h = 600, canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const c = canvas.getContext('2d', { willReadFrequently: true })!;
+    // La vue du personnage : ses yeux, sans lui ni son compagnon dans le cadre.
+    const { camera, player, companion } = this;
+    const keep = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov };
+    const gaze = player.heading, p0 = player.position;
+    camera.position.set(p0.x + Math.sin(gaze) * 0.3, p0.y + 1.25, p0.z + Math.cos(gaze) * 0.3);
+    camera.lookAt(p0.x + Math.sin(gaze) * 20, p0.y + 2.6, p0.z + Math.cos(gaze) * 20);
+    camera.fov = 58;
+    camera.updateProjectionMatrix();
+    atmosphere.uCam.value.copy(camera.position);
+    player.group.visible = companion.group.visible = false;
+    this.pipeline.outline.power = 0;
+    this.pipeline.render(this.scene, camera);
+    const from = this.canvas, scale = Math.max(w / from.width, h / from.height);
+    const sw = w / scale, sh = h / scale, sx = (from.width - sw) / 2, sy = (from.height - sh) / 2;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(from, sx, sy, sw, sh, 0, 0, w, h);
+    const { gameplay } = this;
+    const painted = paintScene(c.getImageData(0, 0, w, h).data, w, h, 17 + gameplay.progress.day, gameplay.life);
+    c.putImageData(painted, 0, 0);
+
+    player.group.visible = companion.group.visible = true;
+    camera.position.copy(keep.position);
+    camera.quaternion.copy(keep.quaternion);
+    camera.fov = keep.fov;
+    camera.updateProjectionMatrix();
+    atmosphere.uCam.value.copy(camera.position);
+    this.pipeline.render(this.scene, camera);
+
+    const hour = this.hour, sky = SKIES[this.weather.current].label;
+    const done = () => {
+      // Réduite pour la sauvegarde : une centaine de kilo-octets par page.
+      const small = document.createElement('canvas');
+      small.width = 480;
+      small.height = 450;
+      const s = small.getContext('2d')!;
+      s.imageSmoothingQuality = 'high';
+      s.drawImage(canvas, 0, 0, 480, 450);
+      small.toBlob((image) => image && gameplay.receivePainting(image, hour, sky), 'image/webp', 0.7);
+    };
+    gameplay.wantsPainting = false;
+    done();
+  }
+
+  drawAnimal(animal: Animal) {
+    let plate = this.animals.get(animal);
+    if (!plate) this.animals.set(animal, (plate = drawAnimal(this.renderer, animal)));
+    return plate;
+  }
+
+  /** Dessins de l'herbier, faits à la première ouverture de la page. */
+  drawPlant(species: Species | Tree) {
+    let plate = this.plates.get(species);
+    if (!plate) this.plates.set(species, (plate = isTree(species) ? drawTree(this.renderer, species) : drawPlant(this.renderer, species)));
+    return plate;
+  }
+
+  render() {
+    this.pipeline.render(this.scene, this.camera);
+    // Juste après le rendu, l'image est encore lisible dans le canvas.
+    if (this.gameplay.wantsPainting) this.paintLandscape();
+  }
+
+  /** Photographie de l'état actuel, prête à être sauvegardée. */
+  snapshot(): GameData {
+    const { x, z } = this.player.position;
+    return { ...this.data, hour: this.hour, player: { x, z }, progress: this.gameplay.progress };
+  }
+
+  /** Dessus de la malle à l'écran, de 0 à 1. */
+  companionOnScreen() {
+    const p = (this.gameplay.bagOpen && this.gameplay.bagAway ? this.gameplay.camp.hatchMouth : this.companion.position).clone();
+    p.y += 1.45;
+    p.project(this.camera);
+    const row = (q: THREE.Vector3, up: number) => 0.5 - q.clone().setY(q.y + up).project(this.camera).y * 0.5;
+    const seated = this.player.sitting;
+    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, foot: seated ? 0 : row(this.companion.position, 0), player: seated ? 1 : row(this.player.position, 0) };
+  }
+
+  /** Position à l'écran (0 à 1) de ce avec quoi on peut agir, ou null. */
+  hint(): { x: number; y: number; pad: boolean } | null {
+    const { target, progress } = this.gameplay;
+    if (!target || progress.learned >= 3 || this.player.busy || this.input.usingMouse) return null;
+    const p = target.at.clone().setY(target.at.y + 1.15).project(this.camera);
+    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, pad: this.input.usingPad };
+  }
+
+  /** Outils de vérification : placer la scène sans jouer. */
+  debugPlace(x: number, z: number, turn = this.orbit.turn, zoom = this.orbit.zoom) {
+    this.player.place(x, z);
+    this.companion.place(this.player.position);
+    this.orbit.focus.copy(this.player.position);
+    this.orbit.turn = turn;
+    this.orbit.zoom = this.orbit.zoomTo = zoom;
+  }
+}

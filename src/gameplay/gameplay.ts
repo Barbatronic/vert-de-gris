@@ -1,0 +1,1505 @@
+import * as THREE from 'three';
+import { clamp, damp } from '@shared/math';
+import { MeshBuilder } from '@shared/mesh-builder';
+import { Companion } from '../actors/companion';
+import { Player } from '../actors/player';
+import { Audio } from '../audio';
+import { atmosphere, styledMaterial } from '../render/atmosphere';
+import { CLEARING } from '../world/clearing';
+import { Beacons, PLACES, Place } from '../world/beacons';
+import { Camp } from '../world/camp';
+import { World } from '../world/world';
+import { Zone, ZoneView } from '../world/zone';
+import type { Pointer } from '../cursors';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, branchesLeft, breakBranch, countKind, isTreeKind, lifeAt, ripe, sowAt, stepEco, HABITS } from './eco';
+import { Recipe, craft, hasRoom } from './crafting';
+import { Animal, Birds, Butterflies, Creature, FAUNA, Flower, Perch, Threat } from './fauna';
+import { pictures } from '../settings';
+import { keepPage, nextPage, tearPage } from './album';
+import { TREES, Tree } from './trees';
+import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlaceable, palm, removeAt, stow, transfer } from './inventory';
+import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
+import {
+  Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, nextPart, pickPlant, pullTuft,
+  seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
+} from './progress';
+import { BIRD_FOOD, SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
+import { Aura, Auras, Plant, Puffs, buildShelter, createItem, createPart, createPlant } from './things';
+import { Waterer } from './waterer';
+
+/** Une chose avec laquelle on peut agir en ce moment. */
+export interface Target {
+  key: string;
+  at: THREE.Vector3;
+  /** Hauteur du milieu de l'objet, pour le viser à la souris. */
+  lift: number;
+  /** Portée en plus de la normale. */
+  extra: number;
+  /** Faux si le joueur n'est pas placé pour l'atteindre, par exemple trop bas. */
+  ready: () => boolean;
+  /** Se fait sans se pencher. */
+  handsFree: boolean;
+  /** Plante jamais observée : floue, et l'action consiste à la dessiner. */
+  unknown: boolean;
+  /** Ce que le clic va faire, écrit au-dessus du curseur. */
+  label: string;
+  /** Facilité à viser : moins de 1 pour les petites bêtes, qui ne doivent pas gêner. */
+  grab: number;
+  /** Se fait de loin, sans s'approcher. */
+  far: boolean;
+  /** Prélève quelque chose de vivant : à la souris, il faut maintenir l'appui. */
+  takes: boolean;
+  /** Forme du curseur au-dessus. */
+  cursor: Pointer;
+  /** Graine qui éclaire : on peut la prendre même quand la malle dort. */
+  light: boolean;
+  run: () => void;
+}
+
+export type Section = 'clairiere' | 'herbier' | 'bestiaire' | 'liens';
+export interface NotebookView { section?: Section; species?: Species; tree?: Tree; animal?: Animal; /** Il faut arracher une page. */ full?: boolean; fresh?: 'dessin' | 'couleur' | 'usage' | 'paysage' }
+interface Flight { mesh: THREE.Object3D; from: THREE.Vector3; to: () => THREE.Vector3; age: number; done: () => void }
+
+export const REACH = 1.55;
+/** Temps passé à dessiner une plante, en secondes. */
+const SKETCH_SECONDS = 3.2, TREE_SECONDS = 5;
+/** Temps assis avant que la page de paysage soit finie. */
+const SURVEY_SECONDS = 15, SETTLE_SECONDS = 1.3;
+/** Heures où la ronce-voile rétracte ses épines. */
+const THORNS_OPEN = [11, 14];
+const RICH = new THREE.Color('#ffffff'), POOR = new THREE.Color('#d8d2c8'), SOIL = '#4a3524';
+
+const glows = (item: Item) => (infoOf(speciesOfSeed(item) ?? 'crosse').light ?? 0) > 0;
+const pickFrom = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+/** Distance au-delà de laquelle une plante ne réagit plus au curseur. */
+const AWARE = 17;
+/** La prairie avance par petits pas, en secondes. Un jour de jeu dure 12 minutes. */
+const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80;
+/** Gestes qui remplissent la malle. */
+const CARRIES = /^(sol-|cache-|butte-|abri-|oeil|roue-|engrenage-|bobine-)/;
+/** Particules réservées aux plantes proches. */
+const PLANT_AURAS = 26;
+
+/** Relie les règles (`progress.ts`) au monde visible. Rien n'est écrit à l'écran. */
+export class Gameplay {
+  readonly group = new THREE.Group();
+  readonly puffs = new Puffs();
+  /** Ce que la touche d'action ferait maintenant. */
+  target: Target | null = null;
+  /** La malle est ouverte : le personnage s'arrête, la souris range. */
+  bagOpen = false;
+  /** Le grand coffre du géant est ouvert avec la malle. */
+  chestOpen = false;
+  readonly camp: Camp;
+  private beacons: Beacons;
+  private zone: Zone;
+  /** Ce que montrent les cercles au sol. */
+  zoneView: ZoneView | null = null;
+  /** Cible sous le curseur, et appui en cours de 0 à 1. */
+  pointed: Target | null = null;
+  pressure = 0;
+  byMouse = false;
+  /** Force du contour blanc. */
+  outlined = 0;
+  private nextCreak = 0;
+  private drip = 0;
+  private stiff = 0;
+  private work: { recipe: Recipe; done: number; beat: number } | null = null;
+  /** Page ouverte du carnet, ou null. */
+  notebook: NotebookView | null = null;
+  /** Animal regardé à la longue-vue. */
+  spying: THREE.Vector3 | null = null;
+  /** Repos en cours : heures de jeu qu'il reste à laisser passer. */
+  private restLeft = 0;
+  private painting: { url: string; image: Blob; hour: number; sky: string } | null = null;
+  private pageReady = false;
+  /** Temps passé à peindre ; null tant qu'il regarde seulement. */
+  private brushwork: number | null = null;
+  private finds: { id: string; item: Item; mesh: THREE.Object3D; at: THREE.Vector3 }[] = [];
+  private shelters: { data: Shelter; group: THREE.Group; seeds: THREE.Mesh; at: THREE.Vector3 }[] = [];
+  private windfall = 40;
+  private ecoClock = 0;
+  /** L'écosystème a changé : le décor doit suivre. */
+  private stale = true;
+  private barren = 0;
+  private auraSlots: { id: number; at: THREE.Vector3; power: number }[] = Array.from({ length: PLANT_AURAS }, () => ({ id: -1, at: new THREE.Vector3(), power: 0 }));
+  private known: Target[] | null = null;
+  private spots = new Map<number, THREE.Vector3>();
+  private stung = 0;
+  private hour = 12;
+  /** Le jeu doit peindre la vue : le personnage vient de s'installer. */
+  wantsPainting = false;
+  /** Phrase du coffre, tant qu'elle est affichée. */
+  speech: string | null = null;
+  private speechLeft = 0;
+  private quiet = 6;
+  private refusals = 0;
+  private sat = 0;
+  /** Plante en train d'être dessinée ; `clarity` va de 0 à 1. */
+  study: { at: THREE.Vector3; clarity: number; /** Trop grand pour s'en approcher. */ wide?: boolean } | null = null;
+  /** Objet survolé à la souris : ses particules s'avivent. */
+  hovered: THREE.Vector3 | null = null;
+  /** Endroit où le joueur a cliqué, tant qu'il n'y est pas arrivé. */
+  destination: THREE.Vector3 | null = null;
+  /** Objet à mettre en avant à l'ouverture de la malle. */
+  suggested: Item | null = null;
+  private marker = new THREE.Vector3();
+
+  private loot: { id: string; part: Part; mesh: THREE.Mesh; at: THREE.Vector3; needsHeight: number }[] = [];
+  private ground: { mesh: THREE.Mesh; drop: Progress['dropped'][number] }[] = [];
+  private auras: Auras;
+  private heldItem: Item | null = null;
+  private beds: { at: THREE.Vector3; mound: THREE.Mesh; material: THREE.MeshLambertMaterial; species: Species | null; plant: Plant | null }[] = [];
+  private bedSpots: THREE.Vector3[] = [];
+  private moundShape: THREE.BufferGeometry;
+  /** Terre morte sous les pieds, de 0 à 1. */
+  private dry = 0;
+  private dozing = false;
+  private butterflies = new Butterflies();
+  private birds: Birds;
+  private warned = new Set<Species>();
+  private nextScratch = 0;
+  private waterer: Waterer;
+  private flights: Flight[] = [];
+  private blight = 0;
+  private splash = new THREE.Vector3();
+
+  constructor(private world: World, private player: Player, private companion: Companion, private audio: Audio, readonly progress: Progress, pixel: number) {
+    this.group.add(this.puffs.mesh);
+
+    const palm = world.sleeper.palm;
+    const spots: [string, Part, THREE.Vector3, number][] = [
+      ['roue-etang', 'roue', this.onCrate(0), -Infinity],
+      ['engrenage-main', 'engrenage', palm.clone().add(new THREE.Vector3(-0.35, 0.42, 0.35)), palm.y - 0.35],
+      ['bobine-pylone', 'bobine', this.onCrate(1), -Infinity],
+    ];
+    for (const [id, part, at, needsHeight] of spots) {
+      const mesh = createPart(part);
+      mesh.position.copy(at);
+      mesh.rotation.set(-0.15, 0.3, 0.12);
+      mesh.scale.setScalar(1.5);
+      this.loot.push({ id, part, mesh, at, needsHeight });
+      this.group.add(mesh);
+    }
+
+    this.birds = new Birds((x, z) => world.groundAt(x, z));
+    this.butterflies.onFlee = () => this.advise('insecte');
+    this.birds.onFlee = () => {
+      audio.wings();
+      this.advise('oiseau');
+    };
+    this.butterflies.onVisit = (species, at) => this.witness('papillon', species, at);
+    this.birds.onPeck = (species, at, perch) => {
+      this.witness('oiseau', species, at);
+      if (perch !== null && Math.random() < 0.3) this.feedBird(perch);
+    };
+    this.group.add(this.butterflies.group, this.birds.group);
+
+    const mound = new MeshBuilder().ball(0.56, SOIL, { scale: [1, 0.3, 1] });
+    for (let i = 0; i < 5; i++) mound.ball(0.1, '#5a432e', { at: [Math.cos(i * 1.9) * 0.42, 0.08, Math.sin(i * 1.9) * 0.42] }, 0);
+    this.moundShape = mound.build();
+    progress.beds.forEach((bed) => this.showBed(bed));
+
+    this.waterer = new Waterer(world, this.puffs, this.bedSpots, CLEARING.garden.x + 3.1, CLEARING.garden.z - 1.5);
+    this.group.add(this.waterer.group);
+    this.auras = new Auras(pixel);
+    this.group.add(this.auras.points);
+    progress.dropped.forEach((drop) => this.showDrop(drop));
+    progress.placed.forEach((shelter) => this.showShelter(shelter));
+    this.scatterFinds();
+    this.camp = new Camp(world);
+    this.group.add(this.camp.group);
+    this.beacons = new Beacons(world);
+    this.zone = new Zone(world);
+    this.group.add(this.beacons.group, this.zone.group);
+    player.onCreak = () => audio.creak(progress.rust);
+    world.grow(progress.eco);
+    world.showLife(progress.eco, 0);
+
+    player.onStep = (at, weight) => {
+      audio.step(weight);
+      this.puffs.emit(at, '#a08a66', weight > 0.7 ? 3 : 1, { size: 0.05 + weight * 0.035, spread: 0.5, up: 0.45 });
+    };
+    player.onJump = () => {
+      audio.jump();
+      companion.hopAlong();
+      this.puffs.emit(player.position, '#a08a66', 5, { size: 0.08, spread: 1.1, up: 0.4 });
+    };
+    player.onLand = (impact) => {
+      audio.step(0.8 + impact);
+      this.puffs.emit(player.position, '#a08a66', 6 + Math.round(impact * 8), { size: 0.1, spread: 1.9, up: 0.5 });
+    };
+  }
+
+  private showBed({ x, z }: { x: number; z: number }) {
+    const i = this.beds.length, at = new THREE.Vector3(x, this.world.groundAt(x, z) + 0.02, z);
+    const material = styledMaterial({ grain: 0.26 });
+    const mesh = new THREE.Mesh(this.moundShape, material);
+    mesh.position.copy(at);
+    mesh.rotation.y = i * 1.3;
+    mesh.receiveShadow = mesh.castShadow = true;
+    this.beds.push({ at, mound: mesh, material, species: null, plant: null });
+    this.bedSpots.push(at);
+    this.group.add(mesh);
+  }
+
+  /** Les buttes oubliées s'affaissent, puis disparaissent. */
+  private settleBeds() {
+    const { beds } = this.progress;
+    for (let i = beds.length - 1; i >= 0; i--) {
+      if (!isLost(beds[i])) continue;
+      const [view] = this.beds.splice(i, 1);
+      view.mound.removeFromParent();
+      view.material.dispose();
+      this.puffs.emit(view.at, '#7a5c40', 8, { size: 0.07, spread: 1, up: 0.5 });
+      this.bedSpots.splice(i, 1);
+      beds.splice(i, 1);
+      this.waterer.forget();
+      this.known = null;
+      this.murmur('oubli');
+    }
+  }
+
+  /** Rien ne prend tout seul au milieu d'une butte. */
+  private readonly site: Site = {
+    free: (x, z, tree) => this.world.site.free(x, z, tree) && this.progress.beds.every((b) => Math.hypot(b.x - x, b.z - z) > (tree ? 2.4 : 0.8)),
+    shore: (x, z) => this.world.site.shore(x, z),
+  };
+
+  /** Ce que le compagnon a repéré : la pièce la plus proche, ou l'arroseur si tu as de quoi le réparer. */
+  private spotted(): { at: THREE.Vector3; distance: number } | null {
+    if (!this.progress.machines) return null;
+    const p = this.player.position;
+    const places = this.loot.filter((l) => !this.progress.taken.includes(l.id)).map((l) => l.at);
+    if (nextPart(this.progress)) places.push(this.waterer.position);
+    let best: { at: THREE.Vector3; distance: number } | null = null;
+    for (const at of places) {
+      const distance = Math.hypot(at.x - p.x, at.z - p.z);
+      if (!best || distance < best.distance) best = { at, distance };
+    }
+    return best;
+  }
+
+  /** Objet assez proche pour l'intriguer : il le fixe et sautille. */
+  get lure(): THREE.Vector3 | null {
+    const spot = this.spotted();
+    return spot && spot.distance < 7 ? spot.at : null;
+  }
+
+  act() {
+    if (this.seated === 'regarde') return this.paint();
+    if (this.seated === 'fini') return this.sit();
+    if (this.player.busy || !this.player.grounded) return;
+    if (this.target) this.perform(this.target);
+    else if (this.placeable || this.sowing || this.digging) this.placeAhead();
+    else this.openBag();
+  }
+
+  private placeAhead() {
+    const p = this.player.position, a = this.player.heading;
+    const x = p.x + Math.sin(a) * 1.05, z = p.z + Math.cos(a) * 1.05;
+    this.useHere(x, z);
+  }
+
+  perform(target: Target) {
+    if (this.player.busy) return;
+    this.known = null;
+    if (target.handsFree) return target.run();
+    this.player.act(target.at, () => {
+      target.run();
+      this.progress.learned++;
+    });
+  }
+
+  /** Le jeu attend : malle ou carnet ouverts. */
+  get reading() {
+    return this.bagOpen || !!this.notebook;
+  }
+
+  openNotebook(view: NotebookView = {}) {
+    this.notebook = view;
+    this.audio.page();
+  }
+
+  // --- Observer ---
+
+  /** S'assoit face à `direction`, ou se relève. */
+  sit(direction = 0) {
+    if (this.player.sitting) {
+      this.player.sitting = false;
+    } else if (!this.player.busy && this.player.grounded) {
+      this.player.sit(direction);
+      this.stiff = this.progress.rust;
+      this.sat = 0;
+      this.painting = null;
+      this.pageReady = false;
+    }
+  }
+
+  /** Assis, il regarde, puis il peint si on le lui demande, puis la page attend. */
+  get seated(): 'debout' | 'regarde' | 'bricole' | 'peint' | 'fini' | 'repose' {
+    if (!this.player.sitting) return 'debout';
+    if (this.restLeft > 0) return 'repose';
+    if (this.work) return 'bricole';
+    return this.pageReady ? 'fini' : this.brushwork === null ? 'regarde' : 'peint';
+  }
+
+  /** Au campement : on peut s'y installer pour de bon, et laisser passer le temps. */
+  get home() {
+    const { position } = this.player;
+    return position.distanceTo(this.camp.tentAt) < 3.6 || position.distanceTo(this.camp.hatchFoot) < 3.4;
+  }
+
+  /** Se repose pendant tant d'heures. La nature, elle, continue. */
+  repose(hours: number) {
+    if (this.seated === 'regarde' && this.home) this.restLeft = hours;
+  }
+
+  /** Vitesse du temps : une journée passe en neuf secondes quand on se repose. */
+  get pace() {
+    return this.restLeft > 0 ? REST_PACE : 1;
+  }
+
+  private slumber(dt: number) {
+    if (this.restLeft <= 0) return;
+    if (!this.player.sitting) this.restLeft = 0;
+    this.restLeft -= (dt * REST_PACE * 24) / DAY_SECONDS;
+    // Les oiseaux picorent pendant ce temps-là : une mangeoire dure un jour et demi.
+    this.progress.placed.forEach((s, i) => s.food && Math.random() < (dt * REST_PACE * 6) / DAY_SECONDS && this.feedBird(i));
+    if (this.restLeft > 0) return;
+    this.restLeft = 0;
+    if (this.player.sitting) this.murmur('repos');
+  }
+
+  /** Où irait une nouvelle aquarelle. */
+  get paper() {
+    return nextPage(this.progress.album, this.progress.day);
+  }
+
+  tear(index: number): boolean {
+    if (!tearPage(this.progress.album, index)) return false;
+    this.audio.tear();
+    return true;
+  }
+
+  /** Sort le carnet : à partir de là, le personnage ne bouge plus. */
+  paint() {
+    if (this.seated !== 'regarde' || this.sat < 0.6) return;
+    // Plus une page blanche : il faut d'abord en sacrifier une.
+    if (this.paper === 'plein') return this.openNotebook({ section: 'clairiere', full: true });
+    this.brushwork = 0;
+    this.player.painting = true;
+  }
+
+  private watch(dt: number, time: number) {
+    if (!this.player.sitting) {
+      if (this.pageReady) {
+        // La page se découvre en se relevant : rien n'interrompt la contemplation.
+        this.pageReady = false;
+        this.openNotebook({ section: 'clairiere', fresh: 'paysage' });
+      } else if ((this.brushwork ?? 0) > 3) {
+        this.advise('assis');
+      }
+      this.sat = 0;
+      this.brushwork = null;
+      this.painting = null;
+      this.player.painting = false;
+      this.player.showPainting(null, 0);
+      return;
+    }
+    if (this.reading) return;
+    this.sat += dt;
+    if (this.brushwork === null) return;
+    const before = this.brushwork;
+    this.brushwork += dt;
+    if (before < SETTLE_SECONDS && this.brushwork >= SETTLE_SECONDS) this.wantsPainting = true;
+    const done = Math.max(0, this.brushwork - SETTLE_SECONDS) / (SURVEY_SECONDS - SETTLE_SECONDS);
+    if (this.painting) this.player.showPainting(this.painting.url, Math.min(1, done));
+    if (done < 1 && time > this.nextScratch) {
+      this.nextScratch = time + 0.18 + Math.random() * (Math.sin(time * 0.6) > 0.5 ? 1.8 : 0.4);
+      this.audio.scratch();
+    }
+    if (done >= 1 && this.painting && !this.pageReady) this.finishPage();
+  }
+
+  /** Le jeu rend l'aquarelle ; elle se remplit peu à peu sur les genoux du personnage. */
+  receivePainting(image: Blob, hour: number, sky: string) {
+    if (this.player.sitting) this.painting = { url: URL.createObjectURL(image), image, hour, sky };
+  }
+
+  private finishPage() {
+    const { progress } = this;
+    const scene = { balance: balanceOf(progress.eco, progress.rules), butterflies: this.butterflies.count, birds: this.birds.count, rain: atmosphere.uRain.value, night: atmosphere.uNight.value, stiff: this.stiff };
+    const notes = writeNotes(progress, scene, progress.survey);
+    progress.survey = surveyOf(progress);
+    const { image, hour, sky } = this.painting!, id = `p${Date.now()}`;
+    keepPage(progress.album, { id, day: progress.day, hour, sky, notes });
+    void pictures.put(id, image);
+    this.pageReady = true;
+    this.audio.pick(1);
+  }
+
+  /** Santé de la prairie, de 0 à 1 : elle donne sa couleur à l'aquarelle. */
+  get life() {
+    const { eco, rules } = this.progress, p = this.player.position;
+    return clamp(0.15 + balanceOf(eco, rules).total * 0.5 + lifeAt(eco, p.x, p.z) * 0.45);
+  }
+
+  /** Un fil n'est tracé que si l'on était assis à regarder. */
+  private witness(animal: Animal, species: Species, at: THREE.Vector3) {
+    if (!this.player.sitting || this.sat < 2 || Math.hypot(at.x - this.player.position.x, at.z - this.player.position.z) > 15) return;
+    const { progress } = this, link: Link = `${animal}>${species}`;
+    progress.bestiaire[animal] = Math.max(1, progress.bestiaire[animal]) as 1 | 2;
+    if (progress.links.includes(link)) return;
+    progress.links.push(link);
+    this.audio.scratch();
+    this.puffs.emit(at, '#fff0c4', 3, { size: 0.03, spread: 0.3, up: 0.5, gravity: 0.2, life: 0.8 });
+  }
+
+  /** Le coffre donne son avis : rarement, et jamais deux fois la même phrase. */
+  /** La malle est pleine : le coffre le dit tout de suite, même s'il vient de parler. */
+  private refuse() {
+    this.companion.shake();
+    this.audio.chirp('curieux');
+    if (this.speech && FULL.includes(this.speech)) return;
+    this.speech = FULL[this.refusals++ % FULL.length];
+    this.speechLeft = 2.2 + this.speech.length * 0.055;
+    this.quiet = this.speechLeft + 5;
+  }
+
+  /** Une phrase même assis, quand l'instant s'y prête. */
+  private murmur(topic: Topic) {
+    if (this.speech) return;
+    this.quiet = 0;
+    this.advise(topic);
+    // Une réponse à un geste : mieux vaut se répéter que rester muet.
+    if (!this.speech && !this.reading) this.speak(pickFrom(ADVICE[topic]));
+  }
+
+  advise(topic: Topic) {
+    if (this.quiet > 0 || this.reading) return;
+    const line = nextAdvice(this.progress, topic);
+    if (line) this.speak(line);
+  }
+
+  private speak(line: string) {
+    this.speech = line;
+    this.speechLeft = 2.6 + line.length * 0.055;
+    this.quiet = this.speechLeft + 9;
+    this.audio.chirp('curieux');
+  }
+
+  private talk(dt: number) {
+    this.quiet -= dt;
+    if (this.speech && (this.speechLeft -= dt) <= 0) this.speech = null;
+    if (this.quiet > 0 || this.player.sitting) return;
+    const { progress } = this;
+    if (progress.asleep) return;
+    if (progress.lamp < 0.35 && this.dry < 0.5) this.advise('lampe');
+    else if (fieldHealth(progress) < 0.55) this.advise('terre');
+    else if (SPECIES_NAMES.some((s) => progress.herbier[s] >= 2 && this.wildLeft(s) === 0)) this.advise('eteinte');
+  }
+
+  wildLeft(species: Species) {
+    return countKind(this.progress.eco, species);
+  }
+
+  hasSeed(species: Species) {
+    return countOf(this.progress.bag, SPECIES[species].seed) > 0;
+  }
+
+  /** S'agenouille devant une plante inconnue et la dessine : le flou se lève à mesure. */
+  private observeTree(tree: Tree, at: THREE.Vector3) {
+    this.study = { at, clarity: 0, wide: true };
+    this.player.sketch(at, TREE_SECONDS, () => {
+      this.progress.arbres.push(tree);
+      this.study = null;
+      this.audio.pick(1);
+      this.openNotebook({ section: 'herbier', tree, fresh: 'dessin' });
+    });
+  }
+
+  private observe(species: Species, at: THREE.Vector3) {
+    this.study = { at, clarity: 0 };
+    this.player.sketch(at, SKETCH_SECONDS, () => {
+      discover(this.progress, species);
+      this.study = null;
+      this.progress.learned++;
+      this.audio.pick(1);
+      this.openNotebook({ section: 'herbier', species, fresh: 'dessin' });
+    });
+  }
+
+  private pick(plant: Wild) {
+    const species = plant.kind as Species, first = this.progress.herbier[species] < 2, at = this.spotOf(plant).clone();
+    const picked = pickPlant(this.progress, plant, this.freeHand(species));
+    if (!picked) return this.refuse();
+    this.audio.pluck();
+    this.bareEarth(at);
+    this.sendSeeds(SPECIES[species].seed, at, picked.seeds, picked.inHand);
+    if (first) this.showSoon({ section: 'herbier', species, fresh: 'couleur' });
+  }
+
+  private pull(plant: Wild) {
+    const at = this.spotOf(plant).clone();
+    if (!pullTuft(this.progress, plant)) return this.refuse();
+    this.bareEarth(at);
+    this.audio.pluck();
+    this.fly(createItem('fibre'), at, () => this.companion.swallow());
+    this.advise('touffe');
+  }
+
+  /** Casse une branche. L'arbre s'éclaircit aussitôt ; à trop lui prendre, il sèche. */
+  private snap(tree: Wild) {
+    const { progress } = this, at = this.spotOf(tree).clone();
+    if (add(progress.bag, 'branche')) return this.refuse();
+    if (!breakBranch(tree, progress.rules)) return;
+    this.stale = true;
+    this.audio.tap();
+    this.audio.creak(0.5);
+    // Plus il reste de feuilles, plus ça bruisse.
+    if (!tree.dead) this.audio.rustle(0.35 + (tree.wood ?? 1) * 0.65);
+    atmosphere.uShake.value.set(tree.x, tree.z, tree.dead ? 0.45 : 1, 0);
+    const from = at.clone().setY(at.y + 2.2);
+    this.puffs.emit(from, tree.dead ? '#8b7a66' : '#8fa04a', tree.dead ? 6 : 16, { size: 0.09, spread: 1.6, up: 0.4, gravity: 2.4, life: 1.4 });
+    this.fly(createItem('branche'), from, () => this.companion.swallow());
+    const left = branchesLeft(tree, progress.rules);
+    if (tree.dead) this.advise('bois');
+    else if (left === 0) this.murmur('nu');
+    else if (left <= progress.rules.branches * 0.5) this.advise('arbre');
+    else this.advise('bois');
+  }
+
+  /** La terre reste nue là où l'on vient de prendre. */
+  private bareEarth(at: THREE.Vector3) {
+    this.stale = true;
+    this.puffs.emit(at, '#8a6a48', 8, { size: 0.07, spread: 0.9, up: 0.9 });
+  }
+
+  /** Espèce qu'on sèmerait maintenant, en toutes lettres, ou null. */
+  get sowing(): string | null {
+    const species = seedInHand(this.progress);
+    return species && SPECIES[species].name.toLowerCase();
+  }
+
+  /** Sème la graine tenue en main. La terre sèche la refuse : elle n'est pas perdue. */
+  sowHere(x: number, z: number) {
+    const { progress } = this, species = seedInHand(progress), hand = progress.bag[HAND];
+    if (!species || !hand || this.player.busy) return;
+    const at = new THREE.Vector3(x, this.world.groundAt(x, z), z);
+    this.player.act(at, () => {
+      const answer = this.verdict(x, z);
+      if (answer === 'ok') sowAt(progress.eco, species, x, z, this.site);
+      else {
+        this.puffs.emit(at, '#c9ab7c', 7, { size: 0.06, spread: 0.8, up: 0.6 });
+        this.audio.step(0.5);
+        this.murmur(answer);
+        return;
+      }
+      if (--hand.count <= 0) progress.bag[HAND] = null;
+      this.stale = true;
+      this.audio.plant();
+      this.puffs.emit(at, '#7a5c40', 6);
+    });
+  }
+
+  get digging() {
+    return this.progress.bag[HAND]?.item === 'houe';
+  }
+
+  /** Ce que le sol répondrait ici à ce qu'on tient en main. */
+  verdict(x: number, z: number): Soil {
+    const { progress } = this, species = seedInHand(progress);
+    if (this.digging) return this.world.groundAt(x, z) < CLEARING.waterY + 0.35 ? 'obstacle' : checkDig(progress, x, z);
+    if (!species) return this.world.groundAt(x, z) < CLEARING.waterY + 0.15 ? 'obstacle' : 'ok';
+    if (progress.beds.some((b) => Math.hypot(b.x - x, b.z - z) < 0.8)) return 'butte';
+    return checkSow(progress.eco, species, x, z, this.site);
+  }
+
+  /** Cercles autour du curseur : ce que la plante nourrirait, et ce qui la gêne. */
+  outline(x: number, z: number, answer: Soil): ZoneView {
+    const species = seedInHand(this.progress), { eco, beds } = this.progress;
+    const near = answer === 'plante' ? eco.plants.filter((p) => Math.hypot(p.x - x, p.z - z) < (this.digging ? 1.5 : roomAround(p.kind)) + 0.1).map((p) => ({ x: p.x, z: p.z, r: this.digging ? 0.6 : roomAround(p.kind) }))
+      : answer === 'butte' ? beds.filter((b) => Math.hypot(b.x - x, b.z - z) < 1.3).map((b) => ({ x: b.x, z: b.z, r: this.digging ? 1.25 : 0.8 })) : [];
+    return { x, z, radius: species ? HABITS[species].radius : this.digging ? 0.6 : 0.5, ok: answer === 'ok', near };
+  }
+
+  /** Cerne de blanc la plante que l'on s'apprête à prendre. */
+  private designate(dt: number) {
+    const target = this.reading || this.player.sitting ? null : this.pointed ?? (this.byMouse ? null : this.target), key = target?.takes || target?.key.startsWith('butte-') ? target.key : '';
+    const plant = key.startsWith('plante-') ? this.progress.eco.plants.find((p) => `plante-${p.id}` === key) ?? null : null;
+    const bed = key.startsWith('butte-') ? Number(key.slice(6)) : -1, grown = bed >= 0 && isRipe(this.progress.beds[bed]) ? this.beds[bed].plant?.group ?? null : null;
+    const { flora } = this.world;
+    // Le trait s'efface sur la dernière plante désignée avant de disparaître.
+    if (plant || grown) flora.trace(plant, grown);
+    this.outlined = damp(this.outlined, plant || grown ? 0.6 + this.pressure * 0.4 : 0, plant || grown ? 14 : 10, dt);
+    if (this.outlined < 0.02) flora.trace(null);
+  }
+
+  /** Emploie ce qu'on tient, à cet endroit du sol. */
+  useHere(x: number, z: number) {
+    if (this.sowing) this.sowHere(x, z);
+    else if (this.digging) this.digHere(x, z);
+    else this.place(x, z);
+  }
+
+  private digHere(x: number, z: number) {
+    if (this.player.busy || this.world.groundAt(x, z) < CLEARING.waterY + 0.35) return;
+    const { progress } = this, at = new THREE.Vector3(x, this.world.groundAt(x, z), z);
+    this.known = null;
+    this.player.act(at, () => {
+      const answer = dig(progress, x, z);
+      this.audio.plant();
+      this.puffs.emit(at, answer === 'sec' ? '#c9ab7c' : '#6d4d33', 14, { size: 0.09, spread: 1.2, up: 1.3, gravity: 5 });
+      if (answer !== 'ok') return this.murmur(answer);
+      this.stale = true;
+      this.showBed(progress.beds[progress.beds.length - 1]);
+    });
+  }
+
+  /** Le coffre dort trop loin : rien ne peut plus y entrer ni en sortir. */
+  get cutOff() {
+    const { position } = this.companion;
+    return this.progress.asleep && Math.hypot(position.x - this.player.position.x, position.z - this.player.position.z) > 3;
+  }
+
+  get asleep() {
+    return this.progress.asleep;
+  }
+
+  /** La malle dort : une graine qui éclaire se garde en main. Loin d'elle, on pose ce qu'on tenait. */
+  private freeHand(species: Species): boolean {
+    const { bag, asleep } = this.progress, hand = bag[HAND];
+    if (!asleep || !infoOf(species).light) return false;
+    if (!hand || hand.item === SPECIES[species].seed) return true;
+    if (!this.cutOff) return false;
+    bag[HAND] = null;
+    this.layDown(hand);
+    return true;
+  }
+
+  /** La terre est revenue autour d'un lieu : il se réveille. */
+  private awaken(place: Place) {
+    this.progress.places.push(place.id);
+    const at = this.onGround(place.x, place.z, 1);
+    this.puffs.emit(at, '#ffe2a0', 26, { size: 0.07, spread: 2, up: 1.8, gravity: 1.2, life: 1.8 });
+    this.puffs.emit(at, '#8fae4a', 14, { size: 0.08, spread: 1.8, up: 1, gravity: 2.4, life: 1.4 });
+    this.audio.hatch();
+    this.audio.pick(1);
+    this.murmur(place.kind);
+  }
+
+  private offerPlaces(offer: (key: string, at: THREE.Vector3, run: () => void, more?: Partial<Target>) => void) {
+    const { progress } = this;
+    for (const place of PLACES) {
+      const at = this.onGround(place.x, place.z, 0), awake = progress.places.includes(place.id), more = { extra: 0.7, lift: 0.7, grab: 1.1 };
+      if (!awake) {
+        const back = readiness(progress, place) > 0.3;
+        offer(`lieu-${place.id}`, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label: back ? 'La terre revient… encore un peu' : 'Quelque chose dort ici. La terre est morte autour' });
+      } else if (place.kind === 'caisse' && !progress.taken.includes(place.id)) offer(`cache-${place.id}`, at, () => this.openCache(place), { ...more, cursor: 'malle', label: 'Ouvrir la caisse' });
+    }
+  }
+
+  /** Des graines que quelqu'un avait mises de côté. */
+  private openCache(place: Place) {
+    const item: Item = place.id === 'caisse-etang' ? 'songe' : 'braisette';
+    const left = add(this.progress.bag, item, 4);
+    if (left === 4) return this.refuse();
+    this.progress.taken.push(place.id);
+    if (left) this.layDown({ item, count: left });
+    this.sendSeeds(item, this.onGround(place.x, place.z, 0.5), 4 - left, 0);
+    this.murmur('cache');
+  }
+
+  private feed() {
+    if (!feedLamp(this.progress)) return;
+    this.companion.open(0.8);
+    this.companion.swallow();
+    this.audio.pick(1);
+    this.puffs.emit(this.companion.mouth(), '#d8ffb0', 10, { size: 0.05, spread: 0.7, up: 1, gravity: 0.6, life: 1.1 });
+    if (!this.progress.asleep && !this.dozing) this.murmur('merci');
+  }
+
+  /** Position au sol d'une plante, gardée en mémoire. */
+  private spotOf(p: Wild): THREE.Vector3 {
+    let at = this.spots.get(p.id);
+    if (!at) this.spots.set(p.id, (at = new THREE.Vector3(p.x, this.world.groundAt(p.x, p.z), p.z)));
+    return at;
+  }
+
+  /** Fait avancer la nature d'un coup, pour voir l'effet d'un réglage. */
+  skip(days: number) {
+    const { eco, rules } = this.progress;
+    for (let done = 0; done < days; done += 0.04) stepEco(eco, 0.04, rules, Math.random, this.site);
+    this.stale = true;
+  }
+
+  /** Fait vivre la prairie, par petits pas réguliers. */
+  private live(dt: number, time: number) {
+    const { progress } = this, { eco, rules } = progress;
+    this.ecoClock += dt * this.pace;
+    atmosphere.uShake.value.w += dt;
+    if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
+      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter((s) => s.food).length, beds: progress.beds.filter(isRipe).length, field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
+      const buzzing = eco.insects, met = new Set(eco.met);
+      const sprouts = stepEco(eco, this.ecoClock / DAY_SECONDS, rules, Math.random, this.site, around);
+      this.ecoClock = 0;
+      this.stale = true;
+      if (buzzing < 1.6 && eco.insects >= 1.6) this.murmur('insectes');
+      if (eco.insects > 3 && eco.birds < 1 && !progress.placed.some((s) => s.kind === 'mangeoire')) this.advise('graines');
+      if (met.size && eco.met!.some((k) => !met.has(k))) this.advise('nouvelle');
+      for (const place of PLACES) if (!progress.places.includes(place.id) && readiness(progress, place) >= 1) this.awaken(place);
+      if (!progress.machines && readyForMachines(progress)) {
+        progress.machines = true;
+        this.murmur('machines');
+      }
+      for (const s of sprouts) {
+        const at = new THREE.Vector3(s.x, this.world.groundAt(s.x, s.z), s.z);
+        if (s.by === 'insectes') this.butterflies.visit(at);
+        if (at.distanceTo(this.player.position) < 14) this.puffs.emit(at, '#a9c46a', 3, { size: 0.04, spread: 0.3, up: 0.5, gravity: 0.8, life: 0.9 });
+      }
+      if (sprouts.length && balanceOf(eco, rules).total > rules.tip) this.advise('revient');
+      if (this.spots.size > eco.plants.length * 2 + 50) this.spots.clear();
+    }
+    if (this.stale) {
+      this.stale = false;
+      this.world.grow(eco);
+    }
+    this.world.showLife(eco, this.pace > 1 ? dt * 5 : dt);
+
+    // Le grand vent casse de lui-même quelques branches.
+    this.windfall -= dt * (atmosphere.uWind.value > 1.6 ? 1 : 0);
+    if (this.windfall <= 0) {
+      this.windfall = 45;
+      const giving = eco.plants.filter((p) => isTreeKind(p.kind) && !p.dead && p.g > 0.7 && (p.wood ?? 0) > 0.6);
+      const tree = giving[Math.floor(Math.random() * giving.length)];
+      if (tree && progress.dropped.filter((d) => d.item === 'branche').length < 4) {
+        const a = Math.random() * 6.28, at = this.onGround(tree.x + Math.cos(a) * 1.7, tree.z + Math.sin(a) * 1.7, 0.25);
+        const drop = { item: 'branche' as const, count: 1, x: at.x, z: at.z };
+        progress.dropped.push(drop);
+        this.showDrop(drop);
+      }
+    }
+
+    // La terre morte : le coffre n'aime pas ça.
+    this.barren = dryness(progress, this.player.position.x, this.player.position.z) > 0.8 ? this.barren + dt : 0;
+    if (this.barren > 2.5) this.advise('sterile');
+    const low = progress.lamp;
+    this.dry = damp(this.dry, dryness(progress, this.companion.position.x, this.companion.position.z), 2.5, dt);
+    tick(progress, dt * this.pace, atmosphere.uNight.value, atmosphere.uRain.value, this.dry, this.pace > 1 || underLight(progress, this.companion.position.x, this.companion.position.z));
+    this.beacons.update(dt, time, progress.places, this.player.position);
+    if (this.dry > 0.5 && !progress.asleep && ((low >= 0.5 && progress.lamp < 0.5) || (low >= 0.25 && progress.lamp < 0.25))) this.murmur('retour');
+    if (progress.asleep !== this.dozing) {
+      this.dozing = progress.asleep;
+      this.speech = null;
+      this.murmur(this.dozing ? 'dodo' : 'reveil');
+    }
+    if (time > 5) this.advise('debut');
+    if (time > 75 && this.dry < 0.2) this.advise('loin');
+    if (progress.herbier.lueur >= 3 && this.sowing) this.advise('semer');
+    if (countOf(progress.bag, 'branche') >= 2 && !progress.asleep) this.advise('houe');
+  }
+
+  /** Laisse la graine s'envoler avant d'ouvrir la page. */
+  private showSoon(view: NotebookView) {
+    setTimeout(() => !this.reading && this.openNotebook(view), 900);
+  }
+
+  /** Au pied du géant ou sous la voile : le grand coffre est à portée de main. */
+  get atCamp() {
+    const { position } = this.player;
+    return this.progress.camp.hatch && (position.distanceTo(this.camp.hatchFoot) < 3.4 || (this.progress.camp.tent && position.distanceTo(this.camp.tentAt) < 3.6));
+  }
+
+  /** Où l'atelier peut se servir, en plus de la malle. */
+  get supplies(): Bag {
+    return this.atCamp ? this.progress.chest : [];
+  }
+
+  /** Au camp sans la malle, qui dort ailleurs : il reste la main et le grand coffre. */
+  get bagAway() {
+    return this.cutOff && this.atCamp;
+  }
+
+  openBag(suggested: Item | null = null) {
+    if ((this.player.busy && this.seated !== 'regarde') || (this.cutOff && !this.atCamp)) return;
+    this.suggested = suggested;
+    this.bagOpen = true;
+    // Près du géant, son ventre s'ouvre en même temps que la malle.
+    this.chestOpen = this.atCamp;
+    if (this.chestOpen) this.audio.hatch();
+    if (!this.progress.asleep) this.companion.call();
+  }
+
+  // --- Observer un animal avec un outil ---
+
+  private observeAnimal(animal: Animal, creature: Creature, spyglass: boolean) {
+    const seconds = spyglass ? 4.6 : SKETCH_SECONDS;
+    (animal === 'papillon' ? this.butterflies : this.birds).hold(creature.key, seconds + 1.5);
+    this.study = { at: creature.position, clarity: 0 };
+    const done = () => {
+      const first = this.progress.bestiaire[animal] < 2;
+      this.progress.bestiaire[animal] = 2;
+      this.study = null;
+      this.spying = null;
+      this.audio.pick(1);
+      if (first) this.openNotebook({ section: 'bestiaire', animal, fresh: 'couleur' });
+    };
+    if (spyglass) {
+      this.spying = creature.position;
+      this.player.spy(creature.position, seconds, done);
+    } else {
+      this.player.sketch(creature.position, seconds, done);
+    }
+  }
+
+  // --- Fabriquer et poser ---
+
+  /** S'assoit avec la malle et se met à l'ouvrage. Faux s'il manque quelque chose. */
+  make(recipe: Recipe): boolean {
+    if (this.cutOff || !hasRoom(this.progress.bag, recipe, this.supplies)) return false;
+    if (this.seated === 'debout') this.sit(this.player.heading);
+    if (this.seated !== 'regarde') return false;
+    this.bagOpen = false;
+    this.work = { recipe, done: 0, beat: 0.8 };
+    this.player.startWork(createItem(recipe.makes));
+    return true;
+  }
+
+  /** L'objet se monte pièce par pièce. S'il se relève, rien n'est perdu : tout est resté dans la malle. */
+  private tinker(dt: number) {
+    const { work, player } = this;
+    if (!work) return;
+    if (!player.sitting) {
+      this.work = null;
+      player.startWork(null);
+      return;
+    }
+    if (this.reading) return;
+    this.companion.open(0.25);
+    work.done += dt / work.recipe.seconds;
+    player.showWork(work.done);
+    if ((work.beat -= dt) <= 0) {
+      work.beat = 0.45 + Math.random() * 0.9;
+      this.audio.tap();
+      this.puffs.emit(player.workAt(), '#c9a878', 2, { size: 0.028, spread: 0.7, up: 0.7, gravity: 3 });
+    }
+    if (work.done < 1) return;
+    this.work = null;
+    if (craft(this.progress.bag, work.recipe, this.supplies)) {
+      this.audio.pick(0);
+      this.fly(createItem(work.recipe.makes), player.workAt(), () => this.companion.swallow());
+    }
+    player.startWork(null);
+  }
+
+  /** Mangeoire ou gîte tenu en main. */
+  get placeable(): Placeable | null {
+    const item = this.progress.bag[HAND]?.item;
+    return isPlaceable(item) ? item : null;
+  }
+
+  place(x: number, z: number) {
+    this.known = null;
+    const kind = this.placeable, hand = this.progress.bag[HAND];
+    if (!kind || !hand || this.player.busy || this.world.groundAt(x, z) < CLEARING.waterY + 0.15) return;
+    const at = this.onGround(x, z, 0);
+    this.player.act(at, () => {
+      if (--hand.count <= 0) this.progress.bag[HAND] = null;
+      const shelter: Shelter = { kind, x: at.x, z: at.z, food: null };
+      this.progress.placed.push(shelter);
+      this.showShelter(shelter);
+      this.audio.step(1);
+      this.puffs.emit(at, '#a08a66', 9, { size: 0.08 });
+    });
+  }
+
+  private showShelter(data: Shelter) {
+    const at = this.onGround(data.x, data.z, 0), group = new THREE.Group();
+    const b = new MeshBuilder();
+    buildShelter(b, data.kind);
+    const body = new THREE.Mesh(b.build(), styledMaterial({ grain: 0.2 }));
+    body.castShadow = body.receiveShadow = true;
+    const seeds = new THREE.Mesh(new MeshBuilder().ball(0.17, '#c79a4e', { scale: [1.2, 0.35, 0.9] }).build(), body.material);
+    seeds.position.y = 0.985;
+    group.add(body, seeds);
+    group.position.copy(at);
+    group.rotation.y = data.x * 0.7;
+    this.group.add(group);
+    this.shelters.push({ data, group, seeds, at });
+  }
+
+  private takeBack(shelter: (typeof this.shelters)[number]) {
+    const { data, group, at } = shelter;
+    if (add(this.progress.bag, data.kind)) return this.refuse();
+    if (data.food) {
+      const item = SPECIES[data.food.species].seed, left = add(this.progress.bag, item, data.food.count);
+      if (left) this.layDown({ item, count: left });
+    }
+    this.audio.pick(0);
+    this.fly(createItem(data.kind), at.clone().setY(at.y + 0.6), () => this.companion.swallow());
+    group.removeFromParent();
+    this.shelters = this.shelters.filter((s) => s !== shelter);
+    this.progress.placed = this.progress.placed.filter((s) => s !== data);
+  }
+
+  private feedBird(perch: number) {
+    const species = eatSeed(this.progress, perch, Math.random());
+    if (!species) return;
+    // L'oiseau laisse tomber la graine quelque part où la terre vit encore.
+    const { eco } = this.progress;
+    for (let tries = 0; tries < 12; tries++) {
+      const near = eco.plants[Math.floor(Math.random() * eco.plants.length)];
+      if (!near || near.dead) continue;
+      const a = Math.random() * 6.28, d = 1 + Math.random() * 4, x = near.x + Math.cos(a) * d, z = near.z + Math.sin(a) * d;
+      if (sowAt(eco, species, x, z, this.site) !== 'ok') continue;
+      this.stale = true;
+      this.puffs.emit(this.onGround(x, z, 0.5), '#fff0c4', 4, { size: 0.03, spread: 0.3, up: 0.4, gravity: 0.6, life: 1 });
+      return;
+    }
+  }
+
+  // --- Trouvaille : la lentille ---
+
+  private scatterFinds() {
+    const lay = (id: string, item: Item, at: THREE.Vector3, rot: [number, number, number], scale: number) => {
+      const mesh = createItem(item);
+      mesh.position.copy(at);
+      mesh.rotation.set(...rot);
+      mesh.scale.setScalar(scale);
+      this.finds.push({ id, item, mesh, at });
+      this.group.add(mesh);
+    };
+    // Tête d'une machine éteinte, loin dans la terre sèche : son œil fera une lentille.
+    const { x, z, turn } = CLEARING.deadHead, y = this.world.groundAt(x, z);
+    const b = new MeshBuilder();
+    b.cylinder(0.95, 0.95, 1.9, 9, '#8a7350', { at: [0, 0.35, 0], rot: [0.3, 0, Math.PI / 2 + 0.25] });
+    for (const s of [-1, 1]) b.cylinder(1.02, 1.02, 0.24, 9, '#a39878', { at: [s * 0.86, 0.35 + s * 0.22, 0], rot: [0.3, 0, Math.PI / 2 + 0.25] });
+    b.box(1.35, 0.62, 0.3, '#2e2f32', { at: [0, 0.55, 0.86], rot: [-0.15, 0, 0.25] }).box(1.5, 0.16, 0.5, '#74503a', { at: [-0.1, 0.95, 0.88], rot: [0.2, 0, 0.25] });
+    b.cylinder(0.24, 0.24, 0.1, 8, '#1a1a1c', { at: [-0.36, 0.44, 1.03], rot: [Math.PI / 2, 0, 0] });
+    b.tube([[-1.1, 0.3, -0.3], [-2.1, 0.5, 0.2], [-2.7, -0.2, 0.6]], 0.1, '#4b4a48', 8, 5);
+    const head = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.55, grain: 0.24 }));
+    head.position.set(x, y - 0.05, z);
+    head.rotation.y = turn;
+    head.castShadow = head.receiveShadow = true;
+    this.group.add(head);
+    this.world.block({ x, z, r: 1.05 });
+    head.updateMatrixWorld();
+    lay('oeil', 'lentille', head.localToWorld(new THREE.Vector3(0.3, 0.63, 1.08)), [0, turn, 0.2], 1.5);
+  }
+
+  // --- Le camp et la rouille ---
+
+  private dwell(dt: number, time: number) {
+    const { progress, player, companion, camp } = this, rain = atmosphere.uRain.value;
+    const sheltered = camp.covers(player.position, progress.camp.tent);
+    if (!this.bagOpen) this.chestOpen = false;
+    camp.update(dt, progress.camp, this.chestOpen || (!!this.work && this.atCamp));
+    camp.corners.forEach((c, i) => atmosphere.uSail.value[i].copy(c));
+    atmosphere.uSailUp.value = progress.camp.tent ? 1 : 0;
+    // L'eau file vers le coin bas et goutte.
+    if (progress.camp.tent && rain > 0.2 && (this.drip -= dt * rain) <= 0) {
+      this.drip = 0.1 + Math.random() * 0.16;
+      this.puffs.emit(camp.corners[2], '#dbe8ec', 1, { size: 0.035, spread: 0.06, up: 0, gravity: 7, life: 0.8 });
+    }
+    weather(progress, dt * Math.min(8, this.pace), rain, sheltered);
+    player.rust = companion.rust = progress.rust;
+    player.nestled = sheltered;
+    if (progress.rust > 0.3 && !this.reading && time > this.nextCreak) {
+      this.nextCreak = time + 4 + Math.random() * 7;
+      this.audio.creak(progress.rust * 0.6);
+      if (!sheltered) this.advise(!progress.camp.tent && progress.advice.rouille ? 'toile' : 'rouille');
+    }
+    if (sheltered && rain > 0.3 && player.sitting && this.sat > 5 && this.sat < 6) this.murmur('maison');
+  }
+
+  private clearHatch() {
+    this.audio.scratch();
+    this.puffs.emit(this.camp.hatchMouth, '#6f8a3a', 22, { size: 0.09, spread: 1.4, up: 1, gravity: 4 });
+    this.progress.camp.hatch = true;
+    this.audio.hatch();
+    this.world.sleeper.stir();
+    this.quiet = 0;
+    this.advise('trappe');
+  }
+
+  private pitchTent() {
+    const hand = this.progress.bag[HAND];
+    if (hand?.item !== 'toile') return;
+    this.progress.bag[HAND] = null;
+    this.progress.camp.tent = true;
+    this.audio.craft();
+    this.puffs.emit(this.camp.tentAt.clone().setY(this.camp.tentAt.y + 2.6), '#c2ad7c', 24, { size: 0.09, spread: 2.2, up: 1.2, gravity: 3 });
+  }
+
+  // --- Épines ---
+
+  private suffer(dt: number) {
+    const { player, progress } = this, p = player.position;
+    player.hindrance = progress.bag[HAND]?.item === 'loupe' ? 1 : 0;
+    this.stung -= dt;
+    if (this.stung > 0 || this.thornsSafe || !player.grounded) return;
+    const near = (at: THREE.Vector3) => Math.hypot(at.x - p.x, at.z - p.z) < 0.8;
+    const wild = progress.eco.plants.find((w) => w.kind === 'ronce' && w.g > 0.6 && Math.hypot(w.x - p.x, w.z - p.z) < 0.8);
+    const bed = this.beds.find((b, i) => progress.beds[i].species === 'ronce' && (progress.beds[i].growth ?? 0) > 0.6 && near(b.at));
+    if (wild) this.sting(this.spotOf(wild));
+    else if (bed) this.sting(bed.at);
+  }
+
+  /** Pince en main, ou milieu de journée : on peut la toucher. */
+  private get thornsSafe() {
+    return this.progress.bag[HAND]?.item === 'pince' || (this.hour >= THORNS_OPEN[0] && this.hour <= THORNS_OPEN[1]);
+  }
+
+  private sting(at: THREE.Vector3) {
+    this.stung = 1.2;
+    this.player.recoil(at);
+    this.progress.lamp = clamp(this.progress.lamp - 0.06);
+    this.audio.hurt();
+    this.puffs.emit(this.player.position.clone().setY(this.player.position.y + 0.7), '#d98a7a', 7, { size: 0.045, spread: 1.5, up: 1, gravity: 4 });
+    this.advise('ronce');
+  }
+
+  /** Petit cercle de grains dorés à l'endroit du clic. */
+  markClick(at: THREE.Vector3) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      this.splash.set(at.x + Math.cos(a) * 0.4, at.y + 0.4, at.z + Math.sin(a) * 0.4);
+      this.puffs.emit(this.splash, '#fff0c4', 1, { size: 0.05, spread: 0.2, up: 0.55, gravity: 0.4, life: 0.8 });
+    }
+  }
+
+  // --- Rangement, commandé par la bulle ---
+
+  touchItem() {
+    this.audio.pick(1);
+  }
+
+  moveItem(from: number, to: number) {
+    if (this.bagAway && (from < HAND || to < HAND)) return;
+    transfer(this.progress.bag, this.progress.chest, from, to);
+    this.audio.sow();
+  }
+
+  /** Passe un objet de la malle à la main, ou de la main à la première case libre. */
+  toggleHand(index: number) {
+    if (this.bagAway) {
+      const { bag, chest } = this.progress;
+      if (index === HAND) stow(bag, chest, HAND);
+      else if (index >= CHEST) {
+        const stack = chest[index - CHEST];
+        if (!stack) return;
+        if (bag[HAND] && bag[HAND]!.item !== stack.item) this.moveItem(index, HAND);
+        else {
+          const left = palm(bag, stack.item, stack.count);
+          chest[index - CHEST] = left ? { ...stack, count: left } : null;
+        }
+      }
+      this.audio.sow();
+      return;
+    }
+    if (this.chestOpen) {
+      // Coffre ouvert : d'un côté à l'autre.
+      stow(this.progress.bag, this.progress.chest, index);
+      this.audio.sow();
+      return;
+    }
+    const free = this.progress.bag.findIndex((s) => !s);
+    if (index !== HAND) this.moveItem(index, HAND);
+    else if (free >= 0 && free !== HAND) this.moveItem(HAND, free);
+  }
+
+  dropItem(index: number) {
+    if (this.bagAway && index < HAND) return;
+    const stack = index < CHEST ? removeAt(this.progress.bag, index) : removeAt(this.progress.chest, index - CHEST);
+    if (stack) this.layDown(stack);
+  }
+
+  private layDown(stack: Stack) {
+    const a = Math.random() * 1.6 + 0.7;
+    const at = this.onGround(this.player.position.x + Math.cos(a) * 1.05, this.player.position.z + Math.sin(a) * 1.05, 0.25);
+    const drop = { ...stack, x: at.x, z: at.z };
+    this.progress.dropped.push(drop);
+    this.audio.sow();
+    this.showDrop(drop);
+    this.puffs.emit(at, '#a08a66', 5, { size: 0.06 });
+  }
+
+  private showDrop(drop: Progress['dropped'][number]) {
+    const mesh = createItem(drop.item);
+    mesh.position.copy(this.onGround(drop.x, drop.z, 0.28));
+    mesh.rotation.set(-0.5, drop.x * 3, 0.3);
+    mesh.scale.setScalar(1.25);
+    this.ground.push({ mesh, drop });
+    this.group.add(mesh);
+  }
+
+  update(dt: number, time: number, hour: number) {
+    const { progress } = this;
+    this.known = null;
+    this.hour = hour;
+    this.slumber(dt);
+    this.live(dt, time);
+    this.suffer(dt);
+    this.dwell(dt, time);
+    this.tinker(dt);
+    for (const find of this.finds) find.mesh.visible = !progress.taken.includes(find.id);
+    for (const { data, seeds } of this.shelters) {
+      seeds.visible = !!data.food;
+      if (data.food) seeds.scale.setScalar(0.45 + Math.min(1, data.food.count / 9) * 0.6);
+    }
+    this.target = this.reading || this.player.sitting ? null : this.findTarget();
+
+    if (this.study) {
+      this.study.clarity = Math.min(1, this.study.clarity + dt / SKETCH_SECONDS);
+      if (time > this.nextScratch) {
+        this.nextScratch = time + 0.13 + Math.random() * 0.22;
+        this.audio.scratch();
+      }
+    }
+
+    const spot = this.spotted();
+    this.companion.attentive = this.bagOpen || !!this.study || this.player.sitting;
+    this.companion.guide = (!progress.camp.tent && progress.bag[HAND]?.item === 'toile' ? this.camp.tentAt : null) ?? (spot && spot.distance < 17 ? spot.at : null);
+    if (this.bagOpen) this.companion.open(0.25);
+    this.auras.update(dt, this.listAuras());
+
+    const inHand = progress.bag[HAND]?.item ?? null;
+    if (inHand !== this.heldItem) {
+      this.heldItem = inHand;
+      this.player.hold(inHand && createItem(inHand), inHand);
+    }
+
+    for (const l of this.loot) {
+      l.mesh.visible = progress.machines && !progress.taken.includes(l.id);
+      l.mesh.rotation.y = 0.3 + Math.sin(time * 0.8) * 0.5;
+    }
+    const here = this.player.position;
+    const flowers: Flower[] = progress.eco.plants.filter((w) => ripe(w) && w.kind !== 'herbe' && !isTreeKind(w.kind) && Math.hypot(w.x - here.x, w.z - here.z) < 26)
+      .map((w) => ({ species: w.kind as Species, at: this.spotOf(w).clone().setY(this.spotOf(w).y + 0.72) }));
+    this.beds.forEach((view, i) => {
+      const { species } = progress.beds[i];
+      if (species && isRipe(progress.beds[i])) flowers.push({ species, at: view.at.clone().setY(view.at.y + 0.8) });
+    });
+    const { velocity } = this.player;
+    const threat: Threat = { at: this.player.position, speed: Math.hypot(velocity.x, velocity.z), calm: this.player.sitting || !!this.study, gentle: progress.bag[HAND]?.item === 'loupe' };
+    const perches: Perch[] = progress.placed.flatMap((s, index) => {
+      const view = this.shelters.find((v) => v.data === s);
+      return s.food && view ? [{ index, species: s.food.species, at: view.at.clone().setY(view.at.y + 0.98) }] : [];
+    });
+    this.butterflies.update(dt, time, flowers.filter((f) => HABITS[f.species].nectar > 0), threat, progress.eco.insects);
+    this.birds.update(dt, time, flowers.filter((f) => BIRD_FOOD.includes(f.species)), threat, perches, progress.eco.birds + (perches.length ? 1 : 0));
+    this.watch(dt, time);
+    this.talk(dt);
+    this.beds.forEach((view, i) => {
+      const bed = progress.beds[i];
+      if (bed.species !== view.species) {
+        view.plant?.group.removeFromParent();
+        view.species = bed.species;
+        view.plant = bed.species && createPlant(bed.species);
+        if (view.plant) {
+          view.plant.group.position.copy(view.at).y += 0.12;
+          view.plant.group.rotation.y = i * 2.4;
+          this.group.add(view.plant.group);
+        }
+      }
+      if (bed.growth !== null) view.plant?.update(time, bed.growth, bed.soil);
+      view.material.color.copy(POOR).multiplyScalar(2.3).lerp(RICH, bed.soil).multiplyScalar(1 - bed.water * 0.35);
+      // Vide depuis longtemps, elle s'aplatit : c'est le signe qu'elle va se perdre.
+      const left = 1 - clamp(((bed.idle ?? 0) - 1) / (BED_DAYS - 1));
+      view.mound.scale.y = (0.55 + bed.soil * 0.45) * (0.12 + left * 0.88);
+    });
+    this.settleBeds();
+    this.waterer.update(dt, time, progress);
+
+    // Un champ épuisé ternit l'herbe tout autour.
+    this.blight = damp(this.blight, clamp((1 - fieldHealth(progress)) * 1.5), 0.8, dt);
+    const middle = progress.beds.reduce((m, b) => ({ x: m.x + b.x / progress.beds.length, z: m.z + b.z / progress.beds.length }), { x: 0, z: 0 });
+    atmosphere.uBlight.value.set(middle.x, middle.z, this.blight);
+    this.companion.fuel = progress.lamp;
+    this.companion.asleep = progress.asleep;
+    this.companion.alarm = this.dry;
+
+    // Éclaboussures autour du joueur.
+    const rain = atmosphere.uRain.value;
+    if (Math.random() < rain * dt * 45) {
+      const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 11;
+      const x = this.player.position.x + Math.cos(a) * r, z = this.player.position.z + Math.sin(a) * r;
+      this.splash.set(x, Math.max(this.world.groundAt(x, z), CLEARING.waterY) + 0.05, z);
+      this.puffs.emit(this.splash, '#b9c8cc', 2, { size: 0.03, spread: 0.7, up: 1.1, gravity: 7, life: 0.3 });
+    }
+
+    this.flights = this.flights.filter((f) => {
+      f.age += dt / 0.5;
+      const t = clamp(f.age);
+      f.mesh.position.lerpVectors(f.from, f.to(), t * t * (3 - 2 * t));
+      f.mesh.position.y += Math.sin(t * Math.PI) * 0.9;
+      f.mesh.rotation.x += dt * 9;
+      f.mesh.scale.setScalar(1 - t * 0.55);
+      if (t < 1) return true;
+      f.mesh.removeFromParent();
+      f.done();
+      return false;
+    });
+    this.zone.update(dt, this.reading || this.player.sitting ? null : this.zoneView, this.pressure);
+    this.designate(dt);
+    this.puffs.update(dt);
+  }
+
+  /** Tout ce qui réagit à la touche d'action a ses particules ; elles s'avivent à portée. */
+  private listAuras(): Aura[] {
+    const { progress } = this, p = this.player.position;
+    const seed = seedInHand(progress), needed = progress.machines && !!nextPart(progress);
+    const held = progress.bag[HAND]?.item;
+    const calm = (at: THREE.Vector3, base: number) => {
+      const pointed = this.hovered && Math.hypot(at.x - this.hovered.x, at.z - this.hovered.z) < 0.1;
+      return base * (pointed ? 2.4 : Math.hypot(at.x - p.x, at.z - p.z) < REACH + 0.6 ? 1.7 : 1);
+    };
+    const list: Aura[] = [];
+    // Toujours le même ordre et le même nombre : une aura éteinte garde sa place.
+    const put = (at: THREE.Vector3, on: boolean, power: number, tall: number, glint = false) =>
+      list.push({ at, power: on ? calm(at, power) : 0, tall, glint });
+    for (const l of this.loot) put(l.at, l.mesh.visible, 0.9, 1.5, true);
+    put(this.waterer.position.clone().setY(this.waterer.position.y + 0.6), needed, 0.8, 1.3, true);
+    for (const slot of this.nearbyAuras()) list.push({ at: slot.at, power: slot.power > 0 ? calm(slot.at, slot.power) : 0, tall: 0.9 });
+    this.beds.forEach((view, i) => {
+      const ready = isRipe(progress.beds[i]);
+      put(view.at, ready || (progress.beds[i].growth === null && !!seed), ready ? 0.35 : 0.1, ready ? 0.9 : 0.5);
+    });
+    if (!progress.camp.hatch) put(this.camp.hatchMouth, true, 0.35, 0.8, false);
+    if (!progress.camp.tent && progress.bag[HAND]?.item === 'toile') put(this.camp.tentAt, true, 0.9, 1.6, true);
+    put(this.camp.tentAt, held !== 'toile' && !this.player.sitting, 0.2, 0.7);
+    for (const f of this.finds) put(f.at, f.mesh.visible, f.item === 'lentille' ? 0.9 : 0.22, f.item === 'lentille' ? 1.4 : 0.6, f.item === 'lentille');
+    // Repère du clic : quelques grains qui restent jusqu'à l'arrivée.
+    if (this.destination) this.marker.copy(this.destination);
+    const here = this.destination ? 1.7 : 0;
+    list.push({ at: this.marker, power: here, tall: 0.8 }, { at: this.marker, power: here, tall: 1.1 });
+    for (const g of this.ground) put(g.mesh.position, true, 0.35, 0.8);
+    return list;
+  }
+
+  /** Les plantes mûres les plus proches ; chacune garde sa place, pour que ses particules ne sautent pas. */
+  private nearbyAuras() {
+    const p = this.player.position, { eco, herbier } = this.progress;
+    const wanted = eco.plants.filter((w) => ripe(w) && !isTreeKind(w.kind) && (w.kind === 'herbe' || herbier[w.kind as Species]) && Math.hypot(w.x - p.x, w.z - p.z) < 9);
+    const ids = new Set(wanted.map((w) => w.id));
+    for (const slot of this.auraSlots) if (!ids.has(slot.id)) slot.power = 0;
+    for (const w of wanted) {
+      const slot = this.auraSlots.find((s) => s.id === w.id) ?? this.auraSlots.find((s) => s.power === 0 && !ids.has(s.id));
+      if (!slot) break;
+      if (slot.id !== w.id) slot.at.copy(this.spotOf(w));
+      slot.id = w.id;
+      slot.power = w.kind === 'herbe' ? 0.12 : 0.26;
+    }
+    return this.auraSlots;
+  }
+
+  private findTarget(): Target | null {
+    const p = this.player.position;
+    let best: Target | null = null, nearest = REACH;
+    for (const target of this.targets()) {
+      // Il est toujours dans nos pattes : au clavier, on ne le nourrit que s'il en a besoin.
+      if (target.key === 'nourrir' && this.progress.lamp > 0.4) continue;
+      const d = Math.hypot(target.at.x - p.x, target.at.z - p.z) - target.extra;
+      if (d < nearest && target.ready()) {
+        nearest = d;
+        best = target;
+      }
+    }
+    return best;
+  }
+
+  /** Tout ce avec quoi on peut agir dans la clairière, à portée ou non. */
+  targets(): Target[] {
+    // Demandée plusieurs fois par image : on ne la dresse qu'une fois.
+    return (this.known ??= this.listTargets().map((t) => (this.cutOff && (t.takes || CARRIES.test(t.key)) && t.key !== 'nourrir' && !t.light ? { ...t, ready: () => false, takes: false, cursor: 'non' as const, label: 'La malle dort, trop loin d\'ici' } : t)));
+  }
+
+  private listTargets(): Target[] {
+    const { progress } = this;
+    const list: Target[] = [];
+    const offer = (key: string, at: THREE.Vector3, run: () => void, more: Partial<Target> = {}) =>
+      list.push({ key, at, run, lift: 0, extra: 0, ready: () => true, handsFree: false, unknown: false, label: '', grab: 1, far: false, takes: false, light: false, cursor: more.unknown ? 'crayon' : 'main', ...more });
+
+    for (const l of this.loot) {
+      if (l.mesh.visible) offer(l.id, l.at, () => this.collect(l.id, l.part, l.at), { ready: () => this.player.position.y >= l.needsHeight, label: `Prendre : ${ITEMS[l.part].name.toLowerCase()}` });
+    }
+    const seed = seedInHand(progress);
+    this.offerPlants(offer);
+    this.offerPlaces(offer);
+    this.ground.forEach((g) => offer(`sol-${g.mesh.id}`, g.mesh.position, () => this.pickUp(g), { light: glows(g.drop.item), label: `Ramasser : ${ITEMS[g.drop.item].name.toLowerCase()}` }));
+    if (progress.machines && nextPart(progress)) offer('arroseur', this.waterer.position, () => this.repair(), { lift: 0.6, extra: 0.3, label: `Monter : ${ITEMS[nextPart(progress)!].name.toLowerCase()}` });
+    this.beds.forEach((view, i) => {
+      const bed = progress.beds[i];
+      if (isRipe(bed)) offer(`butte-${i}`, view.at, () => {
+        const first = bed.species && progress.herbier[bed.species] < 3;
+        const crop = harvest(progress, i, this.freeHand(bed.species!));
+        if (crop) {
+          this.audio.pluck();
+          this.sendSeeds(crop.item, view.at, crop.seeds - crop.spilled, crop.inHand);
+          if (crop.spilled) {
+            this.layDown({ item: crop.item, count: crop.spilled });
+            if (!progress.asleep) this.refuse();
+          }
+          if (first) this.showSoon({ section: 'herbier', species: crop.species, fresh: 'usage' });
+        }
+        this.puffs.emit(view.at, '#7a5c40', 6);
+      }, { lift: 0.3, light: infoOf(bed.species!).light > 0, label: `Récolter : ${SPECIES[bed.species!].name.toLowerCase()}` });
+      else if (bed.growth === null && !seed) {
+        // Des graines, mais dans la malle : le compagnon l'ouvre pour que tu les prennes en main.
+        const stored = seedsInBag(progress);
+        if (stored) offer(`butte-${i}`, view.at, () => this.openBag(stored), { handsFree: true, cursor: 'malle', label: 'Prendre une graine pour semer' });
+      } else if (bed.growth === null) offer(`butte-${i}`, view.at, () => {
+        sow(progress, i);
+        this.audio.plant();
+        this.puffs.emit(view.at, '#7a5c40', 5);
+      }, { cursor: 'graine', label: `Semer sur la butte : ${SPECIES[seed!].name.toLowerCase()} (jusqu'à 3 graines)` });
+    });
+    if (seed && infoOf(seed).light && progress.lamp < 0.97) {
+      offer('nourrir', this.companion.position, () => this.feed(), { lift: 0.7, grab: 0.9, takes: true, cursor: 'lueur', label: `nourrir la lanterne (${SPECIES[seed].name.toLowerCase()})` });
+    }
+    const { camp } = progress, held = progress.bag[HAND]?.item;
+    if (!camp.hatch) offer('trappe', this.camp.hatchFoot, () => this.clearHatch(), { lift: 1.7, extra: 0.6, grab: 1.3, label: 'Arracher la mousse' });
+    else offer('trappe', this.camp.hatchFoot, () => this.openBag(), { lift: 1.7, extra: 0.6, grab: 1.3, handsFree: true, cursor: 'malle', label: 'Ouvrir le grand coffre' });
+    if (!camp.tent && held === 'toile') offer('toile', this.camp.tentAt, () => this.pitchTent(), { lift: 0.4, extra: 1.2, grab: 1.6, label: 'Tendre la voile ici' });
+    else offer('camp', this.camp.tentAt, () => this.sit(this.camp.tentTurn), { lift: 0.15, extra: 0.6, grab: 1.7, handsFree: true, cursor: 'assis', label: "S'installer au camp" });
+    for (const find of this.finds) {
+      if (!progress.taken.includes(find.id)) offer(find.id, find.at, () => this.gatherFind(find), { label: `Ramasser : ${ITEMS[find.item].name.toLowerCase()}`, extra: find.item === 'lentille' ? 0.5 : 0 });
+    }
+    this.shelters.forEach((shelter, i) => {
+      const { data, at } = shelter, name = ITEMS[data.kind].name.toLowerCase();
+      const fits = data.kind === 'mangeoire' && seed && (!data.food || (data.food.species === seed && data.food.count < 9));
+      if (fits) offer(`abri-${i}`, at, () => {
+        if (fillFeeder(progress, progress.placed.indexOf(data))) this.audio.sow();
+      }, { lift: 0.8, cursor: 'graine', label: 'Mettre les graines dans la mangeoire' });
+      else offer(`abri-${i}`, at, () => this.takeBack(shelter), { lift: 0.7, label: `Reprendre : ${name}` });
+    });
+    // Les bêtes : sans outil, on peut toujours essayer de s'approcher.
+    const tool = progress.bag[HAND]?.item, here = this.player.position;
+    for (const c of [...this.butterflies.creatures, ...this.birds.creatures]) {
+      const seen = progress.bestiaire[c.kind] === 2, unknown = !seen;
+      if (c.kind === 'papillon' && tool === 'loupe') {
+        offer(c.key, c.position, () => this.observeAnimal('papillon', c, false), { handsFree: true, unknown, grab: 0.8, lift: 0.1, label: 'Observer à la loupe' });
+      } else if (c.kind === 'oiseau' && tool === 'longuevue' && c.position.distanceTo(here) < 32) {
+        offer(c.key, c.position, () => this.observeAnimal('oiseau', c, true), { handsFree: true, far: true, ready: () => false, unknown, grab: 0.9, lift: 0.15, label: 'Observer à la longue-vue' });
+      } else {
+        offer(c.key, c.position, () => {}, { ready: () => false, unknown, grab: 0.62, lift: 0.1, cursor: 'oeil', label: seen ? FAUNA[c.kind].name : "S'approcher pour l'observer" });
+      }
+    }
+    return list;
+  }
+
+  private offerPlants(offer: (key: string, at: THREE.Vector3, run: () => void, more?: Partial<Target>) => void) {
+    const { progress } = this, p = this.player.position;
+    for (const w of progress.eco.plants) {
+      if (Math.abs(w.x - p.x) > AWARE || Math.abs(w.z - p.z) > AWARE) continue;
+      const key = `plante-${w.id}`, at = this.spotOf(w), { kind } = w;
+      if (kind === 'herbe') {
+        if (w.g > 0.6) offer(key, at, () => this.pull(w), { lift: 0.25, grab: 0.7, takes: true, label: "arracher la filasse" });
+      } else if (isTreeKind(kind)) {
+        if (w.g < 0.35) continue;
+        const known = progress.arbres.includes(kind), left = branchesLeft(w, progress.rules), extra = 0.42 * w.g + 0.1;
+        const name = w.dead ? 'arbre mort' : TREES[kind].name.toLowerCase();
+        if (!known && !w.dead && w.g >= 0.6) offer(key, at, () => this.observeTree(kind, at.clone().setY(at.y + 1.5)), { extra, lift: 1.5, handsFree: true, unknown: true, grab: 1.2, label: 'Dessiner cet arbre' });
+        else if (left > 0) offer(key, at, () => this.snap(w), { extra, lift: 1.5, grab: 1.1, takes: true, label: `casser une branche (${name}, encore ${left})` });
+        else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 1.5, grab: 0.9, label: w.dead ? 'Arbre mort' : w.g < 0.6 ? `Jeune ${name}` : `${TREES[kind].name} : plus rien à prendre` });
+      } else if (!progress.herbier[kind]) {
+        if (w.g > 0.7) offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: 'Dessiner cette plante' });
+      } else if (ripe(w)) {
+        // La toute dernière : il s'arrête, et relit sa page avant de décider.
+        const name = SPECIES[kind].name.toLowerCase(), alone = this.wildLeft(kind) === 1, last = alone && !this.warned.has(kind);
+        const hurts = kind === 'ronce' && !this.thornsSafe;
+        offer(key, at, last ? () => {
+          this.warned.add(kind);
+          this.audio.worry();
+          this.openNotebook({ section: 'herbier', species: kind });
+        } : () => (hurts ? this.sting(at) : this.pick(w)), { lift: 0.35, handsFree: last, takes: true, light: infoOf(kind).light > 0, label: `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}` });
+      }
+    }
+  }
+
+  private gatherFind(find: { id: string; item: Item; at: THREE.Vector3 }) {
+    if (!takeItem(this.progress, find.id, find.item)) return this.refuse();
+    this.audio.pick(0);
+    this.fly(createItem(find.item), find.at, () => this.companion.swallow());
+    this.quiet = 0;
+    this.advise('lentille');
+  }
+
+  private collect(id: string, part: Part, at: THREE.Vector3) {
+    if (!takePart(this.progress, id, part)) return this.refuse();
+    this.audio.pick(0);
+    this.fly(createPart(part), at, () => this.companion.swallow());
+  }
+
+  private pickUp(found: { mesh: THREE.Mesh; drop: Progress['dropped'][number] }) {
+    const { drop, mesh } = found;
+    const species = speciesOfSeed(drop.item), byHand = !!species && glows(drop.item) && this.freeHand(species);
+    const left = byHand ? palm(this.progress.bag, drop.item, drop.count) : add(this.progress.bag, drop.item, drop.count);
+    if (left === drop.count) return this.refuse();
+    this.audio.pick(0);
+    this.fly(createItem(drop.item), mesh.position, () => byHand || this.companion.swallow(), byHand);
+    if (left > 0) {
+      drop.count = left;
+      return;
+    }
+    mesh.removeFromParent();
+    this.ground = this.ground.filter((g) => g !== found);
+    this.progress.dropped = this.progress.dropped.filter((d) => d !== drop);
+  }
+
+  /** Les `inHand` premières graines volent vers la main, les autres vers la malle. */
+  private sendSeeds(item: Item, at: THREE.Vector3, count: number, inHand: number) {
+    setTimeout(() => this.audio.pick(1), 340);
+    for (let i = 0; i < count; i++) {
+      const seed = createItem(item);
+      const start = at.clone().add(new THREE.Vector3(0.2 * i, 0.5, 0));
+      setTimeout(() => this.fly(seed, start, () => i >= inHand && this.companion.swallow(), i < inHand), i * 110);
+    }
+  }
+
+  private repair() {
+    if (!fitPart(this.progress)) return;
+    const at = this.waterer.position.clone().setY(this.waterer.position.y + 0.7);
+    this.audio.pick(2);
+    this.puffs.emit(at, '#ffd890', 9, { size: 0.05, spread: 1.6, up: 1.4, gravity: 5 });
+    if (isRepaired(this.progress)) {
+      this.audio.repaired();
+      this.companion.call();
+      // Au loin, le géant l'a senti.
+      this.world.sleeper.stir();
+    }
+  }
+
+  private fly(mesh: THREE.Object3D, from: THREE.Vector3, done: () => void, toHand = false) {
+    mesh.position.copy(from);
+    this.group.add(mesh);
+    if (!toHand) this.companion.open(1);
+    this.flights.push({ mesh, from: from.clone(), to: () => (toHand ? this.player.handPosition() : this.companion.mouth()), age: 0, done });
+  }
+
+  /** Pose une caisse et renvoie l'endroit où se dresse la pièce, au-dessus des herbes. */
+  private onCrate(index: number) {
+    const [x, z] = CLEARING.crates[index];
+    const at = new THREE.Vector3(x, this.world.groundAt(x, z), z);
+    const b = new MeshBuilder();
+    b.box(0.8, 0.5, 0.8, '#7a6245', { at: [0, 0.22, 0] });
+    for (const s of [-1, 1]) {
+      b.box(0.1, 0.56, 0.86, '#4b4a48', { at: [s * 0.33, 0.22, 0] });
+      b.box(0.86, 0.08, 0.1, '#5d4933', { at: [0, 0.46, s * 0.3] });
+    }
+    const crate = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.5, grain: 0.22 }));
+    crate.position.copy(at);
+    crate.rotation.set(0.05, index * 1.9 + 0.4, -0.06);
+    crate.castShadow = crate.receiveShadow = true;
+    this.group.add(crate);
+    this.world.block({ x, z, r: 0.48, top: at.y + 0.5 });
+    return at.setY(at.y + 0.98);
+  }
+
+  private onGround(x: number, z: number, lift: number) {
+    const p = new THREE.Vector3(x, 0, z);
+    this.world.resolve(p, 0.35);
+    return p.setY(this.world.groundAt(p.x, p.z) + lift);
+  }
+}

@@ -1,0 +1,298 @@
+import { clamp, damp } from '@shared/math';
+
+/** Ambiance sonore entièrement synthétisée : vent, oiseaux, grillons, voix du compagnon. */
+export class Audio {
+  enabled = true;
+  private ctx?: AudioContext;
+  private master?: GainNode;
+  private wind?: GainNode;
+  private crickets?: GainNode;
+  private hum?: GainNode;
+  private rain?: GainNode;
+  private haze?: GainNode;
+  private level = { wind: 0, crickets: 0, hum: 0 };
+  private nextBird = 2;
+  private grit?: AudioBuffer;
+
+  /** Les navigateurs n'autorisent le son qu'après une action du joueur. */
+  start() {
+    if (this.ctx) {
+      void this.ctx.resume();
+      return;
+    }
+    try {
+      const ctx = (this.ctx = new AudioContext());
+      this.master = gain(ctx, 0, ctx.destination);
+
+      const noise = ctx.createBufferSource();
+      const buffer = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+      const samples = buffer.getChannelData(0);
+      let brown = 0;
+      for (let i = 0; i < samples.length; i++) {
+        brown = (brown + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+        samples[i] = brown * 3.2;
+      }
+      noise.buffer = buffer;
+      this.grit = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const grit = this.grit.getChannelData(0);
+      for (let i = 0; i < grit.length; i++) grit[i] = Math.random() * 2 - 1;
+      noise.loop = true;
+      const band = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 420, Q: 0.6 });
+      this.wind = gain(ctx, 0, this.master);
+      noise.connect(band).connect(this.wind);
+      noise.start();
+
+      this.crickets = gain(ctx, 0, this.master);
+      for (const [pitch, rhythm] of [[4300, 17], [4720, 21]]) {
+        const pulse = gain(ctx, 0, this.crickets);
+        oscillator(ctx, 'sine', pitch).connect(pulse);
+        const beat = gain(ctx, 0.5, pulse.gain);
+        oscillator(ctx, 'sine', rhythm).connect(beat);
+      }
+
+      this.rain = gain(ctx, 0, this.master);
+      const shower = new AudioBufferSourceNode(ctx, { buffer: this.grit, loop: true });
+      shower.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2600, Q: 0.35 })).connect(this.rain);
+      shower.start();
+
+      this.haze = gain(ctx, 0, this.master);
+      const breath = new AudioBufferSourceNode(ctx, { buffer: this.grit, loop: true, playbackRate: 0.5 });
+      breath.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 190, Q: 4 })).connect(this.haze);
+      breath.start();
+
+      this.hum = gain(ctx, 0, this.master);
+      for (const pitch of [55, 82.6, 110.4]) oscillator(ctx, 'triangle', pitch).connect(this.hum);
+    } catch {
+      this.ctx = undefined; // Pas de son disponible : le jeu continue.
+    }
+  }
+
+  update(dt: number, time: number, night: number, attention: number, sky: { wind: number; rain: number }) {
+    if (!this.ctx || !this.master) return;
+    const gust = 0.5 + 0.5 * Math.sin(time * 0.23) * Math.sin(time * 0.11 + 2);
+    this.level.wind = damp(this.level.wind, (0.12 + gust * 0.22) * (0.4 + sky.wind * 0.7), 1, dt);
+    this.level.crickets = damp(this.level.crickets, night * 0.011 * (1 - sky.rain), 0.5, dt);
+    this.level.hum = damp(this.level.hum, attention * 0.05, 1, dt);
+    this.master.gain.value = damp(this.master.gain.value, this.enabled ? 0.8 : 0, 4, dt);
+    this.wind!.gain.value = this.level.wind;
+    this.crickets!.gain.value = this.level.crickets;
+    this.rain!.gain.value = sky.rain * 0.075;
+    this.hum!.gain.value = this.level.hum;
+    if (time > this.nextBird) {
+      this.nextBird = time + 2.5 + Math.random() * 7;
+      if (night < 0.4 && sky.rain < 0.1) this.bird();
+    }
+  }
+
+  chirp(mood: 'content' | 'curieux') {
+    const notes = mood === 'content' ? [620, 830, 1100] : [560, 560, 940];
+    notes.forEach((f, i) => this.note(f, i * 0.095, 0.1, 0.055, mood === 'curieux' && i === 2 ? 1.5 : 1.06, 'triangle'));
+  }
+
+  /** Pas dans l'herbe et la terre : souffle grave et bref. */
+  step(weight: number) {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
+    const at = this.ctx.currentTime;
+    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, playbackRate: 0.8 + Math.random() * 0.4 });
+    const filter = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: 500 + weight * 500 });
+    const envelope = gain(this.ctx, 0, this.master);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(0.1 * weight, at + 0.008);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + 0.09 + weight * 0.07);
+    source.connect(filter).connect(envelope);
+    source.start(at, Math.random() * 0.5, 0.25);
+    if (weight > 0.7) this.note(78, 0, 0.07, 0.07 * weight, 0.55, 'sine');
+  }
+
+  /** `distance` 0 à 1 : plus c'est loin, plus c'est tardif et sourd. */
+  thunder(distance: number) {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
+    const at = this.ctx.currentTime + 0.25 + distance * 2;
+    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, loop: true, playbackRate: 0.35 });
+    const filter = new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: 260 - distance * 130 });
+    const envelope = gain(this.ctx, 0, this.master);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(0.55 - distance * 0.25, at + 0.06 + distance * 0.2);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + 3.2);
+    source.connect(filter).connect(envelope);
+    source.start(at);
+    source.stop(at + 3.3);
+  }
+
+  jump() {
+    this.step(0.6);
+    this.note(150, 0, 0.09, 0.035, 1.5, 'sine');
+  }
+
+  pick(kind: 0 | 1 | 2) {
+    const notes = [[330, 495, 660], [660, 880, 1320], [220, 330, 440]][kind];
+    notes.forEach((f, i) => this.note(f, i * 0.06, 0.16, 0.05, 1, 'triangle'));
+  }
+
+  /** Métal qui résonne : `near` de 0 (loin) à 1 (tout près). */
+  ping(near: number) {
+    this.note(1480, 0, 0.5, 0.008 + near * 0.022, 1, 'sine');
+    this.note(2217, 0.02, 0.35, 0.004 + near * 0.012, 1, 'sine');
+  }
+
+  /** Crayon sur le papier. */
+  scratch() {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
+    const at = this.ctx.currentTime, length = 0.05 + Math.random() * 0.12;
+    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, playbackRate: 0.9 + Math.random() * 0.5 });
+    const envelope = gain(this.ctx, 0, this.master);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(0.028, at + length * 0.3);
+    envelope.gain.linearRampToValueAtTime(0, at + length);
+    source.connect(new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 3400 + Math.random() * 1500, Q: 1.4 })).connect(envelope);
+    source.start(at, Math.random() * 0.6, length + 0.05);
+  }
+
+  /** Envol : quelques battements d'ailes. */
+  wings() {
+    for (let i = 0; i < 6; i++) setTimeout(() => this.step(0.28 - i * 0.03), i * 55);
+  }
+
+  /** Souffle bref de grain filtré : base des bruits de terre et de feuilles. */
+  private brush(delay: number, length: number, type: BiquadFilterType, frequency: number, volume: number, slide = 1) {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
+    const at = this.ctx.currentTime + delay;
+    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, playbackRate: 0.8 + Math.random() * 0.4 });
+    const filter = new BiquadFilterNode(this.ctx, { type, frequency, Q: 0.8 }), envelope = gain(this.ctx, 0, this.master);
+    filter.frequency.setValueAtTime(frequency, at);
+    filter.frequency.exponentialRampToValueAtTime(frequency * slide, at + length);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(volume, at + length * 0.4);
+    envelope.gain.linearRampToValueAtTime(0, at + length);
+    source.connect(filter).connect(envelope);
+    source.start(at, Math.random() * 0.5, length + 0.05);
+  }
+
+  /** Planter : on gratte la terre, on la ramène, deux petites tapes. */
+  plant() {
+    for (let i = 0; i < 3; i++) this.brush(i * 0.13, 0.12 + Math.random() * 0.04, 'lowpass', 1500 - i * 250, 0.16, 0.6);
+    for (const delay of [0.48, 0.64]) {
+      this.brush(delay, 0.08, 'lowpass', 420, 0.3, 0.6);
+      this.note(92, delay, 0.08, 0.06, 0.6, 'sine');
+    }
+  }
+
+  /** Cueillir : « frout, frout ». */
+  pluck() {
+    this.brush(0, 0.15, 'bandpass', 2100, 0.17, 1.7);
+    this.brush(0.19, 0.18, 'bandpass', 2600, 0.14, 1.6);
+  }
+
+  /** Feuillage secoué : une bouffée de bruissements qui s'éteint. */
+  rustle(strength = 1) {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
+    const at = this.ctx.currentTime;
+    for (let i = 0; i < 9; i++) {
+      const start = at + i * 0.085 + Math.random() * 0.05, length = 0.1 + Math.random() * 0.14;
+      const source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, playbackRate: 0.8 + Math.random() * 0.6 });
+      const envelope = gain(this.ctx, 0, this.master);
+      envelope.gain.setValueAtTime(0, start);
+      envelope.gain.linearRampToValueAtTime(0.075 * strength * Math.exp(-i * 0.3), start + length * 0.35);
+      envelope.gain.linearRampToValueAtTime(0, start + length);
+      source.connect(new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 2300 + Math.random() * 2200, Q: 0.6 })).connect(envelope);
+      source.start(start, Math.random() * 0.5, length + 0.05);
+    }
+  }
+
+  /** Bois taillé et noué. */
+  /** Articulation qui manque d'huile. */
+  creak(strength: number) {
+    const low = 230 + Math.random() * 160;
+    this.note(low, 0, 0.09 + Math.random() * 0.08, 0.012 + strength * 0.022, 1.5 + Math.random() * 0.5, 'sawtooth');
+    this.note(low * 2.7, 0.03, 0.12, 0.006 + strength * 0.012, 0.75, 'triangle');
+  }
+
+  /** Porte de métal qui s'ouvre dans le ventre du géant. */
+  hatch() {
+    this.note(98, 0, 0.5, 0.09, 0.8, 'triangle');
+    this.creak(1);
+    this.step(1);
+  }
+
+  /** Petit coup de maillet sur du bois. */
+  tap() {
+    this.note(210 + Math.random() * 80, 0, 0.05, 0.05, 0.6, 'triangle');
+    this.step(0.35);
+  }
+
+  craft() {
+    for (let i = 0; i < 5; i++) setTimeout(() => {
+      this.note(190 + Math.random() * 90, 0, 0.05, 0.07, 0.6, 'triangle');
+      this.step(0.45);
+    }, i * 170);
+    setTimeout(() => this.pick(0), 900);
+  }
+
+  hurt() {
+    this.note(620, 0, 0.09, 0.07, 0.45, 'sawtooth');
+    this.step(1);
+  }
+
+  /** Souffle épais de la vapeur, à mesure qu'on s'y enfonce. */
+  breathe(density: number) {
+    if (this.haze) this.haze.gain.value = density * 0.09;
+  }
+
+  page() {
+    for (let i = 0; i < 3; i++) setTimeout(() => this.scratch(), i * 45);
+  }
+
+  /** Papier qu'on déchire. */
+  tear() {
+    for (let i = 0; i < 9; i++) setTimeout(() => this.scratch(), i * 38);
+  }
+
+  /** Deux notes qui descendent : quelque chose ne va pas. */
+  worry() {
+    this.note(494, 0, 0.28, 0.05, 0.94, 'triangle');
+    this.note(370, 0.3, 0.45, 0.05, 0.9, 'triangle');
+  }
+
+  sow() {
+    this.step(0.5);
+    this.note(440, 0.05, 0.12, 0.035, 0.75, 'sine');
+  }
+
+  repaired() {
+    [220, 277, 330, 440, 554, 660].forEach((f, i) => this.note(f, 0.25 + i * 0.13, 0.5, 0.05, 1, 'triangle'));
+  }
+
+  private bird() {
+    const base = 2100 + Math.random() * 1500, count = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < count; i++) {
+      this.note(base * (1 + Math.random() * 0.25), i * 0.14 + Math.random() * 0.04, 0.09, 0.012 + Math.random() * 0.012, 0.8 + Math.random() * 0.5, 'sine');
+    }
+  }
+
+  private note(frequency: number, delay: number, length: number, volume: number, bend: number, type: OscillatorType) {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const at = this.ctx.currentTime + delay;
+    const envelope = gain(this.ctx, 0, this.master);
+    const voice = new OscillatorNode(this.ctx, { type, frequency });
+    voice.frequency.setValueAtTime(frequency, at);
+    voice.frequency.exponentialRampToValueAtTime(frequency * bend, at + length);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(clamp(volume), at + 0.015);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + length + 0.12);
+    voice.connect(envelope);
+    voice.start(at);
+    voice.stop(at + length + 0.15);
+  }
+}
+
+function gain(ctx: AudioContext, value: number, to: AudioNode | AudioParam) {
+  const node = new GainNode(ctx, { gain: value });
+  node.connect(to as AudioNode);
+  return node;
+}
+
+function oscillator(ctx: AudioContext, type: OscillatorType, frequency: number) {
+  const node = new OscillatorNode(ctx, { type, frequency });
+  node.start();
+  return node;
+}

@@ -1,0 +1,290 @@
+import * as THREE from 'three';
+import { Input } from '@shared/input';
+import { Point } from '@shared/path-grid';
+import { Companion } from '../actors/companion';
+import { Player } from '../actors/player';
+import { World } from '../world/world';
+import { ITEMS } from './inventory';
+import type { Pointer } from '../cursors';
+import type { Soil } from './eco';
+import { Gameplay, REACH, Target } from './gameplay';
+
+/** Distance à l'écran, en fraction de la hauteur, pour attraper un objet à la souris. */
+const GRAB = 0.055, GRAB_COMPANION = 0.05;
+const RUN_FROM = 7;
+const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
+  sec: 'Terre trop sèche : plus près du vert',
+  plante: 'Trop près d\'une plante',
+  butte: 'Trop près d\'une butte',
+  obstacle: 'Rien ne peut tenir ici',
+  eau: 'Cette graine veut le bord de l\'eau',
+};
+
+type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind: 'self' } | null;
+
+/**
+ * Jouer au clic : au sol pour marcher, sur un objet pour y aller et agir,
+ * sur la malle pour l'ouvrir. Glisser tourne la caméra (géré par `Input`).
+ */
+export class MousePlay {
+  hover: Hover = null;
+  private overScene = false;
+  /** Direction et saut voulus pour cette image. */
+  readonly walk = { x: 0, z: 0, run: false, jump: false };
+
+  private route: Point[] = [];
+  private goal: string | null = null;
+  private placing = false;
+  /** Réponse du sol sous le curseur, quand on tient de quoi agir dessus. */
+  private soil: Soil | null = null;
+  private stuck = 0;
+  private reach = 1;
+  private last = new THREE.Vector3();
+  private ray = new THREE.Raycaster();
+  private probe = new THREE.Vector3();
+
+  constructor(private world: World, private player: Player, private companion: Companion, private gameplay: Gameplay, private camera: THREE.PerspectiveCamera) {}
+
+  /** Objet vers lequel il marche. */
+  get pursued(): THREE.Vector3 | null {
+    return (this.goal && this.gameplay.targets().find((t) => t.key === this.goal)?.at) || null;
+  }
+
+  get active() {
+    return this.route.length > 0;
+  }
+
+  stop() {
+    this.route = [];
+    this.goal = null;
+    this.placing = false;
+    this.gameplay.destination = null;
+    Object.assign(this.walk, { x: 0, z: 0, run: false, jump: false });
+  }
+
+  update(dt: number, input: Input) {
+    const { pointer } = input;
+    if (this.gameplay.reading) {
+      this.hover = null;
+      input.take('click');
+      input.take('hold');
+      this.stop();
+      return;
+    }
+    // Le clavier et la manette reprennent toujours la main.
+    if (Math.hypot(input.move.x, input.move.y) > 0.1) this.stop();
+    this.overScene = pointer.over;
+    this.hover = pointer.over && !pointer.turning && !this.player.sitting ? this.find(pointer.x, pointer.y) : null;
+
+    this.reach = input.usingTouch ? 1.45 : 1;
+    // Au doigt, le pointeur a déjà quitté la scène quand l'appui est lu.
+    if (input.take('click')) {
+      if (!this.player.sitting) this.hover = this.find(pointer.x, pointer.y);
+      this.click(pointer.x, pointer.y);
+    }
+    if (input.take('hold') && !this.player.sitting) {
+      this.hover = this.find(pointer.x, pointer.y);
+      this.hold(pointer.x, pointer.y);
+    }
+    this.gameplay.pressure = pointer.held;
+    this.gameplay.byMouse = input.usingMouse;
+    this.survey(pointer.x, pointer.y);
+    this.follow(dt);
+  }
+
+  /** Regarde ce que le sol permet sous le curseur, et trace les cercles. */
+  private survey(x: number, y: number) {
+    this.soil = null;
+    const at = this.armed && !this.hover && this.overScene && !this.player.sitting ? this.ground(x, y) : null;
+    if (at) {
+      this.soil = this.gameplay.verdict(at.x, at.z);
+      this.gameplay.zoneView = this.gameplay.outline(at.x, at.z, this.soil);
+    } else this.gameplay.zoneView = null;
+    this.gameplay.pointed = this.hover?.kind === 'target' ? this.hover.target : null;
+  }
+
+  /** Forme du curseur : ce que l'on peut faire ici. */
+  get cursor(): Pointer {
+    const { hover, gameplay } = this;
+    if (hover?.kind === 'companion') return 'malle';
+    if (hover?.kind === 'self') return 'assis';
+    if (hover?.kind === 'target') return hover.target.cursor;
+    if (this.soil === null) return 'marche';
+    return this.soil !== 'ok' ? 'non' : gameplay.sowing ? 'graine' : gameplay.digging ? 'houe' : 'poser';
+  }
+
+  /** Appui maintenu : prélever, semer ou poser. Tout ce qui change la prairie passe par là. */
+  private hold(x: number, y: number) {
+    if (this.hover?.kind === 'target') {
+      const { at, key } = this.hover.target;
+      this.stop();
+      this.goTo(at, key);
+    } else if (!this.hover) this.walkTo(x, y, true);
+  }
+
+  /** Seul le coffre garde l'anneau : ailleurs, le contour ou le lavis montrent l'appui. */
+  get ringed(): boolean {
+    return this.holdable && this.hover?.kind === 'target' && this.hover.target.key === 'nourrir';
+  }
+
+  /** L'appui maintenu ferait-il quelque chose ici ? Sert à dessiner l'anneau autour du curseur. */
+  get holdable(): boolean {
+    if (this.player.sitting || this.gameplay.reading) return false;
+    return this.hover ? this.hover.kind === 'target' && this.hover.target.takes : this.soil === 'ok';
+  }
+
+  /** Tient-on de quoi agir sur le sol ? */
+  private get armed() {
+    return this.gameplay.placeable !== null || this.gameplay.sowing !== null || this.gameplay.digging;
+  }
+
+  private click(x: number, y: number) {
+    this.stop();
+    const hover = this.hover;
+    if (hover?.kind === 'self') return this.gameplay.sit(Math.atan2(this.player.position.x - this.camera.position.x, this.player.position.z - this.camera.position.z));
+    if (this.player.sitting) {
+      // Un clic de travers n'interrompt pas la peinture.
+      if (this.gameplay.seated !== 'peint' && this.gameplay.seated !== 'bricole' && this.gameplay.seated !== 'repose') this.player.sitting = false;
+      return;
+    }
+    if (hover?.kind === 'companion' || (hover?.kind === 'target' && hover.target.key === 'nourrir')) {
+      if (this.gameplay.cutOff) this.goTo(this.companion.position, null);
+      else this.gameplay.openBag();
+    }
+    // Un simple clic s'approche ; prélever demande d'appuyer.
+    else if (hover?.target.takes) this.goTo(hover.target.at, null);
+    else if (hover) this.goTo(hover.target.at, hover.target.key);
+    else this.walkTo(x, y);
+  }
+
+  private walkTo(x: number, y: number, placing = false) {
+    const at = this.ground(x, y);
+    if (!at) return;
+    this.goTo(at, null);
+    // Mangeoire, gîte ou graine en main : l'appui dit où.
+    this.placing = placing && this.armed;
+    // Le repère se pose là où il ira vraiment, même si le clic visait l'étang ou un mur.
+    const end = this.route[this.route.length - 1];
+    at.set(end.x, this.world.floorAt(end.x, end.z, at.y + 0.3), end.z);
+    this.gameplay.destination = at.clone().setY(at.y + 0.45);
+    this.gameplay.markClick(at);
+  }
+
+  private goTo(at: Point, key: string | null) {
+    const p = this.player.position;
+    this.goal = key;
+    this.route = this.world.paths.find(p, at);
+    if (!this.route.length) this.route = [{ x: at.x, z: at.z }];
+    const end = this.route[this.route.length - 1];
+    this.walk.run = Math.hypot(end.x - p.x, end.z - p.z) > RUN_FROM;
+    this.stuck = 0;
+  }
+
+  private follow(dt: number) {
+    Object.assign(this.walk, { x: 0, z: 0, jump: false });
+    if ((!this.route.length && !this.goal) || this.player.busy) return;
+    const p = this.player.position;
+
+    if (this.goal) {
+      // L'objet a pu disparaître, ou l'arroseur se déplacer, pendant le trajet.
+      const target = this.gameplay.targets().find((t) => t.key === this.goal);
+      if (!target) return this.stop();
+      const close = Math.hypot(target.at.x - p.x, target.at.z - p.z) < REACH - 0.25 + target.extra;
+      if (target.far || (close && this.player.grounded && target.ready())) {
+        this.stop();
+        this.gameplay.perform(target);
+        return;
+      }
+    }
+
+    if (!this.route.length) {
+      // Arrivé en plein saut : l'action se fait en retombant.
+      this.stuck += dt;
+      if (this.stuck > 0.9) this.stop();
+      return;
+    }
+
+    if (this.placing && this.route.length === 1 && Math.hypot(this.route[0].x - p.x, this.route[0].z - p.z) < 1.15) {
+      const at = this.route[0];
+      this.stop();
+      this.gameplay.useHere(at.x, at.z);
+      return;
+    }
+    const next = this.route[0];
+    const dx = next.x - p.x, dz = next.z - p.z, d = Math.hypot(dx, dz);
+    if (d < (this.route.length > 1 ? 0.35 : 0.16)) {
+      this.route.shift();
+      this.stuck = 0;
+      if (!this.route.length && !this.goal) this.stop();
+      return;
+    }
+    const slow = this.route.length === 1 ? Math.min(1, d / 0.7 + 0.25) : 1;
+    this.walk.x = (dx / d) * slow;
+    this.walk.z = (dz / d) * slow;
+    // Marche trop haute devant : il saute tout seul.
+    this.walk.jump = this.player.grounded && this.world.ledgeAhead(p, dx / d, dz / d);
+
+    this.stuck = this.last.distanceTo(p) < dt * 0.5 ? this.stuck + dt : Math.max(0, this.stuck - dt);
+    this.last.copy(p);
+    if (this.stuck > 0.9) this.stop();
+  }
+
+  /** Objet sous le curseur, avec une marge confortable. */
+  private find(x: number, y: number): Hover {
+    let best: Hover = null, score = 1;
+    const test = (at: THREE.Vector3, lift: number, grab: number, hover: Hover) => {
+      this.probe.copy(at).y += lift;
+      const depth = this.probe.distanceTo(this.camera.position);
+      this.probe.project(this.camera);
+      const d = Math.hypot((this.probe.x * 0.5 + 0.5 - x) * this.camera.aspect, 0.5 - this.probe.y * 0.5 - y);
+      const s = d / (grab * this.reach * Math.min(1.5, Math.max(0.7, 24 / depth)));
+      if (s < score) {
+        score = s;
+        best = hover;
+      }
+    };
+    for (const target of this.gameplay.targets()) test(target.at, target.lift, GRAB * target.grab, { kind: 'target', target });
+    // Le coffre passe après tout le reste : il ne doit jamais gêner un geste.
+    if (!best) test(this.companion.position, 0.7, GRAB_COMPANION, { kind: 'companion' });
+    // Lui-même, seulement à l'arrêt : sinon on s'assoirait en voulant marcher.
+    const { velocity } = this.player;
+    if (!this.route.length && !this.player.sitting && Math.hypot(velocity.x, velocity.z) < 0.3) test(this.player.position, 0.6, GRAB * 0.75, { kind: 'self' });
+    return best;
+  }
+
+  /** Texte de l'action sous le curseur. */
+  get label(): string {
+    if (this.hover?.kind === 'companion') return this.gameplay.asleep ? 'Elle dort. Il lui faut une diodelle, ou le jour' : 'Ouvrir la malle';
+    if (this.hover?.kind === 'self') return "S'asseoir et regarder";
+    if (this.hover?.kind === 'target') return `${this.hover.target.takes ? 'Maintenir : ' : ''}${this.hover.target.label}`;
+    const { placeable, sowing, digging } = this.gameplay;
+    if (this.route.length || !this.overScene || this.soil === null) return '';
+    if (this.soil !== 'ok') return REFUSED[this.soil];
+    if (sowing) return `Maintenir : semer ${sowing} ici`;
+    return digging ? 'Maintenir : creuser une butte ici' : `Maintenir : poser ${ITEMS[placeable!].name.toLowerCase()} ici`;
+  }
+
+  /** Point du terrain sous le curseur. */
+  private ground(x: number, y: number): THREE.Vector3 | null {
+    this.ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
+    const { origin, direction } = this.ray.ray;
+    const at = new THREE.Vector3();
+    let near = 2;
+    for (let t = 2; t < 110; t += 0.6) {
+      at.copy(origin).addScaledVector(direction, t);
+      if (at.y > this.world.floorAt(at.x, at.z, at.y + 0.3)) {
+        near = t;
+        continue;
+      }
+      let far = t;
+      for (let i = 0; i < 8; i++) {
+        const mid = (near + far) / 2;
+        at.copy(origin).addScaledVector(direction, mid);
+        if (at.y > this.world.floorAt(at.x, at.z, at.y + 0.3)) near = mid;
+        else far = mid;
+      }
+      return at;
+    }
+    return null;
+  }
+}

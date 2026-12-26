@@ -1,0 +1,135 @@
+/** La malle du compagnon : des cases, et une case à part pour ce que tu tiens en main. */
+export const ITEMS = {
+  roue: { name: 'Roue', text: "Un pneu plein, encore souple. Il manque à quelqu'un près du champ.", stack: 1 },
+  engrenage: { name: 'Engrenage', text: 'Du cuivre bien taillé. Il ferait tourner une petite machine.', stack: 1 },
+  bobine: { name: 'Bobine', text: 'Elle vibre quand on la secoue. Une antenne, peut-être.', stack: 1 },
+  graine: { name: 'Graine de diodelle', text: "Elle brille encore un peu. À semer sur une butte pour en avoir plus, en pleine terre pour étendre le vert, ou à donner à la lanterne.", stack: 9 },
+  candeline: { name: 'Graine de rondeline', text: "Claire et plate, elle colle aux doigts. La terre s'enrichit là où elle pousse.", stack: 9 },
+  braisette: { name: 'Graine de bougiette', text: "Petite, brune et tiède. Elle aime le plein jour, et les insectes l'aiment.", stack: 9 },
+  songe: { name: "Graine d'arquebleue", text: "Presque invisible en plein jour. Sur une butte, elle ne grandit que la nuit.", stack: 9 },
+  quenouille: { name: "Graine d'équevouille", text: "Un duvet qui s'envole pour un rien. En pleine terre, il lui faut le bord de l'eau.", stack: 9 },
+  crosse: { name: 'Poudre de ressougère', text: "Une poussière brune, douce comme du velours. En pleine terre, il lui faut l'ombre d'un arbre pour s'étendre.", stack: 9 },
+  ronce: { name: 'Graine de barbelonce', text: "Hérissée de crochets. Elle se contente d'une terre presque morte, et la prépare pour les autres.", stack: 9 },
+  branche: { name: 'Branche', text: "Encore solide. Cassée sur un arbre, ou tombée un jour de grand vent.", stack: 9 },
+  fibre: { name: 'Filasse', text: "La même qu'autour des raccords, sauf que celle-ci pousse. Tordue, elle fait une bonne ficelle.", stack: 9 },
+  lentille: { name: 'Lentille', text: "L'œil d'une machine éteinte. Tout ce qu'on regarde à travers change de taille.", stack: 1 },
+  houe: { name: 'Houe', text: "En main, elle creuse une butte là où la terre vit encore. Sur une butte, une fleur rend jusqu'à trois graines. Vide trois jours, la butte s'efface.", stack: 1 },
+  pince: { name: 'Pince de bois', text: 'En main, elle permet de saisir ce qui pique sans y laisser les doigts.', stack: 1 },
+  loupe: { name: 'Loupe', text: 'En main, on avance à petits pas. Les insectes ne remarquent presque rien.', stack: 1 },
+  longuevue: { name: 'Longue-vue', text: "En main, elle rapproche ce qui s'enfuirait. À pointer sur un animal, de loin.", stack: 1 },
+  mangeoire: { name: 'Mangeoire', text: "À prendre en main et à poser. Garnie de graines, elle fait venir les oiseaux.", stack: 3 },
+  gite: { name: 'Gîte à insectes', text: "Des tiges creuses bien serrées. À poser près des fleurs : plus d'insectes y resteront.", stack: 3 },
+  toile: { name: 'Voile', text: "Un grand triangle de filasse tressée. À prendre en main, et à tendre entre l'épaule du géant et le vieux pylône.", stack: 1 },
+} as const;
+
+/** Objets que l'on pose dans le décor. */
+export const PLACEABLE = ['mangeoire', 'gite'] as const;
+export type Placeable = (typeof PLACEABLE)[number];
+export const isPlaceable = (item: string | undefined): item is Placeable => PLACEABLE.includes(item as Placeable);
+
+export type Item = keyof typeof ITEMS;
+export interface Stack { item: Item; count: number }
+export type Bag = (Stack | null)[];
+
+export const BAG_SLOTS = 8;
+/** Dernière case du tableau : la main du personnage. */
+export const HAND = BAG_SLOTS;
+
+export const newBag = (): Bag => Array.from({ length: BAG_SLOTS + 1 }, () => null);
+
+export const countOf = (bag: Bag, item: Item) => bag.reduce((sum, s) => sum + (s?.item === item ? s.count : 0), 0);
+
+/** Range dans la malle, jamais dans la main. Renvoie ce qui n'a pas trouvé de place. */
+export const add = (bag: Bag, item: Item, count = 1): number => fill(bag, BAG_SLOTS, item, count);
+
+/** Complète les piles semblables, puis les cases vides, parmi les `size` premières. */
+function fill(bag: Bag, size: number, item: Item, count: number): number {
+  const max = ITEMS[item].stack;
+  for (let i = 0; i < size && count > 0; i++) {
+    const slot = bag[i];
+    if (slot?.item !== item || slot.count >= max) continue;
+    const moved = Math.min(count, max - slot.count);
+    slot.count += moved;
+    count -= moved;
+  }
+  for (let i = 0; i < size && count > 0; i++) {
+    if (bag[i]) continue;
+    const moved = Math.min(count, max);
+    bag[i] = { item, count: moved };
+    count -= moved;
+  }
+  return count;
+}
+
+/** Complète d'abord la pile tenue en main si c'est le même objet, puis range le reste dans la malle. */
+/** Tout dans la main, rien dans la malle. Renvoie ce qui n'a pas tenu. */
+export function palm(bag: Bag, item: Item, count: number): number {
+  const hand = bag[HAND];
+  if (hand && hand.item !== item) return count;
+  const held = hand?.count ?? 0, moved = Math.min(count, ITEMS[item].stack - held);
+  if (moved > 0) bag[HAND] = { item, count: held + moved };
+  return count - moved;
+}
+
+export function gather(bag: Bag, item: Item, count = 1): { inHand: number; left: number } {
+  const hand = bag[HAND];
+  const inHand = hand?.item === item ? Math.min(count, ITEMS[item].stack - hand.count) : 0;
+  if (hand && inHand) hand.count += inHand;
+  return { inHand, left: add(bag, item, count - inHand) };
+}
+
+/** Consomme un exemplaire, en commençant par la main. */
+export function useOne(bag: Bag, item: Item): boolean {
+  for (let i = bag.length - 1; i >= 0; i--) {
+    const slot = bag[i];
+    if (slot?.item !== item) continue;
+    if (--slot.count === 0) bag[i] = null;
+    return true;
+  }
+  return false;
+}
+
+/** Déplace une pile : complète une pile semblable, sinon échange les deux cases. */
+export function move(bag: Bag, from: number, to: number) {
+  const a = bag[from], b = bag[to];
+  if (!a || from === to) return;
+  if (b?.item === a.item) {
+    const moved = Math.min(a.count, ITEMS[a.item].stack - b.count);
+    if (moved > 0) {
+      b.count += moved;
+      a.count -= moved;
+      if (a.count === 0) bag[from] = null;
+      return;
+    }
+  }
+  bag[to] = a;
+  bag[from] = b;
+}
+
+export function removeAt(bag: Bag, index: number): Stack | null {
+  const slot = bag[index];
+  bag[index] = null;
+  return slot;
+}
+
+// --- Le grand coffre du géant ---
+
+export const CHEST_SLOTS = 24;
+/** Le coffre suit la malle et la main dans la numérotation des cases. */
+export const CHEST = HAND + 1;
+
+/** Déplace entre malle, main et grand coffre, comme si tout n'était qu'un seul rangement. */
+export function transfer(bag: Bag, chest: Bag, from: number, to: number) {
+  const all = [...bag, ...chest];
+  move(all, from, to);
+  all.forEach((stack, i) => (i < CHEST ? (bag[i] = stack) : (chest[i - CHEST] = stack)));
+}
+
+/** Range une pile entière de l'autre côté, sans choisir la case. Renvoie ce qui n'a pas tenu. */
+export function stow(bag: Bag, chest: Bag, from: number): number {
+  const source = from < CHEST ? bag : chest, index = from < CHEST ? from : from - CHEST, stack = source[index];
+  if (!stack) return 0;
+  const left = from < CHEST ? fill(chest, chest.length, stack.item, stack.count) : add(bag, stack.item, stack.count);
+  source[index] = left ? { ...stack, count: left } : null;
+  return left;
+}

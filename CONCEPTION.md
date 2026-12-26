@@ -1,0 +1,100 @@
+# Vert-de-gris : fiche de jeu
+
+Survie détendue dans un monde de vieilles machines envahies par la nature. Sessions de 10 à 30 minutes, un peu plus si on veut.
+
+## Question centrale
+
+Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu. La nature est revenue. Vas-tu répéter leur erreur ?
+
+## Décidé
+
+- **Vue** : de haut, inclinée, façon maquette. Temps réel, déplacements libres.
+- **Esthétique** : low-poly rétro, où la lumière fait l'ambiance.
+- **Robots** : pause tactique pour leur donner des ordres.
+- **Monde** : terrain généré par une graine ; lieux importants et arènes de boss faits à la main.
+- **Personnage** : un humain. Du moins, c'est ce qu'il croit.
+- **Compagnon** : petit robot présent dès le début. Lumière, inventaire et atelier portable, améliorable.
+- **Danger** : léger au quotidien (nuit, quelques créatures), avec des boss pour progresser.
+- **Boss** : battables à l'adresse seule, bien plus facilement avec observation et préparation. Vaincus, ils sont réparés et servent la suite. Chacun donne un composant qui débloque des outils et la zone suivante.
+- **Ressources** : métal et composants en quantité finie.
+- **Champs** : ils produisent du biocarburant ; le mélange de plantes change ses effets.
+- **Écologie** : la façon de cultiver enrichit ou appauvrit le biome.
+- **Défaite** : conséquences réglées par la difficulté.
+- **Technique** : PC clavier/souris et manette, PC modeste compris, sauvegarde dans le navigateur.
+
+- **Affichage** : presque aucun texte ni jauge à l'écran. Tout se lit dans le monde.
+- **Style de l'interface** : carnet de croquis, crayon et aquarelle. À terme, les dessins d'Adrien (personnages, robots, objets) remplacent les croquis automatiques et servent de modèles pour la 3D.
+- **Météo** : vent, brouillard, pluie, orage.
+
+## En place dans le prototype
+
+- Saut, y compris sur les rochers, les chenilles et la main du géant.
+- Plus tard dans la partie : trois pièces à trouver pour réparer l'arroseur ; le compagnon trottine vers elles, sans bruit, et les range.
+- Fines particules autour de tout ce qu'on peut prendre ou manipuler, plus vives à portée.
+- Jouable entièrement à la souris : clic pour marcher, agir ou ouvrir la malle, avec contournement des obstacles et saut automatique.
+- La récolte complète les graines tenues en main ; sinon elle va dans la malle.
+- Malle du compagnon, dessinée au crayon et à l'aquarelle : une bulle de huit cases, plus un objet en main. On range, on prend, on pose au sol à la souris, au clavier ou à la manette.
+- Herbier : une plante inconnue est floue au survol ; le personnage la dessine pour la découvrir, la cueille pour voir ses couleurs, la cultive pour comprendre son usage. Six espèces, aux effets différents sur la lanterne et la terre.
+- Carnet de terrain : la clairière, l'herbier, le bestiaire et les liens.
+- S'asseoir : la caméra se pose sur l'épaule du personnage, face au paysage. On reste aussi longtemps qu'on veut, et il se tourne avec la vue. Quand elle est belle, on lui demande de la peindre : il garde la pose, et la caméra tourne librement autour de lui. Il lui faut quinze secondes. On voit l'aquarelle se faire sur son carnet : c'est elle qui indique l'avancement et la page s'ouvre quand il se relève. Il peint le paysage et note ce qu'il voit, sans chiffres ni explications. Le carnet a vingt pages, une par jour de jeu : plein, il faut en arracher une pour peindre encore, sauf la première. Chaque page garde l'état du jour où elle a été peinte.
+- Liens : un fil entre un animal et une plante n'est tracé que si le joueur l'a vu en étant assis. Il se rompt si la plante s'éteint.
+- Papillons et oiseaux s'enfuient à l'approche ; assis, on n'obtient que leur silhouette. Avec une loupe (papillons) ou une longue-vue (oiseaux), on obtient leur vraie page.
+- Départ, en fin de matinée : le géant, le coffre, un vieil arbre et une seule fleur, la dernière lueur. Autour, une terre craquelée où rien ne pousse, cachée par la poussière jusqu'à ce qu'on y marche.
+- Lieux endormis : six petites lumières clignotent dans la poussière, visibles de loin (trois pylônes, une grande roue, deux caisses). Chacune se réveille quand la terre revit autour. Pylône : refuge éclairé, la nuit et la poussière n'y épuisent plus la lanterne. Roue : le champ garde son eau. Caisses : graines d'espèces nouvelles. Liste dans `src/world/beacons.ts`.
+- Rythme visé (simulé) : premier insecte vers 5 min, première fleur nouvelle vers 10, oiseaux et premier jeune arbre vers 12 à 14, puis une espèce toutes les 2 à 4 min jusqu'à 25 min environ.
+- Lanterne : elle se recharge le jour près du vert, baisse vite la nuit. En terre sèche, elle rougit, bat de plus en plus vite et se vide même de jour. Vide, le coffre s'endort sur place : plus de lumière ni de malle au loin. Une graine de lueur donnée à la main, ou le jour, le réveille. Chaque lueur est donc un choix : semer ou éclairer.
+- Malle endormie : les graines qui éclairent se cueillent, se récoltent et se ramassent à la main, pour pouvoir la réveiller. Le grand coffre s'ouvre toujours, et sert alors à la main.
+- Refuge : autour du géant et de chaque butte, le coffre ne s'épuise jamais plus vite qu'ailleurs, et la terre garde toujours un peu d'herbe rase, même si on a tout cueilli.
+- Camp : une natte près du géant, « S'installer ». De là : dessiner, bricoler, ou se reposer jusqu'au soir ou au matin, une journée, deux jours. Une journée passe en neuf secondes ; la nature continue pour de bon, la lanterne est en veille, et sans voile la pluie rouille.
+- Butte ou pleine terre : sur une butte, une fleur pousse vite et rend jusqu'à trois graines, mais ne s'étend pas. En pleine terre, elle n'en rend qu'une, mais fait avancer le vert et se ressème seule. On multiplie sur les buttes, on étend dehors. Quelques vieilles buttes au départ, puis une houe pour en creuser. Une butte vide s'aplatit dès le deuxième jour et disparaît au bout de trois.
+- Graine, houe ou objet en main : un lavis d'aquarelle au sol montre jusqu'où la plante nourrira la terre ; ce qui gêne se teinte de rouille. La plante qu'on va cueillir est cernée d'un trait blanc, plus franc pendant l'appui. Le curseur change de forme selon ce qui est possible.
+- Ordre des arrivées : les lueurs font revenir des insectes ; assez d'insectes, et candeline, quenouille, braisette, songe et crosse arrivent ; une mangeoire garnie attire des oiseaux, qui apportent la ronce et les autres arbres. Seuils dans `HABITS` (`after`).
+- Machines : la réparation de l'arroseur est mise de côté. Ses pièces n'apparaissent que lorsque les oiseaux sont revenus et que la prairie dépasse 500 m². Le coffre le signale.
+- Tout ce qui pousse est réel et se prélève : fleurs, touffes, branches. Tout prendre laisse un désert, et ça se voit, jusque sur la mousse du géant.
+- Équilibre : les plantes nourrissent le sol, la variété, les insectes et les arbres font monter l'équilibre. Passé le point de bascule, la prairie déborde seule sur la terre sèche ; en dessous, il faut semer au bord du vert.
+- Arbres : environ cinq branches chacun. Le feuillage s'éclaircit à chaque prise ; nu, l'arbre finit par mourir debout. Les arbres morts donnent aussi du bois, une seule fois.
+- Souris et doigt : un appui court marche ou regarde, un appui maintenu prélève, sème ou pose.
+- Labo de réglage (Options, ou adresse terminée par #reglages) : curseurs, joueurs types, courbes et carte, avec le même code que le jeu.
+- Ronce-voile : elle pique et renverse, sauf entre 11 h et 14 h ou avec une pince. Elle supporte une terre pauvre et nourrit les oiseaux.
+- Le géant sert de maison. Son ventre cache un grand coffre de 24 cases (mousse à arracher), ouvert avec la malle quand on est à son pied. Une voile d'ombrage en triangle, fabriquée, se tend entre son épaule, le pylône et un piquet. Au camp, l'atelier se sert aussi dans le grand coffre.
+- Rouille : la pluie raidit le personnage et le compagnon. Léger ralentissement, accrocs, grincements ; ça sèche vite sous la voile, lentement au sec. Le compagnon en parle et se tache ; le personnage, lui, note des excuses.
+- Fabriquer prend du temps : le personnage s'assoit avec la malle et l'objet se monte pièce par pièce sur ses genoux (6 à 16 s). S'il se relève avant la fin, rien n'est perdu.
+- Jouable au doigt : toucher pour marcher et agir, glisser pour tourner, pincer pour zoomer. Qualité légère par défaut sur téléphone.
+- Atelier dans la malle : branches tombées (davantage par grand vent) et herbes sèches donnent pince, mangeoire et gîte ; avec l'œil d'un robot éteint, loin dans la terre sèche, loupe ou longue-vue.
+- Mangeoire : les oiseaux viennent y manger et ressèment parfois l'espèce plus loin. Gîte : plus d'insectes, qui travaillent mieux, même sous la pluie.
+- Arbres dans l'herbier : quatre espèces à dessiner. Observation seule pour l'instant.
+- Les arbres plient sous le grand vent et l'orage, par rafales.
+- Le coffre commente par étapes, rarement, sans répéter.
+- Au survol, une étiquette dit ce que le clic va faire. Le coffre se tient toujours derrière le personnage.
+- Disparition : une espèce cueillie jusqu'au dernier pied ne revient que si on la ressème, ou par une rare graine portée par le vent.
+- Lueurs : prendre les graines en main, semer, laisser pousser, récolter. Une butte rend une à trois graines selon la terre.
+- Sol : chaque récolte l'épuise, le repos le régénère. L'herbe autour pâlit quand on force.
+- L'arroseur et la pluie accélèrent la pousse.
+
+## Proposé, à valider
+
+- L'état du biome se lit dans la lumière plutôt que dans une jauge.
+- Le carnet appartient au personnage : machines, plantes et souvenirs s'y dessinent peu à peu.
+- Personnage : jamais faim, mieux au soleil, reconnu par certaines machines.
+- Difficultés : Balade (rien perdu), Aventure (une partie), Survie (tout à récupérer sur place).
+
+- **Dangereux mais nécessaires** (idée d'Adrien) : les biomes lointains abritent une faune et une flore dangereuses pour le joueur, mais indispensables au cycle naturel. Il faut composer avec elles, pas les éliminer.
+- **S'asseoir pour observer** (idée d'Adrien) : l'état du biome et sa chaîne alimentaire ne s'affichent jamais directement. Il faut s'asseoir, regarder, prendre des notes, et revenir vérifier.
+- **Météo et observation** (idée d'Adrien) : certaines scènes n'arrivent que par une météo précise.
+- **Conseils du compagnon** (idée d'Adrien) : quand un animal s'enfuit, le coffre réagit et met sur la piste (« Dommage, il s'est envolé. Il faudrait pouvoir l'observer de loin… »).
+
+- **Feuilles rares** (retenu, pour plus tard) : quelques feuilles de papier laissées par les anciens dans les ruines ajoutent des pages au carnet. Un bout de leur histoire est écrit au dos.
+- **Suite du camp** : feu, séchoir à graines, lampe ; et un jour, la maison se lève.
+- **Fruits** (idée d'Adrien) : certains arbres en donneront, pour attirer d'autres animaux.
+- **Deux êtres** (décidé) : le géant et le personnage sont deux êtres séparés. Le personnage n'est pas son pilote.
+- **Les mots du personnage** (idée d'Adrien) : il ne connaît pas la nature, il la découvre. Il a vaguement entendu les vrais mots, et les répare avec ce qu'il connaît : mécanique, électronique, métal. Règle : jamais le nom d'une vraie pièce, toujours un mot déformé qui sonne comme une plante.
+  - Retenus pour le moment : filasse (herbe), rondeline (candeline), bougiette (braisette), équevouille (quenouille), laitonnier (ambrier), gorge-rouille.
+  - Retenus aussi, modifiables : diodelle (lueur), arquebleue (songe-bleu), ressougère (crosse), barbelonce (ronce), chromeau (blanc-fût), paratonnier (veilleur), voltillon (papillon). Tôlier inchangé.
+- **Lumières des lieux** (idée d'Adrien, pour plus tard) : quand un lieu a servi (caisse ouverte…), sa petite lumière disparaît au lieu de changer de couleur. On sait ainsi qu'on est déjà passé.
+- **Un repo par jeu** (décidé), et une page des jeux sur le site d'Adrien. Titre retenu : **Vert-de-gris**, le vert qui naît sur le métal.
+- Plus tard : la branche cassée tombe au sol, à ramasser ensuite, au lieu de filer dans la malle.
+
+## Étapes
+
+1. **Ambiance** : se promener avec le compagnon dans la clairière. *En cours de validation.*
+2. Première version jouable : une zone, trois plantes, un robot à réparer, un boss.
