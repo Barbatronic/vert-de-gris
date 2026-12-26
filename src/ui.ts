@@ -1,3 +1,4 @@
+import type { Clicks } from './gameplay/mouse-play';
 import { Debug } from './debug';
 import { Lab } from './lab';
 import { Scope } from './scope';
@@ -126,11 +127,9 @@ export class Ui {
     };
 
     const split = $<HTMLSelectElement>('split');
-    split.value = settings.split ? 'deux' : 'un';
-    document.body.classList.toggle('split', !!settings.split);
+    split.value = document.body.dataset.clicks = game.clicks;
     split.onchange = () => {
-      game.splitClicks = settings.split = split.value === 'deux';
-      document.body.classList.toggle('split', settings.split);
+      game.clicks = settings.clicks = document.body.dataset.clicks = split.value as Clicks;
     };
 
     const adapt = $<HTMLInputElement>('adapt');

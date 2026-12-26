@@ -44,6 +44,8 @@ export class Input {
   private padDown = new Set<Button>();
   /** Sens du glissé vertical de la souris : -1, glisser vers le bas baisse les yeux. */
   tiltSense: 1 | -1 = 1;
+  /** Bouton de la souris qui agit quand on le garde appuyé : 0 à gauche, 2 à droite. */
+  holdButton: 0 | 2 = 0;
   private pressing = false;
   private consumed = false;
   private drag = 0;
@@ -98,7 +100,7 @@ export class Input {
       start = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, left: e.button === 0 };
       this.usingMouse = true;
       this.usingPad = false;
-      this.pressing = e.button === 0;
+      this.pressing = this.usingTouch || e.button === this.holdButton;
       this.consumed = false;
       this.pointer.held = 0;
       if (e.button !== 0) e.preventDefault();
@@ -143,7 +145,7 @@ export class Input {
       locate(e);
       if (start?.left && !this.pointer.turning && !this.consumed) this.pressed.add('click');
       // Clic droit bref, sans glisser.
-      if (start && !start.left && !this.pointer.turning && !this.usingTouch) this.pressed.add('aside');
+      if (start && !start.left && !this.pointer.turning && !this.usingTouch && !this.consumed) this.pressed.add('aside');
       this.pressing = false;
       start = null;
       this.pointer.turning = false;

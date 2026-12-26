@@ -1,6 +1,7 @@
 import { FileStore, SaveStore } from '@shared/save';
 import { Progress, completeProgress, newProgress, upgradeProgress } from './gameplay/progress';
 import type { SkyChoice } from './render/weather';
+import type { Clicks } from './gameplay/mouse-play';
 import { CLEARING } from './world/clearing';
 
 export interface Quality {
@@ -31,7 +32,7 @@ export interface GameData {
   hour: number;
   player: { x: number; z: number };
   progress: Progress;
-  settings: { quality: QualityName; sound: boolean; timeFlows: boolean; sky: SkyChoice; /** Allège l'image tout seul si le jeu rame. */ adapt?: boolean; /** Volumes, de 0 à 1. */ ambience?: number; tune?: number; /** Souris : clic gauche pour agir, clic droit pour marcher. */ split?: boolean };
+  settings: { quality: QualityName; sound: boolean; timeFlows: boolean; sky: SkyChoice; /** Allège l'image tout seul si le jeu rame. */ adapt?: boolean; /** Volumes, de 0 à 1. */ ambience?: number; tune?: number; /** Premier essai des commandes à deux boutons, remplacé par `clicks`. */ split?: boolean; clicks?: Clicks };
 }
 
 // Nom de code d'origine : le changer ferait perdre les parties déjà enregistrées.

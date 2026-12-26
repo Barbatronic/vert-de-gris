@@ -143,9 +143,9 @@ export const HABITS: Record<Kind, Habit> = {
   coqueliclic: { radius: 2.9, power: 0.36, soil: 0.16, grow: 0.18, span: 6, seeds: 0.6, fling: 6, by: 'vent', nectar: 1 },
   edelvis: { radius: 3.4, power: 0.62, soil: 0.12, grow: 0.4, span: 16, seeds: 0.3, fling: 5, by: 'insectes', nectar: 0.8 },
   // Les buissons : longs à venir, mais ils restent, et serrés ils coupent le vent.
-  framboulon: { radius: 3.4, power: 0.55, soil: 0.24, grow: 0.8, span: 80, seeds: 0.1, fling: 6, by: 'oiseaux', nectar: 0.9, after: { birds: 1 } },
-  myrtivet: { radius: 3.2, power: 0.5, soil: 0.38, grow: 0.8, span: 80, seeds: 0.1, fling: 5, by: 'oiseaux', nectar: 0.7, needs: 'ombre', after: { birds: 1.4 } },
-  soudemure: { radius: 3.6, power: 0.65, soil: 0.1, grow: 0.9, span: 80, seeds: 0.09, fling: 8, by: 'oiseaux', nectar: 0.9, after: { birds: 1.8 } },
+  framboulon: { radius: 3.4, power: 0.55, soil: 0.24, grow: 0.32, span: 80, seeds: 0.1, fling: 6, by: 'oiseaux', nectar: 0.9, after: { birds: 1 } },
+  myrtivet: { radius: 3.2, power: 0.5, soil: 0.38, grow: 0.32, span: 80, seeds: 0.1, fling: 5, by: 'oiseaux', nectar: 0.7, needs: 'ombre', after: { birds: 1.4 } },
+  soudemure: { radius: 3.6, power: 0.65, soil: 0.1, grow: 0.36, span: 80, seeds: 0.09, fling: 8, by: 'oiseaux', nectar: 0.9, after: { birds: 1.8 } },
   // Les champignons n'attendent rien de la terre : ils vivent du bois.
   aimanite: { ...SPORE },
   roulemelle: { ...SPORE },
@@ -242,7 +242,7 @@ export const AWAY_HAVEN = 9.5;
 /** Jours pour que les fruits d'un arbre mûrissent. */
 const FRUIT_DAYS = 1.4;
 /** Jours pour que les baies d'un buisson reviennent. */
-const BERRY_DAYS = 0.7;
+const BERRY_DAYS = 0.4;
 /** Jusqu'où une haie abrite, en mètres, et combien de buissons il lui faut. */
 const HEDGE_REACH = 5, HEDGE = 3;
 
@@ -436,11 +436,12 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
       } else plants.splice(n, 1);
       continue;
     }
+    // Les baies se forment avant même qu'il ait fini de grandir.
+    if (isBush(p.kind) && p.g > 0.6) p.fruit = Math.min(1, (p.fruit ?? 0) + (dt / BERRY_DAYS) * (0.5 + 0.5 * pollen));
     if (p.g < 1) continue;
     if (p.cut) delete p.cut;
     // Un arbre en bonne santé porte des fruits ; ceux du laitonnier attendent les insectes.
     if (h.tree && (p.wood ?? 1) > 0.35) p.fruit = Math.min(1, (p.fruit ?? 0) + (dt / FRUIT_DAYS) * (h.by === 'insectes' ? 0.3 + 0.7 * pollen : 1));
-    if (isBush(p.kind)) p.fruit = Math.min(1, (p.fruit ?? 0) + (dt / BERRY_DAYS) * (0.5 + 0.5 * pollen));
     const help = h.by === 'vent' ? 1 : h.by === 'insectes' ? pollen : 0.1 + 0.9 * carried;
     if (rng() < h.seeds * rules.seeds * help * (0.3 + 0.7 * drive) * dt) {
       const a = rng() * Math.PI * 2, d = 0.7 + rng() * h.fling * nature.fling * rules.reach;

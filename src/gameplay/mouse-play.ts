@@ -23,6 +23,9 @@ const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
   eau: 'Cette graine veut le bord de l\'eau',
 };
 
+/** Souris : tout au clic gauche ; gauche pour agir et droit pour marcher ; ou l'inverse. */
+export type Clicks = 'un' | 'deux' | 'inverse';
+
 type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind: 'giant' } | { kind: 'self' } | null;
 
 /**
@@ -31,8 +34,7 @@ type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind
  */
 export class MousePlay {
   hover: Hover = null;
-  /** Commandes au clic droit : le gauche agit tout de suite, le droit déplace. */
-  split = false;
+  clicks: Clicks = 'un';
   private overScene = false;
   /** Direction et saut voulus pour cette image. */
   readonly walk = { x: 0, z: 0, run: false, jump: false };
@@ -89,15 +91,19 @@ export class MousePlay {
     // Au doigt, le pointeur a déjà quitté la scène quand l'appui est lu.
     if (input.take('click')) {
       if (!seated) this.hover = this.find(pointer.x, pointer.y);
-      this.click(pointer.x, pointer.y);
+      if (this.clicks === 'inverse' && !input.usingTouch) this.stroll(pointer.x, pointer.y);
+      else this.click(pointer.x, pointer.y);
     }
     if (input.take('hold') && !this.player.sitting) {
       this.hover = this.find(pointer.x, pointer.y);
       this.hold(pointer.x, pointer.y);
     }
-    if (input.take('aside') && this.split) this.stroll(pointer.x, pointer.y);
+    if (input.take('aside') && this.clicks !== 'un') {
+      if (this.clicks === 'deux') this.stroll(pointer.x, pointer.y);
+      else this.click(pointer.x, pointer.y);
+    }
     // Le doigt n'a pas de clic droit : au toucher, rien ne change.
-    this.direct = this.split && !input.usingTouch;
+    this.direct = this.clicks !== 'un' && !input.usingTouch;
     this.gameplay.pressure = pointer.held;
     this.gameplay.byMouse = input.usingMouse;
     this.survey(pointer.x, pointer.y);
@@ -151,7 +157,7 @@ export class MousePlay {
     return this.gameplay.placeable !== null || this.gameplay.sowing !== null || this.gameplay.digging;
   }
 
-  /** Clic droit : on y va, sans rien faire en arrivant. */
+  /** Clic de marche : on y va, sans rien faire en arrivant. */
   private stroll(x: number, y: number) {
     this.stop();
     if (this.player.sitting) {
@@ -185,7 +191,7 @@ export class MousePlay {
     // Un simple clic s'approche ; prélever demande d'appuyer.
     else if (hover?.target.takes && this.guarded(hover.target)) this.goTo(hover.target.at, null);
     else if (hover) this.goTo(hover.target.at, hover.target.key);
-    // Au clic gauche, le sol ne reçoit que ce qu'on tient : graine, houe ou objet à poser.
+    // Au clic d'action, le sol ne reçoit que ce qu'on tient : graine, houe ou objet à poser.
     else if (!this.direct) this.walkTo(x, y);
     else if (this.armed && this.soil === 'ok') this.walkTo(x, y, true);
   }

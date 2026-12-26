@@ -2286,11 +2286,14 @@ export class Gameplay {
         else if (left > 0) offer(key, at, () => this.snap(w), { extra, lift: 1.5, grab: 1.1, takes: true, label: w.dead && left === 1 ? 'casser la dernière branche : il va tomber' : `casser une branche (${name}, encore ${left})` });
         else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 1.5, grab: 0.9, label: w.dead ? 'Arbre mort' : w.g < 0.6 ? `Jeune ${name}` : `${TREES[kind].name} : plus rien à prendre` });
       } else if (!progress.herbier[kind]) {
-        if (w.g > 0.7) offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: 'Dessiner cette plante' });
+        // Un buisson se reconnaît tôt ; une fleur, seulement quand elle est presque ouverte.
+        const enough = isBush(kind) ? 0.3 : 0.7;
+        if (w.g <= enough) offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.3, grab: 0.6, label: 'Une jeune pousse que je ne connais pas. Trop petite pour la dessiner' });
+        else offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: 'Dessiner cette plante' });
       } else if (isBush(kind)) {
         const { name } = SPECIES[kind], berry = ITEMS[SPECIES[kind].seed].name.toLowerCase();
         if (ripe(w) && (w.fruit ?? 0) >= 1) offer(key, at, () => this.pickBush(w), { lift: 0.55, extra: 0.4, grab: 1.2, takes: true, label: `cueillir des baies (${berry} × ${BERRIES})` });
-        else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.55, grab: 0.8, label: ripe(w) ? `${name} : les baies reviennent` : `Jeune ${name.toLowerCase()}` });
+        else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.55, grab: 0.8, label: `${ripe(w) ? name : `Jeune ${name.toLowerCase()}`} : ${(w.fruit ?? 0) > 0.6 ? 'ses baies sont presque mûres' : ripe(w) ? 'ses baies poussent' : 'il grandit encore'}` });
       } else if (ripe(w)) {
         // La toute dernière : la malle l'arrête, et il décide.
         const name = SPECIES[kind].name.toLowerCase(), alone = !isMushroom(kind) && this.wildLeft(kind) === 1;

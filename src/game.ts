@@ -12,7 +12,7 @@ import { paintScene } from '@shared/sketch';
 import type { Animal } from './gameplay/bestiary';
 import type { Species } from './gameplay/species';
 import { Gameplay } from './gameplay/gameplay';
-import { MousePlay } from './gameplay/mouse-play';
+import { Clicks, MousePlay } from './gameplay/mouse-play';
 import { atmosphere } from './render/atmosphere';
 import { DayCycle } from './render/day-cycle';
 import { Tree, isTree } from './gameplay/trees';
@@ -109,7 +109,7 @@ export class Game {
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
     this.scene.add(this.world.group, this.player.group, this.companion.group, this.gameplay.group);
     this.mouse = new MousePlay(this.world, this.player, this.companion, this.gameplay, this.camera);
-    this.splitClicks = !!data.settings.split;
+    this.clicks = data.settings.clicks ?? (data.settings.split ? 'deux' : 'un');
     // Les parties d'avant la météo n'ont pas ce réglage.
     data.settings.sky ??= 'auto';
     this.weather = new Weather(data.settings.sky, quality.drops);
@@ -618,9 +618,14 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     return `jour ${gameplay.progress.day}, ${this.hour.toFixed(1)} h, (${x.toFixed(1)}, ${z.toFixed(1)}), ${gameplay.progress.intro}, ${gameplay.seated}, buttes ${gameplay.progress.beds.length}, cible ${gameplay.pointed?.key ?? gameplay.target?.key ?? 'aucune'}`;
   }
 
-  /** Clic gauche pour agir, clic droit pour marcher. */
-  set splitClicks(on: boolean) {
-    this.mouse.split = on;
+  /** Ce que fait chaque bouton de la souris. Glisser tourne toujours la vue. */
+  get clicks(): Clicks {
+    return this.mouse.clicks;
+  }
+
+  set clicks(mode: Clicks) {
+    this.mouse.clicks = mode;
+    this.input.holdButton = mode === 'inverse' ? 2 : 0;
   }
 
   /** Photographie de l'état actuel, prête à être sauvegardée. */
