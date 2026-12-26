@@ -424,6 +424,9 @@ export function takeItem(p: Progress, id: string, item: Item): boolean {
 export const nextPart = (p: Progress): Part | null =>
   PARTS.find((part) => !p.fitted.includes(part) && countOf(p.bag, part) > 0) ?? null;
 
+/** Toutes les pièces qu'on pourrait lui monter tout de suite. */
+export const partsAtHand = (p: Progress): Part[] => PARTS.filter((part) => !p.fitted.includes(part) && countOf(p.bag, part) > 0);
+
 export function fitPart(p: Progress): Part | null {
   const part = nextPart(p);
   if (!part || !useOne(p.bag, part)) return null;
@@ -442,8 +445,10 @@ export const seedsInBag = (p: Progress): Item | null => p.bag.find((s, i) => i !
 
 /** On ne sème que ce qu'on tient en main. */
 export function sow(p: Progress, index: number): boolean {
-  const bed = p.beds[index], species = seedInHand(p);
-  if (bed.growth !== null || !species || !fitsBed(species) || !useOne(p.bag, SPECIES[species].seed)) return false;
+  const bed = p.beds[index], species = seedInHand(p), hand = p.bag[HAND];
+  if (bed.growth !== null || !species || !hand || !fitsBed(species)) return false;
+  // Celle de la main, jamais une de la malle : elle dort peut-être loin d'ici.
+  if (--hand.count <= 0) p.bag[HAND] = null;
   bed.species = species;
   bed.growth = 0;
   return true;

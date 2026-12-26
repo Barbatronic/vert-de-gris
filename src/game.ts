@@ -17,6 +17,7 @@ import { atmosphere } from './render/atmosphere';
 import { DayCycle } from './render/day-cycle';
 import { Tree, isTree } from './gameplay/trees';
 import { Subject, isAnimal } from './gameplay/intro';
+import type { Item } from './gameplay/inventory';
 import { drawAnimal, drawPlant, drawTree, photographItems } from './render/icons';
 import { chronicle } from './chronicle';
 import { Meter } from './render/meter';
@@ -629,6 +630,14 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     // Hors champ, l'aquarelle ne donne sa direction qu'un moment.
     if (away && !sailSpot && !clueSpot!.fresh) return null;
     return { x: inX, y: inY, away, text: sailSpot ? (away ? 'La voile, par ici' : 'Tendre la voile ici') : clueSpot!.text };
+  }
+
+  /** Bulles au-dessus de ce qu'on a de quoi réparer, à l'écran seulement. */
+  mendSigns(): { key: string; items: readonly Item[]; x: number; y: number }[] {
+    return this.gameplay.mendable.flatMap(({ key, at, items }) => {
+      const p = at.project(this.camera), x = p.x * 0.5 + 0.5, y = 0.5 - p.y * 0.5;
+      return p.z > 1 || x < 0.02 || x > 0.98 || y < 0.04 || y > 1 ? [] : [{ key, items, x, y: Math.max(y, 0.14) }];
+    });
   }
 
   /** Où en était la partie, en une ligne : sert au journal des erreurs. */

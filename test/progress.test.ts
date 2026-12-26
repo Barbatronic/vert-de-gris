@@ -271,3 +271,12 @@ it("d'une ancienne partie, une plante à moitié apprise est comprise, et les ju
   expect([p.herbier.lueur, p.herbier.songe, p.herbier.candeline, p.herbier.framboulon, p.herbier.ronce]).toEqual([1, 1, 1, 1, 0]);
   expect(p.jus).toEqual(['myrtivet']);
 });
+
+it('sur une butte, on sème la graine de la main, pas celle de la malle', () => {
+  const p = newProgress();
+  p.bag.push({ item: 'graine', count: 2 }, null);
+  p.bag[HAND] = { item: 'graine', count: 1 };
+  expect(sowFromHand(p, 0)).toBe(true);
+  expect(p.bag[HAND]).toBeNull();
+  expect(p.bag[HAND + 1]).toEqual({ item: 'graine', count: 2 });
+});

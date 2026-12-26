@@ -1,4 +1,5 @@
 import type { Clicks } from './gameplay/mouse-play';
+import { ITEMS } from './gameplay/inventory';
 import { Debug } from './debug';
 import { Lab } from './lab';
 import { Scope } from './scope';
@@ -20,6 +21,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 /** Écran-titre, options et sauvegarde. Aucun calcul de jeu ici. */
 export class Ui {
+  private mends = new Map<string, HTMLElement>();
   private menu = $<HTMLDialogElement>('menu');
   private hour = $<HTMLInputElement>('hour');
   private status = $('status');
@@ -264,6 +266,7 @@ export class Ui {
       sign.style.left = `${Math.max(half, Math.min(innerWidth - half, sail.x * innerWidth))}px`;
       sign.style.top = `${sail.y * 100}%`;
     }
+    this.showMends();
     const hint = this.game.hint();
     this.key.classList.toggle('on', !!hint);
     if (hint) {
@@ -273,6 +276,30 @@ export class Ui {
     }
     if (this.menu.open && document.activeElement !== this.hour) this.hour.value = String(this.game.hour);
     this.showHour();
+  }
+
+  /** « Tu as de quoi le réparer » : les pièces dessinées dans une bulle, au-dessus de la machine. */
+  private showMends() {
+    const signs = this.game.mendSigns();
+    for (const [key, el] of this.mends) if (!signs.some((s) => s.key === key)) el.classList.remove('on');
+    for (const { key, items, x, y } of signs) {
+      let el = this.mends.get(key);
+      if (!el) {
+        this.mends.set(key, (el = document.createElement('span')));
+        el.className = 'mend';
+        el.setAttribute('role', 'img');
+        document.getElementById('sail-sign')!.after(el);
+      }
+      const holds = items.join();
+      if (el.dataset.holds !== holds) {
+        el.dataset.holds = holds;
+        el.setAttribute('aria-label', `À réparer : ${items.map((i) => ITEMS[i].name).join(', ')}`);
+        el.replaceChildren(...items.map((item) => Object.assign(new Image(), { src: this.game.icons[item], alt: '' })));
+      }
+      el.style.left = `${x * 100}%`;
+      el.style.top = `${y * 100}%`;
+      el.classList.add('on');
+    }
   }
 
   /** Phrase du coffre, accrochée au-dessus de lui. */

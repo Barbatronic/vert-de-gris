@@ -30,7 +30,7 @@ import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlacea
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
-  REPAIR, careOf, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, seedOf, wake, wokenBy,
+  REPAIR, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, seedOf, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
 import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom, speciesOfSeed } from './species';
@@ -67,6 +67,8 @@ export interface Target {
   slow?: boolean;
   /** Second geste au même endroit : au clavier, il faut garder E appuyé. */
   second?: boolean;
+  /** N'emploie que ce qu'il tient en main : la malle peut dormir. */
+  byHand?: boolean;
   /** Distance où il s'arrête en venant, quand il faut du recul pour bien voir. */
   stand?: number;
   run: () => void;
@@ -88,6 +90,8 @@ interface Flight { mesh: THREE.Object3D; from: THREE.Vector3; to: () => THREE.Ve
 export const REACH = 1.55;
 /** Temps passé à dessiner une plante, en secondes. */
 const SKETCH_SECONDS = 3.2;
+/** De si loin, on voit qu'une machine peut être réparée. */
+const MEND_SIGHT = 22;
 /** Rencontre d'une plante : il regarde, trace au crayon, puis met la couleur. */
 const LOOK_SECONDS = 2.6, LINE_SECONDS = 5, WASH_SECONDS = 3.6;
 /** Temps assis avant que la page de paysage soit finie. */
@@ -1279,6 +1283,22 @@ export class Gameplay {
     }
   }
 
+  /** Ce qu'on peut réparer sur-le-champ, pièces en poche, sans aller loin : une bulle le montre au-dessus. */
+  get mendable(): { key: string; at: THREE.Vector3; items: readonly Item[] }[] {
+    const { progress } = this, p = this.player.position, list: { key: string; at: THREE.Vector3; items: readonly Item[] }[] = [];
+    if (progress.intro !== 'libre' || this.reading || this.player.sitting || this.scope || this.cutOff) return list;
+    const near = (x: number, z: number) => Math.hypot(x - p.x, z - p.z) < MEND_SIGHT;
+    const { position } = this.waterer, parts = progress.machines ? partsAtHand(progress) : [];
+    if (parts.length && near(position.x, position.z)) list.push({ key: 'arroseur', at: position.clone().setY(position.y + 1.25), items: parts });
+    const whole = !missingFor(progress).length, blade = countOf(progress.bag, 'aube') > 0;
+    for (const place of PLACES) {
+      if (progress.places.includes(place.id) || !near(place.x, place.z)) continue;
+      const items = place.kind === 'roue' && blade ? (['aube'] as const) : place.kind === 'pylone' && whole && pylonState(progress, place.id) === 'a-reparer' ? REPAIR : null;
+      if (items) list.push({ key: place.id, at: new THREE.Vector3(place.x, this.world.groundAt(place.x, place.z) + (place.kind === 'roue' ? 3 : 2.5), place.z), items });
+    }
+    return list;
+  }
+
   /** L'aube retrouve sa place : la roue grince, hésite, puis part. */
   private mendWheel(place: Place) {
     if (!repairWheel(this.progress)) return;
@@ -2212,7 +2232,7 @@ export class Gameplay {
   /** Tout ce avec quoi on peut agir dans la clairière, à portée ou non. */
   targets(): Target[] {
     // Demandée plusieurs fois par image : on ne la dresse qu'une fois.
-    return (this.known ??= this.listTargets().map((t) => (this.cutOff && (t.takes || CARRIES.test(t.key)) && t.key !== 'nourrir' && !t.light ? { ...t, ready: () => false, takes: false, cursor: 'non' as const, label: 'La malle dort, trop loin d\'ici' } : t)));
+    return (this.known ??= this.listTargets().map((t) => (this.cutOff && (t.takes || CARRIES.test(t.key)) && t.key !== 'nourrir' && !t.light && !t.byHand ? { ...t, ready: () => false, takes: false, cursor: 'non' as const, label: 'La malle dort, trop loin d\'ici' } : t)));
   }
 
   private listTargets(): Target[] {
@@ -2261,7 +2281,7 @@ export class Gameplay {
         sow(progress, i);
         this.audio.plant();
         this.puffs.emit(view.at, '#7a5c40', 5);
-      }, { cursor: 'graine', label: `Semer sur la butte : ${SPECIES[seed!].name.toLowerCase()} (jusqu'à 3 graines)` });
+      }, { byHand: true, cursor: 'graine', label: `Semer sur la butte : ${SPECIES[seed!].name.toLowerCase()} (jusqu'à 3 graines)` });
     });
     if (seed && infoOf(seed).light && progress.lamp < 0.97) {
       offer('nourrir', this.companion.position, () => this.feed(), { lift: 0.7, grab: 0.9, takes: true, cursor: 'lueur', label: `nourrir la lanterne (${SPECIES[seed].name.toLowerCase()})` });
@@ -2279,7 +2299,7 @@ export class Gameplay {
       const treat = kindInHand(progress), fits = data.kind === 'mangeoire' && treat && (!data.food || (data.food.species === treat && data.food.count < 9));
       if (fits) offer(`abri-${i}`, at, () => {
         if (fillFeeder(progress, progress.placed.indexOf(data))) this.audio.sow();
-      }, { lift: 0.8, cursor: 'graine', label: treeOfFruit(held) ? 'Mettre les fruits dans la mangeoire' : 'Mettre les graines dans la mangeoire' });
+      }, { byHand: true, lift: 0.8, cursor: 'graine', label: treeOfFruit(held) ? 'Mettre les fruits dans la mangeoire' : 'Mettre les graines dans la mangeoire' });
       else if (data.kind === 'gite' && held === 'loupe') offer(`abri-${i}`, at, () => {
         const { y } = shelter.group.rotation, side = Math.sin(y) * (here.x - at.x) + Math.cos(y) * (here.z - at.z) > 0 ? 1 : -1;
         this.openScope('loupe', null, at.clone().setY(at.y + 0.6), y + (side > 0 ? Math.PI : 0));
