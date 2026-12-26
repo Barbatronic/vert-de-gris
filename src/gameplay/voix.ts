@@ -55,6 +55,10 @@ export const DEJA_VU = ["Celui-là, tu me l'as déjà montré. Il me plaît touj
 /** La malle, quand on s'approche du bord pendant que le temps est arrêté. */
 export const DANGER = ["Oula, ça a l'air dangereux là-bas.", "Pas par là. Le géant voulait nous parler, non ?"];
 
+/** Au moment de cueillir le dernier pied d'une espèce : il faut choisir. */
+export const DERNIERE = (nom: string) => `Attends… C'est la dernière ${nom} du coin. Si on la cueille, il faudra vite ressemer sa graine, sinon il n'y en aura plus.`;
+export const CUEILLIR = 'Cueillir quand même', LAISSER = 'La laisser tranquille';
+
 /** La malle, assise au camp : un sujet par situation, du plus pressant au plus lointain. */
 export const CAMP = {
   toile: ["On est bien, là. Mais quand il pleuvra, on va rouiller tous les deux.", "Il reste un piquet et des bouts de corde. Avec de la filasse et des branches, on tendrait une voile au-dessus du banc."],
