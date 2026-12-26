@@ -22,7 +22,7 @@ export class Dialogue {
   constructor(private game: Game) {
     // Toucher n'importe où fait avancer, comme le bouton.
     this.layer.addEventListener('click', (e) => {
-      if (!['dialogue-skip', 'dialogue-choice'].includes((e.target as HTMLElement).id)) this.advance();
+      if (!['dialogue-skip', 'dialogue-choice'].includes((e.target as HTMLElement).id)) this.advance((e.target as HTMLElement).id === 'dialogue-next');
     });
     this.layer.addEventListener('contextmenu', (e) => e.preventDefault());
     $('dialogue-skip').addEventListener('click', () => game.gameplay.hush(true));
@@ -45,7 +45,13 @@ export class Dialogue {
     const now = Math.floor(this.shown);
     if (now !== before) this.write(full, now);
     this.layer.classList.toggle('done', now >= full.length);
-    if (input.take('act') || input.take('jump')) this.advance();
+    // Deux réponses possibles : gauche ou droite pour passer de l'une à l'autre.
+    const { x } = input.move;
+    if (!this.choice.hidden && Math.abs(x) > 0.5) (x < 0 ? this.choice : this.next).focus();
+    if (input.take('act') || input.take('jump')) {
+      if (!this.choice.hidden && document.activeElement === this.choice) gameplay.choose();
+      else this.advance(document.activeElement === this.next);
+    }
     input.take('menu');
     input.take('bag');
     input.take('book');
@@ -57,8 +63,9 @@ export class Dialogue {
     this.layer.classList.toggle('on', !!talk);
     this.layer.classList.toggle('giant', !!talk?.giant);
     this.layer.inert = !talk;
-    document.body.classList.toggle('cinema', !!talk?.giant);
-    if (!talk) return;
+    this.layer.classList.toggle('decide', !!talk?.refuse);
+    document.body.classList.toggle('cinema', !!talk?.giant || !!talk?.focus);
+    if (!talk) return (document.activeElement as HTMLElement | null)?.blur();
     $('dialogue-who').textContent = talk.who;
     $('dialogue-skip').hidden = !talk.skippable;
     this.image.removeAttribute('src');
@@ -74,7 +81,7 @@ export class Dialogue {
     const last = line === this.talk!.lines.length - 1;
     this.choice.hidden = !last || !this.talk!.choice;
     this.choice.textContent = this.talk!.choice?.label ?? '';
-    this.next.textContent = last ? 'Fermer' : 'Suivant';
+    this.next.textContent = last ? this.talk!.refuse ?? 'Fermer' : 'Suivant';
     this.layer.classList.toggle('pictured', !!this.talk!.image && line < 2);
     this.layer.classList.remove('done');
     this.write(this.talk!.lines[line], 0);
@@ -90,7 +97,7 @@ export class Dialogue {
   }
 
   /** Finit la phrase en cours, sinon passe à la suivante. */
-  private advance() {
+  private advance(sure = true) {
     const { talk } = this;
     if (!talk) return;
     const full = talk.lines[this.line];
@@ -98,6 +105,6 @@ export class Dialogue {
       this.shown = full.length;
       this.write(full, full.length);
     } else if (this.line < talk.lines.length - 1) this.start(this.line + 1);
-    else this.game.gameplay.hush();
+    else if (sure || !talk.refuse) this.game.gameplay.hush();
   }
 }

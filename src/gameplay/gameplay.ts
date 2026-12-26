@@ -1,5 +1,5 @@
 import { SHEETS, campTopics, keepCroquis, keepInside, oneOf } from './intro';
-import { ATTENTE, CAMP, DANGER, DEJA_VU, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
+import { ATTENTE, CAMP, CUEILLIR, DANGER, DEJA_VU, DERNIERE, LAISSER, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
 import * as THREE from 'three';
 import { clamp, damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -61,7 +61,7 @@ export interface Target {
 export type Section = 'clairiere' | 'herbier' | 'bestiaire' | 'liens' | 'croquis';
 
 /** Paroles affichées en bas de l'écran ; le jeu attend. */
-export interface Talk { who: string; lines: readonly string[]; /** Dessin montré pendant les premières phrases. */ image?: string; giant: boolean; skippable?: boolean; /** Autre chose à faire que « Suivant ». */ choice?: { label: string; run: () => void }; done?: () => void }
+export interface Talk { who: string; lines: readonly string[]; /** Dessin montré pendant les premières phrases. */ image?: string; giant: boolean; skippable?: boolean; /** Autre chose à faire que « Suivant ». */ choice?: { label: string; run: () => void }; /** Une vraie décision : deux boutons, et on ne ferme pas d'un clic à côté. Ici, le bouton qui renonce. */ refuse?: string; /** Ce que la caméra regarde de près. */ focus?: THREE.Vector3; done?: () => void }
 /** Page blanche ouverte : une plante à dessiner, ou ce qu'on veut. */
 export interface Desk { subject?: Species | Tree; /** Dessin demandé par le géant. */ asked?: boolean; /** Plante qu'on vient de découvrir. */ found?: boolean }
 /** Une plante inconnue : le joueur la dessine, ou laisse faire le personnage. */
@@ -181,7 +181,6 @@ export class Gameplay {
   private dozing = false;
   private butterflies = new Butterflies();
   private birds: Birds;
-  private warned = new Set<Species>();
   private nextScratch = 0;
   private waterer: Waterer;
   private flights: Flight[] = [];
@@ -346,6 +345,15 @@ export class Gameplay {
   }
 
   /** Fin d'une conversation, ou « Passer ». */
+  /** Le dernier pied d'une espèce : on ne le cueille pas sans y penser. */
+  private lastOne(plant: Wild, at: THREE.Vector3, name: string, gather: () => void) {
+    this.audio.worry();
+    this.companion.shake();
+    this.say({ who: this.progress.asleep ? 'Moi' : MALLE, lines: [DERNIERE(name)], giant: false, focus: at, refuse: LAISSER, choice: { label: CUEILLIR, run: () => {
+      if (this.progress.eco.plants.includes(plant)) this.player.act(at, gather);
+    } } });
+  }
+
   /** L'autre réponse proposée pendant une conversation. */
   choose() {
     const { talk } = this;
@@ -1621,14 +1629,11 @@ export class Gameplay {
       } else if (!progress.herbier[kind]) {
         if (w.g > 0.7) offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: 'Dessiner cette plante' });
       } else if (ripe(w)) {
-        // La toute dernière : il s'arrête, et relit sa page avant de décider.
-        const name = SPECIES[kind].name.toLowerCase(), alone = this.wildLeft(kind) === 1, last = alone && !this.warned.has(kind);
+        // La toute dernière : la malle l'arrête, et il décide.
+        const name = SPECIES[kind].name.toLowerCase(), alone = this.wildLeft(kind) === 1;
         const hurts = kind === 'ronce' && !this.thornsSafe;
-        offer(key, at, last ? () => {
-          this.warned.add(kind);
-          this.audio.worry();
-          this.openNotebook({ section: 'herbier', species: kind });
-        } : () => (hurts ? this.sting(at) : this.pick(w)), { lift: 0.35, handsFree: last, takes: true, light: infoOf(kind).light > 0, label: `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}` });
+        const gather = () => (hurts ? this.sting(at) : this.pick(w));
+        offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, light: infoOf(kind).light > 0, label: `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}` });
       }
     }
   }

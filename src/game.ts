@@ -60,6 +60,11 @@ export class Game {
   private spy = 0;
   /** Cadrage du géant, de 0 à 1. */
   private cine = 0;
+  /** Gros plan sur une plante, de 0 à 1. */
+  private near = 0;
+  private nearAt = new THREE.Vector3();
+  private nearSpot: THREE.Vector3 | null = null;
+  private nearTurn = 0;
   /** Première fois debout : la caméra fait le tour et découvre le géant. */
   private unveil = false;
   private swing = 0;
@@ -261,8 +266,46 @@ export class Game {
     veil.radius = Math.abs(top.y - p.y) * 0.5;
   }
 
+  /** Pendant une décision : la caméra descend tout près de la plante dont on parle. */
+  private closeUp(dt: number) {
+    const spot = this.gameplay.talk?.focus;
+    this.near = damp(this.near, spot ? 1 : 0, spot ? 2.4 : 3, dt);
+    if (spot && this.nearSpot !== spot) this.nearTurn = this.clearest(spot);
+    this.nearSpot = spot ?? null;
+    if (spot) this.nearAt.copy(spot);
+    const k = smoothstep(0, 1, this.near);
+    if (k < 0.002) return;
+    const narrow = this.camera.aspect < 1, turn = this.nearTurn, back = narrow ? 5.6 : 6.4, at = this.nearAt;
+    const eye = new THREE.Vector3(at.x + Math.sin(turn) * back, at.y + 2.3, at.z + Math.cos(turn) * back);
+    eye.y = Math.max(eye.y, this.world.groundAt(eye.x, eye.z) + 0.9);
+    this.eye.lerp(eye, k);
+    // Un peu sous la plante : elle reste au-dessus du texte.
+    this.gazeAt.lerp(new THREE.Vector3(at.x, at.y - (narrow ? 0.5 : 0.1), at.z), k);
+  }
+
+  /** Côté d'où rien ne cache la plante : ni le personnage, ni la malle, ni une touffe. */
+  private clearest(spot: THREE.Vector3): number {
+    const { eco } = this.gameplay.progress, tall = eco.plants.filter((p) => p.g > 0.5 && Math.hypot(p.x - spot.x, p.z - spot.z) > 0.1 && Math.hypot(p.x - spot.x, p.z - spot.z) < 5.5);
+    const inWay = [{ x: this.player.position.x, z: this.player.position.z, r: 0.75 }, { x: this.companion.position.x, z: this.companion.position.z, r: 1.05 }, ...tall.map((p) => ({ x: p.x, z: p.z, r: isTree(p.kind as Species) ? 1.1 : 0.55 }))];
+    let best = this.orbit.turn, least = Infinity;
+    for (let i = 0; i < 24; i++) {
+      const turn = this.orbit.turn + (i / 24) * Math.PI * 2, dx = Math.sin(turn), dz = Math.cos(turn);
+      let cost = (1 - Math.cos(turn - this.orbit.turn)) * 0.3;
+      for (const o of inWay) {
+        const along = (o.x - spot.x) * dx + (o.z - spot.z) * dz, aside = Math.abs((o.x - spot.x) * dz - (o.z - spot.z) * dx);
+        if (along > 0 && aside < o.r) cost += 1 + (o.r - aside) * 2;
+      }
+      if (cost < least) {
+        least = cost;
+        best = turn;
+      }
+    }
+    return best;
+  }
+
   /** Quand le géant parle : la caméra passe derrière le personnage et lève les yeux vers lui. */
   private stage(dt: number) {
+    this.closeUp(dt);
     const { cinema } = this.gameplay, p = this.player.position, { face } = this.world.sleeper;
     this.cine = damp(this.cine, cinema ? 1 : 0, cinema ? 1.5 : 1.9, dt);
     const k = smoothstep(0, 1, this.cine);

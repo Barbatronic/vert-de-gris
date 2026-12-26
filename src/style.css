@@ -391,3 +391,16 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #sail-sign { position: fixed; translate: -50% -100%; padding: 1px 6px 3px; border: 14px solid transparent; border-image: var(--ink-tag) 34 fill / 19px; font-size: 27px; line-height: 1; white-space: nowrap; color: var(--red); pointer-events: none; opacity: 0; transition: opacity .3s; }
 #sail-sign.on { opacity: 1; animation: bob 1.8s ease-in-out infinite; }
 #sail-sign:not(.away)::after { content: ''; position: absolute; left: 50%; bottom: -24px; width: 20px; height: 18px; translate: -50% 0; background: var(--red); clip-path: polygon(0 0, 100% 12%, 46% 100%); }
+
+/* Une décision : deux boutons de même poids, l'un à côté de l'autre. */
+#dialogue.decide { cursor: default; }
+#dialogue.decide #dialogue-box { padding-bottom: 66px; }
+#dialogue.decide #dialogue-choice, #dialogue.decide #dialogue-next { bottom: 0; min-height: 48px; border: 12px solid transparent; border-image: var(--ink-button) 34 fill / 17px; font-size: 25px; color: inherit; animation: none; }
+#dialogue.decide #dialogue-choice { left: 4px; }
+#dialogue.decide #dialogue-next { right: 4px; opacity: 1; }
+#dialogue.decide :is(#dialogue-choice, #dialogue-next):is(:hover, :focus) { border-image-source: var(--ink-button-hover); color: var(--red); }
+@media (max-width: 520px) {
+  #dialogue.decide #dialogue-box { padding-bottom: 116px; }
+  #dialogue.decide #dialogue-choice { left: 0; right: 0; bottom: 52px; width: 100%; }
+  #dialogue.decide #dialogue-next { left: 0; right: 0; width: 100%; }
+}
