@@ -19,7 +19,7 @@ const CHORDS: Record<string, readonly number[]> = {
   Em: [-17, -5, 2, 7, 10], Dm: [-19, -7, 0, 5, 8], Am9: [-12, 0, 2, 7, 15], Fmaj: [-16, 0, 3, 7, 8],
 };
 const ROADS = [['Am', 'Fmaj', 'C', 'G'], ['Am', 'Em', 'F', 'C'], ['Dm', 'Am', 'F', 'Em'], ['Am9', 'F', 'C', 'Em'], ['F', 'C', 'Dm', 'Am9']];
-/** Gamme de l'ocarina : pentatonique, aucune note ne peut blesser l'accord. */
+/** Gamme de l'ocarina, grave et ronde (220 à 660 Hz) : pentatonique, aucune note ne peut blesser l'accord. */
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19];
 
 export function compose(seed: number): Score {
@@ -50,10 +50,10 @@ export function compose(seed: number): Score {
       const shift = rng() < 0.3 ? 1 : 0, cut = rng() < 0.35 ? 2 : 0;
       for (const n of tune.slice(0, tune.length - cut)) {
         const last = n === tune[tune.length - 1 - cut];
-        notes.push({ at: start + n.beat * BEAT + human(), hz: hz(SCALE[Math.min(SCALE.length - 1, n.degree + shift)] + 12), long: (last ? n.long + 1.5 : n.long) * BEAT * 0.94, loud: some(0.16, 0.22), voice: 'ocarina' });
+        notes.push({ at: start + n.beat * BEAT + human(), hz: hz(SCALE[Math.min(SCALE.length - 1, n.degree + shift)]), long: (last ? n.long + 1.5 : n.long) * BEAT * 0.94, loud: some(0.19, 0.26), voice: 'ocarina' });
       }
     }
-    if (rng() < 0.3) notes.push({ at: start + some(0, BAR), hz: hz(one(SCALE) + 24), long: 0.7, loud: some(0.05, 0.1), voice: 'goutte' });
+    if (rng() < 0.3) notes.push({ at: start + some(0, BAR), hz: hz(one(SCALE) + 12), long: 0.7, loud: some(0.05, 0.1), voice: 'goutte' });
     if (rng() < 0.22) notes.push({ at: start + some(0, 2), hz: some(1800, 3200), long: some(3, 6), loud: some(0.03, 0.06), voice: 'feuilles' });
   }
   notes.push({ at: 1.5 + bars * BAR, hz: hz(-12), long: 7, loud: 0.3, voice: 'piano' }, { at: 1.5 + bars * BAR + 0.12, hz: hz(7), long: 6, loud: 0.16, voice: 'piano' });
