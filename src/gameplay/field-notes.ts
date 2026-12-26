@@ -2,10 +2,10 @@
  * Ce que le personnage écrit quand il s'assoit pour observer.
  * Rien n'est chiffré ni expliqué : il note ce qu'il voit, au joueur d'en tirer les causes.
  */
-import type { Animal } from './fauna';
+import type { Animal } from './bestiary';
 import { Balance, countKind, isTreeKind, livingArea } from './eco';
 import { Progress, fieldHealth, isRepaired } from './progress';
-import { TREES } from './trees';
+import { TREES, Tree } from './trees';
 import { PLACES } from '../world/beacons';
 import { SPECIES_NAMES, Species } from './species';
 
@@ -29,6 +29,9 @@ const ABSENCE: Record<Species, string> = {
   quenouille: "La berge est nue. On voit l'eau d'un bout à l'autre.",
   ronce: 'Plus une épine au bord de la terre sèche.',
   crosse: 'Rien ne pousse plus au pied des arbres. La terre y est sèche.',
+  tournevisol: 'Plus une tête dorée pour suivre le soleil.',
+  coqueliclic: "Le vent passe, et plus rien ne fait clic.",
+  edelvis: 'Les étoiles grises ont disparu du sol.',
 };
 
 const RARE: Record<Species, string> = {
@@ -39,6 +42,9 @@ const RARE: Record<Species, string> = {
   quenouille: "La berge s'éclaircit.",
   ronce: 'Les barbelonces sont clairsemées.',
   crosse: 'Presque plus de ressorts sous les arbres.',
+  tournevisol: 'Un tournevisol ou deux, qui se tiennent compagnie.',
+  coqueliclic: 'Quelques taches rouges, très espacées.',
+  edelvis: "Il faut se baisser et chercher pour trouver un édelvis.",
 };
 
 const EXCUSES = [
@@ -119,7 +125,7 @@ export function momentOf(hour: number): string {
 }
 
 /** Un lien vu de ses propres yeux entre un animal et une plante. */
-export type Link = `${Animal}>${Species}`;
+export type Link = `${Animal}>${Species | Tree}`;
 
 // --- Conseils du coffre ----------------------------------------------------
 
@@ -129,8 +135,8 @@ export const ADVICE = {
   oiseau: ["Dommage, il s'est enfui.", 'Celui-là ne laisse approcher personne.', "Assis, sans bouger, on l'aurait peut-être vu picorer.", 'Si seulement on pouvait le regarder de loin…'],
   debut: ["Il n'en reste qu'une. Une seule fleur.", 'La nuit, sans ces petites boules qui brillent, je m\'éteins. Il en faudrait d\'autres.', "Il y a de vieilles buttes, là, dans la terre. On pourrait y semer."],
   sterile: ["Oula… Ici, il n'y a plus rien.", "Ma flamme n'aime pas cet air. Ne traînons pas.", 'Rien ne pousse. Pas même une mauvaise herbe.', "C'est triste, par là. On rentre ?", 'La terre est toute craquelée. Elle attend peut-être quelque chose.'],
-  loin: ['Là-bas, dans la poussière… tu vois cette petite lumière ?', "Il y en a d'autres. On dirait qu'elles attendent.", "Si le vert allait jusque-là, peut-être qu'elles se réveilleraient."],
-  pylone: ['Il s\'est rallumé ! Sous sa lumière, je ne crains plus la nuit.', "Encore un. On pourrait aller plus loin, maintenant."],
+  loin: ['Là-bas, dans la poussière… tu vois cette petite lumière ?', "C'est un pylône. Il est vieux, mais il ne lui manque pas grand-chose.", "Un câble et un fusible. Il doit bien en traîner, en cherchant un peu autour."],
+  pylone: ['Il s\'est rallumé ! Sous sa lumière, je ne crains plus la nuit, ni le vent.', "Regarde, là-bas : le suivant vient de clignoter. Le courant arrive jusqu'à lui.", "Encore un. Je me demande où mène cette route."],
   tete: ["Regarde, là-bas… la terre a lâché prise. Quelqu'un dormait dessous.", "Son œil est encore entier. Avec lui, on ferait l'outil qui nous manque."],
   vent: ["Ce vent… Il est sec comme de la limaille.", "Tu ralentis. C'est le sable, dans tes rouages. Rentrons dans le vert.", "Moi aussi, ça me gratte partout. Le vert nous nettoiera.", "Au pied d'un pylône allumé, ça ne souffle plus. On pourrait aller de l'un à l'autre."],
   peindre: ["Tu devrais t'asseoir et peindre ce que tu vois. En regardant longtemps, on remarque des choses.", "Là où tu poses ton pinceau, on dirait que les plantes viennent plus volontiers."],
@@ -158,6 +164,11 @@ export const ADVICE = {
   semer: ['Sur une butte, une fleur donne plusieurs graines. Mais elle reste là.', "En pleine terre, elle n'en rend qu'une. Mais le vert avance, et elle se ressème toute seule.", "Multiplier sur les buttes, puis étendre dehors. Qu'est-ce que tu en dis ?"],
   eau: ['Celle-là veut les pieds dans l\'eau. Près de la mare, peut-être.'],
   arbre: ['Doucement… Il en a déjà donné beaucoup.', 'On voit le ciel à travers ses feuilles. Laisse-le souffler.'],
+  mare: ["Tu entends ? De l'eau, sous la terre. Le creux se remplit !", "Une mare… Si les insectes viennent boire, d'autres viendront pour eux."],
+  piece: ["Oh, ça vient d'un pylône. Garde-le, il en manque un pareil quelque part.", "Un câble et un fusible, et un pylône repart. J'ai de la place, ramassons tout."],
+  fruit: ["Il est lourd, ce fruit. En terre, il donnerait un arbre.", "Dans une mangeoire, un fruit appelle l'oiseau de son arbre. J'aimerais bien voir ça."],
+  route: ["Ici, ça tient tout seul, maintenant. Tu as vu ?", "Si on suivait les pylônes ? Le géant dit qu'il n'était pas le seul.", "Il y a trois routes. Au bout de chacune, j'ai cru voir une grande forme assise."],
+  bord: ["Ce vent-là, je ne le connais pas. Il nous repousse.", "On n'ira pas plus loin par ici. Pas aujourd'hui."],
   tombe: ["Oh. Il ne tenait plus qu'à cette branche.", "La place est libre, maintenant. Si le vert revient, autre chose y poussera."],
   nu: ["Il n'a plus une seule branche. J'espère qu'il s'en remettra."],
   touffe: ['Garde-la. Tressée, la filasse fait de la bonne ficelle.', "Coupée court, elle repart du pied. Demain, on pourra revenir."],

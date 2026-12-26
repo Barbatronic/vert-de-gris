@@ -38,9 +38,9 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Carnet de terrain : la clairière, l'herbier, le bestiaire et les liens.
 - S'asseoir : la caméra se pose sur l'épaule du personnage, face au paysage. On reste aussi longtemps qu'on veut, et il se tourne avec la vue. Quand elle est belle, on lui demande de la peindre : il garde la pose, et la caméra tourne librement autour de lui. Il lui faut quinze secondes. On voit l'aquarelle se faire sur son carnet : c'est elle qui indique l'avancement et la page s'ouvre quand il se relève. Il peint le paysage et note ce qu'il voit, sans chiffres ni explications. Le carnet a vingt pages, une par jour de jeu : plein, il faut en arracher une pour peindre encore, sauf la première. Chaque page garde l'état du jour où elle a été peinte.
 - Liens : un fil entre un animal et une plante n'est tracé que si le joueur l'a vu en étant assis. Il se rompt si la plante s'éteint.
-- Papillons et oiseaux s'enfuient à l'approche ; assis, on n'obtient que leur silhouette. Avec une loupe (papillons) ou une longue-vue (oiseaux), on obtient leur vraie page.
+- Insectes et oiseaux s'enfuient à l'approche ; assis, on n'obtient que leur silhouette. La loupe (insectes) et la longue-vue (oiseaux) permettent de les voir vraiment et de les dessiner.
 - Départ, en fin de matinée : le géant, le coffre, un vieil arbre et une seule fleur, la dernière lueur. Autour, une terre craquelée où rien ne pousse, cachée par la poussière jusqu'à ce qu'on y marche.
-- Lieux endormis : six petites lumières clignotent dans la poussière, visibles de loin (trois pylônes, une grande roue, deux caisses). Chacune se réveille quand la terre revit autour. Pylône : refuge éclairé, la nuit et la poussière n'y épuisent plus la lanterne. Roue : le champ garde son eau. Caisses : graines d'espèces nouvelles. Liste dans `src/world/beacons.ts`.
+- Lieux endormis : de petites lumières clignotent dans la poussière. Une grande roue, deux caisses et une tête de machine se réveillent quand la terre revit autour. Les pylônes, eux, se réparent (voir « La route »). Liste dans `src/world/beacons.ts` et `clearing.ts`.
 - Rythme visé (simulé) : premier insecte vers 5 min, première fleur nouvelle vers 10, oiseaux et premier jeune arbre vers 12 à 14, puis une espèce toutes les 2 à 4 min jusqu'à 25 min environ.
 - Lanterne : elle se recharge le jour près du vert, baisse vite la nuit. En terre sèche, elle rougit, bat de plus en plus vite et se vide même de jour. Vide, le coffre s'endort sur place : plus de lumière ni de malle au loin. Une graine de lueur donnée à la main, ou le jour, le réveille. Chaque lueur est donc un choix : semer ou éclairer.
 - Malle endormie : les graines qui éclairent se cueillent, se récoltent et se ramassent à la main, pour pouvoir la réveiller. Le grand coffre s'ouvre toujours, et sert alors à la main.
@@ -48,7 +48,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Camp : une natte près du géant, « S'installer ». De là : dessiner, bricoler, ou se reposer jusqu'au soir ou au matin, une journée, deux jours. Une journée passe en neuf secondes ; la nature continue pour de bon, la lanterne est en veille, et sans voile la pluie rouille.
 - Butte ou pleine terre : sur une butte, une fleur pousse vite et rend jusqu'à trois graines, mais ne s'étend pas. En pleine terre, elle n'en rend qu'une, mais fait avancer le vert et se ressème seule. On multiplie sur les buttes, on étend dehors. Quelques vieilles buttes au départ, puis une houe pour en creuser. Une butte vide s'aplatit dès le deuxième jour et disparaît au bout de trois.
 - Graine, houe ou objet en main : un lavis d'aquarelle au sol montre jusqu'où la plante nourrira la terre ; ce qui gêne se teinte de rouille. La plante qu'on va cueillir est cernée d'un trait blanc, plus franc pendant l'appui. Le curseur change de forme selon ce qui est possible.
-- Ordre des arrivées : les lueurs font revenir des insectes ; assez d'insectes, et candeline, quenouille, braisette, songe et crosse arrivent ; une mangeoire garnie attire des oiseaux, qui apportent la ronce et les autres arbres. Seuils dans `HABITS` (`after`).
+- Ordre des arrivées : les diodelles font revenir des insectes ; assez d'insectes, et rondeline, équevouille, bougiette, barbelonce, ressougère et arquebleue arrivent, une par une. Seuils dans `HABITS` (`after`), bandes dans `BANDS`.
 - Machines : les trois pièces de l'arroseur n'apparaissent que lorsque les oiseaux sont revenus et que la prairie dépasse 500 m². Le coffre le signale. Réparé, il arrose les buttes, puis les fleurs assoiffées à moins de 12 m du jardin. Récolter et ressemer seront le métier d'un autre robot, plus tard (décidé).
 - Tout ce qui pousse est réel et se prélève : fleurs, touffes, branches. Tout prendre laisse un désert, et ça se voit, jusque sur la mousse du géant.
 - Équilibre : les plantes nourrissent le sol, la variété, les insectes et les arbres font monter l'équilibre. Passé le point de bascule, la prairie déborde seule sur la terre sèche ; en dessous, il faut semer au bord du vert.
@@ -149,3 +149,42 @@ F3, ou la case dans les options. Il montre l'état de la prairie, l'objet le plu
 ## L'herbier dit les effets
 
 Chaque fleur a trois lignes, toujours dans le même ordre : « Dehors » (dès le dessin), « Lanterne » (après une cueillette), « Sur une butte » (après une récolte au champ). Ce qu'on ignore encore est écrit en gris. Les arbres disent ce qu'ils apportent dès le dessin. Textes : `species.ts` et `trees.ts`.
+
+## Le monde : quatre géants, quatre biomes
+
+Le monde fait 100 m de rayon. Au bord, le vent repousse. Quatre géants, et autour de chacun un biome qu'on reconnaît de loin à son arbre dominant (idée d'Adrien). Données dans `clearing.ts` (`GIANTS`, `PYLONS`, `PONDS`).
+
+| Biome | Arbre et fruit | Fleur propre | Insecte | Oiseau |
+|---|---|---|---|---|
+| La maison | Tôlier, billotte | celles du début | luciotte, voltillon, abobine, libellame, scarabielle | gorge-rouille |
+| Sud | Laitonnier, huilette | tournevisol | cigalvano | pinsonde |
+| Ouest | Chromeau, boîtelle | coqueliclic | coccibille | mésancle |
+| Est | Paratonnier, écaillon | édelvis | phalampe | pivolt |
+
+Un arbre ne se ressème seul que dans son biome. Planté à la main, il pousse partout.
+
+## La route
+
+Le courant part du géant de la maison. Chaque pylône demande un câble et un fusible, trouvés en se promenant autour du chemin déjà ouvert. Il ne se répare que si le précédent est allumé. Réparé, il tend son fil, abrite de la nuit et du vent sec sur 10 m, et fait clignoter le suivant. Au bout de chaque route, le dernier pylône réveille un géant : sa terre redevient un refuge, il parle et donne des graines et des fruits. Quand sa terre a reverdi, il parle encore.
+
+Quand la clairière tient toute seule, le géant de la maison raconte les autres et montre la route : la partie ne s'arrête plus à 100 %.
+
+## Qui mange qui
+
+Chaque fleur a ses insectes, chaque arbre son oiseau (`bestiary.ts`). Les fruits mûrissent en un jour et demi : on les plante, ou on les met dans une mangeoire pour appeler l'oiseau de cet arbre.
+
+Une mare par biome. Celle de la maison est en eau ; les autres se remplissent quand le vert revient autour. Grenrouilles et carpistons viennent avec les insectes, et en mangent ; les oiseaux aussi. Plus il y a d'insectes, plus il vient de bêtes pour les manger. Le hérivis sort le soir sous les arbres.
+
+## Loupe et longue-vue
+
+On regarde vraiment dedans : on vise en glissant, on zoome à la molette ou en pinçant, à travers un verre rayé qui bombe l'image. La loupe sert aussi à regarder dans un gîte. `scope.ts` pour le verre, `peer` dans `gameplay.ts` pour les règles.
+
+Démonter une mangeoire ou un gîte prend trois secondes et un appui maintenu : on ne le fait plus par erreur.
+
+## Musique
+
+De temps en temps, une petite musique passe : piano feutré, ocarina, gouttes et feuilles, à 50 battements par minute, en la mineur. Elle est composée sur place, dure trois minutes environ, puis laisse cinq à neuf minutes de silence. Volumes séparés dans les options. `music.ts`.
+
+## Fluidité
+
+Seules les plantes visibles sont dessinées, les arbres lointains sont allégés, le sol est découpé en carreaux. Si les images tardent quand même, le jeu allège l'image cran par cran (`steady.ts`). F3 donne les images par seconde.

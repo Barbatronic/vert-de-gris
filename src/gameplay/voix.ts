@@ -38,6 +38,39 @@ export const PLUS_TARD = [
   "Je ne sens plus mon bras droit. L'autre te tient compagnie, au moins.",
 ];
 
+/** Quand la clairière tient toute seule : il parle des autres, et de la route. */
+export const ROUTE = [
+  "Écoute… Ça bourdonne, ça chante. Il n'y a plus rien à faire ici, et c'est très bien comme ça.",
+  "Tu sais, je n'étais pas tout seul. On était quatre. On semait chacun notre côté.",
+  "Des pylônes nous reliaient. Le courant part encore de moi, mais il ne va plus nulle part.",
+  "Suis-les. Un au sud, un à l'ouest, un à l'est. Dis-leur que je suis toujours là.",
+];
+
+/** Les autres géants. `reveil` : le courant revient. `attente` : leur terre est encore sèche. `repris` : elle a reverdi. */
+export const GEANTS: Record<string, { nom: string; reveil: readonly string[]; attente: readonly string[]; repris: readonly string[]; apres: readonly string[] }> = {
+  sud: {
+    nom: 'Le géant du sud',
+    reveil: ["Oh… Ça picote. Du courant ?", "Je rêvais de jaune. Des champs entiers, jusqu'à l'horizon.", "Tu viens de chez l'autre ? Il sème toujours sans regarder derrière lui ?", "Tiens. J'avais gardé ça dans ma main, au cas où quelqu'un passerait."],
+    attente: ["Autour de moi, la terre se souvient un peu. Commence là.", "Il faisait si chaud, ici, que l'air chantait. Je ne sais plus qui chantait.", "Un laitonnier, pour commencer. Après, le reste vient tout seul."],
+    repris: ["Tu entends ? Ça chante. C'étaient les cigalvanos, je m'en souviens maintenant.", "Tout est jaune. Je croyais l'avoir inventé.", "Prends des huilettes. Il y en a trop pour moi."],
+    apres: ["Reste un peu au soleil. Il est bon, aujourd'hui.", "Je compte les tournevisols. Je me trompe toujours, alors je recommence."],
+  },
+  ouest: {
+    nom: "Le géant de l'ouest",
+    reveil: ["Qui est là ? Attends, mes lampes chauffent.", "Le vent s'est arrêté ? Non. C'est toi qui l'arrêtes, avec ces pylônes.", "Ici, je semais du rouge. Le vent faisait le reste, et je le laissais faire.", "Prends ces graines avant qu'elles s'envolent."],
+    attente: ["Ne sème pas trop serré. Le vent s'occupera de ranger.", "Les chromeaux poussent vite. Moi, j'étais plutôt lent.", "J'ai du sable jusque dans les coudes. Mais je vois mieux."],
+    repris: ["Clic. Clic. Tu entends ? Elles s'ouvrent.", "C'est rouge jusqu'au bout. L'autre, là-bas, il ne me croira jamais.", "Tiens, des boîtelles. Plantes-en une sur le chemin du retour."],
+    apres: ["Il y a une coccibille sur mon pouce. Je n'ose plus bouger.", "Quand le vent tourne, je sens les fleurs de chez vous."],
+  },
+  est: {
+    nom: "Le géant de l'est",
+    reveil: ["…", "Pardon. Je n'ai parlé à personne depuis l'orage.", "Ici, il fait nuit plus longtemps qu'ailleurs. On finit par aimer ça.", "J'ai gardé des étoiles. Des petites, en feutre. Elles sont à toi."],
+    attente: ["Elles n'ont pas besoin d'une bonne terre. Elles la fabriquent.", "Reviens de nuit. C'est là que ça se passe.", "Un paratonnier, et l'orage me laisserait tranquille."],
+    repris: ["Elles se sont ouvertes cette nuit. Toutes en même temps.", "Quelque chose est venu tourner autour de ma lampe. J'avais oublié leur bruit d'ailes.", "Prends ces écaillons. Il y a encore des coins trop vides."],
+    apres: ["Chut. Écoute le pivolt. Trois coups, puis un silence.", "Je ne dors plus vraiment. Je regarde."],
+  },
+};
+
 /** On lui montre un dessin du carnet : une plante reconnue (« une diodelle », « un tôlier »), un dessin libre, ou un dessin déjà vu. */
 export const RECONNAIT = [
   (nom: string) => `C'est ${nom}… Je croyais qu'il n'y en avait plus.`,
@@ -70,7 +103,8 @@ export const CAMP = {
   oiseaux: ["Les voltillons sont revenus. Mais rien ne chante encore.", "Quelques graines dans une mangeoire, ça se remarque de loin."],
   melange: ["C'est joli, mais c'est presque toujours la même fleur.", "Je crois que le vert avance mieux quand tout est mélangé. Si on semait un peu de chaque, au bord de la terre sèche ?"],
   bordure: ["Tu as remarqué ? Près du géant, ce sont toujours les mêmes fleurs.", "Les nouvelles, je crois qu'elles attendent plus loin, là où la terre vient juste de reprendre."],
-  lumieres: ["De loin, j'ai vu des petites lumières qui attendent, dans la poussière.", "Si le vert allait jusque-là, elles se réveilleraient peut-être."],
+  lumieres: ["De loin, j'ai vu des petites lumières qui attendent, dans la poussière.", "Les pylônes, on peut les réparer : un câble, un fusible. Les autres attendent que le vert revienne autour d'elles."],
+  route: ["La clairière se débrouille très bien sans nous, maintenant.", "Trois routes partent d'ici, de pylône en pylône. On pourrait en suivre une, et voir ce qu'il y a au bout."],
   peindre: ["Tu as des pages blanches, tu sais. Assieds-toi face au vert, et peins ce que tu vois.", "En peignant, tu remarqueras ce qui manque. Et ce que tu remarques, on ira le voir."],
   calme: ["Rien ne presse. On peut dessiner, bricoler, ou laisser passer un peu de temps."],
 } as const;
@@ -89,7 +123,7 @@ export const REMARQUES = {
 
 /** Lieux encore endormis. */
 export const ASLEEP = {
-  pylone: { note: "Un pylône éteint, au loin. Si du vert poussait à son pied, il se rallumerait peut-être.", sign: 'Ce pylône attend du vert' },
+  pylone: { note: "Un pylône éteint, au loin. Avec un câble et un fusible, il se rallumerait peut-être.", sign: 'Ce pylône est à réparer' },
   roue: { note: "Une grande roue arrêtée. La terre est sèche tout autour.", sign: 'Cette roue attend du vert' },
   caisse: { note: "Une caisse, prise dans la terre sèche. Les racines la desserreraient.", sign: 'Cette caisse attend du vert' },
   tete: { note: "Une autre machine dort, loin à l'ouest, sous une croûte de terre. Il faudrait amener le vert jusqu'à elle.", sign: 'Elle attend du vert' },
