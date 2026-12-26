@@ -3,7 +3,7 @@ import { atmosphere } from '../render/atmosphere';
 import { CLEARING } from './clearing';
 import type { World } from './world';
 
-export type PlaceKind = 'pylone' | 'roue' | 'caisse';
+export type PlaceKind = 'pylone' | 'roue' | 'caisse' | 'tete';
 export interface Place { id: string; kind: PlaceKind; x: number; z: number; /** Hauteur de la petite lumière. */ y: number }
 
 const [camp, east, west] = CLEARING.pylons, [garden, pond] = CLEARING.crates;
@@ -16,15 +16,20 @@ export const PLACES: readonly Place[] = [
   { id: 'caisse-etang', kind: 'caisse', x: pond[0], z: pond[1], y: 0.9 },
   { id: 'pylone-est', kind: 'pylone', x: east[0], z: east[1], y: 4.3 },
   { id: 'pylone-ouest', kind: 'pylone', x: west[0], z: west[1], y: 3.7 },
+  { id: 'tete-ouest', kind: 'tete', x: CLEARING.farHead.x, z: CLEARING.farHead.z, y: 1.9 },
 ];
 
 const ASLEEP = new THREE.Color(2.6, 1.05, 0.28), AWAKE = new THREE.Color(3.2, 2.3, 1.1);
+
+/** Un lieu qui n'a plus rien à donner s'éteint : on sait qu'on est déjà passé. Seuls les pylônes restent allumés. */
+export const isSpent = ({ id, kind }: Place, restored: readonly string[], taken: readonly string[]) =>
+  restored.includes(id) && (kind === 'roue' || (kind !== 'pylone' && taken.includes(id)));
 
 /** Petites lumières qu'on aperçoit à travers la poussière : elles donnent un cap. */
 export class Beacons {
   readonly group = new THREE.Group();
   private light = new THREE.PointLight('#ffc27a', 0, 18, 1.3);
-  private views: { place: Place; core: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; halo: THREE.Sprite; awake: number }[];
+  private views: { place: Place; core: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; halo: THREE.Sprite; awake: number; spent: number }[];
 
   constructor(world: World) {
     const map = haloTexture(), ball = new THREE.IcosahedronGeometry(0.17, 0);
@@ -35,20 +40,23 @@ export class Beacons {
       core.position.copy(at);
       halo.position.copy(at);
       this.group.add(core, halo);
-      return { place, core, halo, awake: 0 };
+      return { place, core, halo, awake: 0, spent: 0 };
     });
     this.group.add(this.light);
   }
 
-  update(dt: number, time: number, restored: readonly string[], player: THREE.Vector3) {
+  update(dt: number, time: number, restored: readonly string[], taken: readonly string[], player: THREE.Vector3) {
     const night = atmosphere.uNight.value;
     let near = 16, lit: THREE.Vector3 | null = null;
     this.views.forEach((view, i) => {
       const on = restored.includes(view.place.id);
       view.awake += ((on ? 1 : 0) - view.awake) * Math.min(1, dt * 1.2);
+      view.spent += ((isSpent(view.place, restored, taken) ? 1 : 0) - view.spent) * Math.min(1, dt * 0.7);
+      view.core.visible = view.halo.visible = view.spent < 0.98;
+      view.core.scale.setScalar(1 - view.spent);
       // Endormi : une braise qui respire lentement, et manque parfois de s'éteindre.
       const breath = Math.max(0, Math.sin(time * 0.9 + i * 2.1)) * (Math.sin(time * 7.3 + i) > -0.8 ? 1 : 0.3);
-      const power = THREE.MathUtils.lerp(0.45 + breath * 0.55, 1, view.awake);
+      const power = THREE.MathUtils.lerp(0.45 + breath * 0.55, 1, view.awake) * (1 - view.spent);
       view.core.material.color.copy(ASLEEP).lerp(AWAKE, view.awake).multiplyScalar(power * (0.8 + night * 0.7));
       view.halo.material.color.copy(ASLEEP).lerp(AWAKE, view.awake).multiplyScalar(power * (0.3 + night * 0.15));
       view.halo.scale.setScalar(2.4 + power * 0.8 + view.awake * (0.8 + night * 1.6));

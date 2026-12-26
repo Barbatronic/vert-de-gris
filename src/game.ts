@@ -37,10 +37,10 @@ export class Game {
   private renderer: THREE.WebGLRenderer;
   private pipeline: RetroPipeline;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(32, 1, 0.3, 240);
-  private world: World;
+  readonly camera = new THREE.PerspectiveCamera(32, 1, 0.3, 240);
+  readonly world: World;
   private cycle: DayCycle;
-  private player: Player;
+  readonly player: Player;
   private companion: Companion;
   readonly gameplay: Gameplay;
   readonly weather: Weather;
@@ -245,7 +245,7 @@ export class Game {
     this.pipeline.outline.power = this.gameplay.outlined;
     this.pipeline.exposure = mood.exposure;
     this.pipeline.bloom = mood.bloom;
-    this.audio.update(dt, this.time, mood.night, this.world.sleeper.attention, this.weather.now);
+    this.audio.update(dt, this.time, mood.night, this.world.sleeper.attention, { rain: this.weather.now.rain, wind: this.weather.now.wind + atmosphere.uDust.value * 1.9 });
   }
 
   /** Brouille à l'écran la plante inconnue qu'on regarde ; dessiner lève le voile peu à peu. */
@@ -508,14 +508,17 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     if (this.gameplay.wantsPainting) this.paintLandscape();
   }
 
-  /** Écriteau au-dessus du banc quand on tient la voile : place à l'écran (0 à 1), et s'il est hors champ. */
-  sailSign(): { x: number; y: number; away: boolean } | null {
-    const spot = this.gameplay.sailSpot;
+  /** Écriteau au-dessus d'un endroit à rejoindre : place à l'écran (0 à 1), et s'il est hors champ. */
+  placeSign(): { x: number; y: number; away: boolean; text: string } | null {
+    const { sailSpot, clueSpot } = this.gameplay, spot = sailSpot ?? clueSpot?.at;
     if (!spot) return null;
     const p = spot.clone().setY(spot.y + 1.9).project(this.camera), behind = p.z > 1;
     const x = behind ? 0.5 - p.x * 0.5 : p.x * 0.5 + 0.5, y = behind ? 1 : 0.5 - p.y * 0.5;
     const inX = clamp(x, 0.1, 0.9), inY = clamp(y, 0.12, 0.9);
-    return { x: inX, y: inY, away: Math.hypot(inX - x, inY - y) > 0.02 };
+    const away = Math.hypot(inX - x, inY - y) > 0.02;
+    // Hors champ, l'aquarelle ne donne sa direction qu'un moment.
+    if (away && !sailSpot && !clueSpot!.fresh) return null;
+    return { x: inX, y: inY, away, text: sailSpot ? (away ? 'La voile, par ici' : 'Tendre la voile ici') : clueSpot!.text };
   }
 
   /** Où en était la partie, en une ligne : sert au journal des erreurs. */

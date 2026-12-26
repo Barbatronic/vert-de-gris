@@ -404,3 +404,13 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
   #dialogue.decide #dialogue-choice { left: 0; right: 0; bottom: 52px; width: 100%; }
   #dialogue.decide #dialogue-next { left: 0; right: 0; width: 100%; }
 }
+
+/* Mode débogage de l'alpha : lisible avant d'être joli, et jamais dans le chemin de la souris. */
+#debug { position: fixed; z-index: 5; left: 10px; top: 10px; width: min(390px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); overflow: hidden; padding: 8px 12px 10px; background: rgb(24 20 14 / .82); color: #f1e6c8; font: 12px/1.45 ui-monospace, Consolas, Menlo, monospace; pointer-events: none; }
+#debug[hidden] { display: none; }
+#debug header { display: flex; align-items: center; justify-content: space-between; }
+#debug button { pointer-events: auto; min-height: 30px; padding: 0 10px; border: 1px solid #f1e6c8; background: none; color: inherit; font: inherit; cursor: pointer; }
+#debug pre { margin: 6px 0 0; padding-top: 6px; border-top: 1px solid rgb(241 230 200 / .3); font: inherit; white-space: pre-wrap; }
+#debug-thing { color: #ffd98a; }
+#debug-log { color: #b9d59a; }
+@media (max-width: 640px) { #debug { font-size: 10.5px; } #debug-log { display: none; } }

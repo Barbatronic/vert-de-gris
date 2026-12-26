@@ -41,7 +41,7 @@ export class Weather {
   private nextBolt = 5;
 
   constructor(public choice: SkyChoice, drops: number) {
-    this.group.add(createRain(drops), createLeaves(70));
+    this.group.add(createRain(drops), createLeaves(70), createDust(Math.round(drops * 0.35)));
     if (choice !== 'auto') {
       this.sky = choice;
       const { wind, rain, fog, cover, storm } = SKIES[choice];
@@ -138,6 +138,44 @@ function createRain(count: number) {
       void main() {
         if (vFade < 0.01) discard;
         gl_FragColor = vec4(uFogColor * 1.5 + vec3(0.05, 0.06, 0.07), vFade * 0.42);
+      }
+    `,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 3;
+  return mesh;
+}
+
+/** Vent sec : des traits de sable filent au ras de la terre morte, jamais sur le vert. */
+function createDust(count: number) {
+  const mesh = new THREE.Mesh(quads(count, 63), new THREE.ShaderMaterial({
+    uniforms: atmosphere,
+    vertexShader: /* glsl */ `
+      ${ATMOSPHERE_GLSL}
+      attribute vec4 aSeed; varying float vFade; varying float vAlong; varying vec3 vW;
+      uniform float uDust;
+      void main() {
+        vec3 dir = normalize(vec3(0.9, 0.0, 0.42));
+        float t = uTime * (9.0 + aSeed.w * 7.0);
+        vec3 p = vec3(aSeed.x * 30.0, 0.0, aSeed.z * 30.0) + dir * t;
+        p.xz += floor((uFocus.xz - p.xz) / 30.0 + 0.5) * 30.0;
+        p.y = uPlayer.y + 0.1 + pow(aSeed.y, 1.8) * 2.4 + sin(t * 0.35 + aSeed.x * 40.0) * 0.16;
+        vFade = uDust * (1.0 - smoothstep(9.0, 14.5, distance(p.xz, uFocus.xz))) * (1.0 - smoothstep(0.06, 0.2, soilLife(p.xz)));
+        vFade *= 0.35 + 0.65 * smoothstep(0.35, 0.6, texture2D(uNoise, p.xz * 0.012 - uTime * vec2(0.05, 0.02)).r);
+        vec3 side = normalize(cross(dir, uCam - p));
+        p += side * position.x * (0.012 + aSeed.w * 0.016) - dir * position.y * (0.7 + aSeed.y * 1.5);
+        vAlong = position.y; vW = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${ATMOSPHERE_GLSL}
+      varying float vFade; varying float vAlong; varying vec3 vW;
+      void main() {
+        float a = vFade * sin(vAlong * 3.1416) * 0.62;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(applyAir(vec3(0.62, 0.45, 0.27) * (uSunColor * 0.3 + uFogColor * 1.1), vW), a);
       }
     `,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,

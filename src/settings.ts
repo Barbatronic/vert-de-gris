@@ -40,7 +40,7 @@ export const pictures = new FileStore('regain');
 
 export const saves = new SaveStore<GameData>({
   game: 'regain',
-  version: 13,
+  version: 14,
   migrate: (data) => {
     const old = data as Partial<GameData>;
     return old.progress ? { ...old, progress: upgradeProgress(old.progress) } : old;

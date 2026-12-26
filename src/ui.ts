@@ -1,3 +1,4 @@
+import { Debug } from './debug';
 import { Lab } from './lab';
 import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
@@ -38,6 +39,7 @@ export class Ui {
   private choosing = false;
   private ring = $('ring');
   private lab = new Lab($<HTMLDialogElement>('lab'));
+  private debug: Debug;
   private lens = $('spyglass');
   private tip = $('tip');
   private still = 0;
@@ -49,6 +51,7 @@ export class Ui {
     this.bubble = new Bubble(game, game.icons);
     this.notebook = new Notebook(game);
     this.desk = new DrawingDesk(game);
+    this.debug = new Debug(game);
     this.pencil = new Pencil(game);
     this.dialogue = new Dialogue(game);
     // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
@@ -211,6 +214,7 @@ export class Ui {
 
   update(dt: number) {
     this.bubble.update(dt);
+    this.debug.update(dt);
     this.dialogue.update(dt);
     this.pencil.update();
     this.desk.update();
@@ -226,12 +230,13 @@ export class Ui {
     // Dans la main du géant, rien d'autre à l'écran ; les commandes s'affichent une fois debout.
     document.body.classList.toggle('palm', intro === 'reveil' && this.game.gameplay.seated !== 'debout');
     if (this.game.moved > 2.5 || (intro !== 'reveil' && (this.game.gameplay.seated !== 'debout' || (this.game.gameplay.reading && !this.game.gameplay.cinema)))) document.body.classList.add('playing');
-    const sail = this.game.sailSign(), sign = $('sail-sign');
+    const sail = this.game.placeSign(), sign = $('sail-sign');
     sign.classList.toggle('on', !!sail);
     if (sail) {
-      sign.textContent = sail.away ? 'La voile, par ici' : 'Tendre la voile ici';
+      sign.textContent = sail.text;
       sign.classList.toggle('away', sail.away);
-      sign.style.left = `${sail.x * 100}%`;
+      const half = sign.offsetWidth / 2 + 8;
+      sign.style.left = `${Math.max(half, Math.min(innerWidth - half, sail.x * innerWidth))}px`;
       sign.style.top = `${sail.y * 100}%`;
     }
     const hint = this.game.hint();

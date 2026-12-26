@@ -103,6 +103,13 @@
     </div>
     <button id="open-menu" type="button">Options</button>
 
+    <aside id="debug" aria-label="Débogage" hidden>
+      <header><strong>Débogage</strong><button id="debug-copy" type="button">Copier</button></header>
+      <pre id="debug-world"></pre>
+      <pre id="debug-thing"></pre>
+      <pre id="debug-log"></pre>
+    </aside>
+
     <dialog id="menu" aria-labelledby="menu-title">
       <canvas id="menu-art" aria-hidden="true"></canvas>
       <div id="menu-page">
@@ -163,6 +170,8 @@
       </div>
       <div class="field">
         <span>Version alpha</span>
+        <label class="check"><span>Mode débogage (F3)</span><input id="debug-on" type="checkbox" /></label>
+        <p>Affiche l'état de la prairie, de l'objet sous le curseur, et ce qui vient de se passer.</p>
         <div id="journal" hidden><p>Le jeu a noté un souci sur cet appareil. Rien n'est envoyé : tu peux copier le journal et nous le transmettre.</p><button id="copy-journal" type="button">Copier le journal</button></div>
         <p>Le jeu change souvent : une mise à jour peut abîmer ta partie, pense à la copier. Un souci, une idée ? <a href="https://github.com/Barbatronic/vert-de-gris/issues" target="_blank" rel="noopener">Dis-le ici</a>.</p>
         <p>© 2026 Adrien Bracq, Barbatronic.</p>

@@ -3,12 +3,12 @@ import { clamp, damp, dampAngle } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { styledMaterial } from '../render/atmosphere';
 import { World } from '../world/world';
-import { PARTS, Part, Progress, isRepaired } from './progress';
+import { PARTS, Part, Progress, choreOf, isRepaired, tend } from './progress';
 import { Puffs, createPart } from './things';
 
 const PAINT = '#6f8f86', DARK = '#33363a', RUST = '#7f5238', CREAM = '#cdbf98';
 
-/** L'arroseur : petit robot en panne au bord du champ. Trois pièces, et il se remet au travail. */
+/** L'arroseur : petit robot en panne au bord du champ. Trois pièces, et il arrose, récolte et ressème à la place du joueur. */
 export class Waterer {
   readonly group = new THREE.Group();
   private body = new THREE.Group();
@@ -16,6 +16,8 @@ export class Waterer {
   private eye = new THREE.MeshBasicMaterial({ fog: false });
   private awake = 0;
   private facing = -0.6;
+  /** Butte dont il vient de s'occuper. */
+  onTend: (index: number, what: 'recolter' | 'ressemer') => void = () => {};
   private job = -1;
   private pouring = 0;
   private roll = 0;
@@ -62,13 +64,19 @@ export class Waterer {
     return this.group.position;
   }
 
-  update(dt: number, time: number, progress: Progress) {
+  /** `rushed` : le temps file, il a fait tout son tour. */
+  update(dt: number, time: number, progress: Progress, rushed = false) {
     for (const [part, mesh] of this.parts) mesh.visible = progress.fitted.includes(part);
     const repaired = isRepaired(progress);
     this.awake = damp(this.awake, repaired ? 1 : 0, 1.6, dt);
 
     let speed = 0;
-    if (repaired && this.awake > 0.85) speed = this.work(dt, progress);
+    if (repaired && rushed) {
+      this.forget();
+      progress.beds.forEach((bed) => {
+        if (!tend(progress, bed) && bed.growth !== null) bed.water = Math.max(bed.water, 0.6);
+      });
+    } else if (repaired && this.awake > 0.85) speed = this.work(dt, progress);
 
     // En panne, il est affalé dans l'herbe ; réparé, il se tient en équilibre sur sa roue.
     const slump = 1 - this.awake;
@@ -84,7 +92,7 @@ export class Waterer {
     this.eye.color.setRGB(0.05 + power * 1.0, 0.05 + power * 1.5, 0.05 + power * 1.2);
   }
 
-  /** Va vers la pousse la plus sèche et l'arrose. */
+  /** Va vers la butte la plus proche qui a besoin de lui. */
   private work(dt: number, progress: Progress): number {
     if (this.pouring > 0) {
       this.pouring -= dt;
@@ -96,12 +104,13 @@ export class Waterer {
       if (this.pouring <= 0) this.job = -1; // Pousse suivante.
       return 0;
     }
-    if (this.job < 0 || progress.beds[this.job].growth === null || progress.beds[this.job].growth === 1) {
+    if (this.job < 0 || !choreOf(progress, progress.beds[this.job])) {
       this.job = -1;
-      let driest = 0.35;
+      let nearest = Infinity;
       progress.beds.forEach((bed, i) => {
-        if (bed.growth !== null && bed.growth < 1 && bed.water < driest) {
-          driest = bed.water;
+        const d = choreOf(progress, bed) ? Math.hypot(bed.x - this.position.x, bed.z - this.position.z) : Infinity;
+        if (d < nearest) {
+          nearest = d;
           this.job = i;
         }
       });
@@ -111,6 +120,12 @@ export class Waterer {
     const dx = target.x - this.position.x, dz = target.z - this.position.z, d = Math.hypot(dx, dz);
     this.facing = dampAngle(this.facing, Math.atan2(dx, dz), 4, dt);
     if (d < 1.02) {
+      const index = this.job, done = tend(progress, progress.beds[index]);
+      if (done) {
+        this.job = -1;
+        this.onTend(index, done);
+        return 0;
+      }
       this.pouring = 1.8;
       return 0;
     }

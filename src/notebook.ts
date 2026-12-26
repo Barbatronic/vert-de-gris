@@ -209,7 +209,7 @@ export class Notebook {
     this.askTear(false);
     if (!page) {
       this.plate.className = 'unknown';
-      this.write([['h2', 'La prairie'], ['p', `Les ${PAGES} pages sont encore blanches. Il faudrait que je m'assoie, que je trouve une belle vue, et que je la peigne.`]]);
+      this.write([['h2', 'La prairie'], ['p', `Les ${PAGES} pages sont encore blanches. Il faudrait que je m'assoie, que je trouve une belle vue, et que je la peigne.`], ['p', "En peignant, je remarque des choses : une fleur qui a soif, un endroit où une plante voudrait bien venir."]]);
       return;
     }
     this.page = page.id;

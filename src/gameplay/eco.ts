@@ -47,6 +47,8 @@ export interface Eco {
   /** Jours écoulés, et jour de la dernière espèce arrivée. */
   age?: number;
   news?: number;
+  /** Endroit repéré en peignant : l'espèce attendue y viendra de préférence, et plus tôt. */
+  wish?: { kind: Kind; x: number; z: number };
 }
 
 // --- Règles réglables -------------------------------------------------------
@@ -152,10 +154,11 @@ export function nextKind(eco: Eco, rules: Rules): Kind | null {
   const met = eco.met ?? [], turn = BANDS.findIndex(([kind]) => !met.includes(kind));
   if (turn < 0) return null;
   const waited = (eco.age ?? 0) - (eco.news ?? 0);
-  if (waited < rules.pause) return null;
+  const pause = rules.pause * (eco.wish?.kind === BANDS[turn][0] ? 0.6 : 1);
+  if (waited < pause) return null;
   // La précédente doit d'abord s'installer ; si elle n'y arrive pas, on ne l'attend pas toujours.
   const last = turn ? BANDS[turn - 1][0] : null;
-  if (last && waited < rules.pause * 2.4 && eco.plants.filter((p) => p.kind === last && ripe(p)).length < (isTreeKind(last) ? 1 : 2)) return null;
+  if (last && waited < pause * 2.4 && eco.plants.filter((p) => p.kind === last && ripe(p)).length < (isTreeKind(last) ? 1 : 2)) return null;
   return BANDS[turn][0];
 }
 
@@ -369,19 +372,38 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
 
   // Une seule espèce nouvelle à la fois, et seulement sur de la terre regagnée, dans sa bande.
   const kind = nextKind(eco, rules);
-  if (kind && welcomes(eco, kind, rules) && rng() < rules.arrive * dt) {
+  if (kind && welcomes(eco, kind, rules) && rng() < rules.arrive * dt * (eco.wish ? 2 : 1)) {
+    const wish = eco.wish?.kind === kind ? eco.wish : null;
     const spots: number[] = [];
     life.forEach((l, k) => l > Math.max(HABITS[kind].soil, HAVEN_FLOOR[k] + 0.08) && spots.push(k));
     // Quelques essais : au bord de l'eau ou à l'ombre, il faut trouver le bon endroit.
     for (let n = 0; n < 60 && spots.length; n++) {
-      const k = spots[Math.floor(rng() * spots.length)];
-      if (!sprout(kind, ((k % SIZE) + rng()) * CELL - HALF, (Math.floor(k / SIZE) + rng()) * CELL - HALF, HABITS[kind].by)) continue;
+      const k = spots[Math.floor(rng() * spots.length)], near = wish && n < 25;
+      const x = near ? wish.x + (rng() - 0.5) * 5 : ((k % SIZE) + rng()) * CELL - HALF;
+      const z = near ? wish.z + (rng() - 0.5) * 5 : (Math.floor(k / SIZE) + rng()) * CELL - HALF;
+      if (!sprout(kind, x, z, HABITS[kind].by)) continue;
+      delete eco.wish;
       met.push(kind);
       eco.news = eco.age;
       break;
     }
   }
   return sprouts;
+}
+
+/** L'espèce suivante, même s'il est trop tôt pour elle ; null quand toutes sont venues. */
+export const expected = (eco: Eco): Kind | null => BANDS.find(([kind]) => !eco.met?.includes(kind))?.[0] ?? null;
+
+/** Cases de sa bande : celles où elle pourrait déjà prendre, et celles que le vert n'a pas encore atteintes. */
+export function bandCells(eco: Eco, kind: Kind, rules: Rules, site: Site = OPEN_SITE) {
+  const ready: { x: number; z: number }[] = [], dry: { x: number; z: number }[] = [];
+  eco.life.forEach((l, k) => {
+    const x = ((k % SIZE) + 0.5) * CELL - HALF, z = (Math.floor(k / SIZE) + 0.5) * CELL - HALF;
+    if (!inBand(kind, x, z) || Math.hypot(x, z) > 44) return;
+    if (l <= Math.max(HABITS[kind].soil, HAVEN_FLOOR[k] + 0.08)) dry.push({ x, z });
+    else if (canGrow(eco, kind, x, z, rules, site)) ready.push({ x, z });
+  });
+  return { ready, dry };
 }
 
 /** Une graine prendrait-elle ici ? */

@@ -125,6 +125,9 @@ export function transfer(bag: Bag, chest: Bag, from: number, to: number) {
   all.forEach((stack, i) => (i < CHEST ? (bag[i] = stack) : (chest[i - CHEST] = stack)));
 }
 
+/** Range dans le grand coffre, dans n'importe quelle case. Renvoie ce qui n'a pas tenu. */
+export const stash = (chest: Bag, item: Item, count = 1): number => fill(chest, chest.length, item, count);
+
 /** Range une pile entière de l'autre côté, sans choisir la case. Renvoie ce qui n'a pas tenu. */
 export function stow(bag: Bag, chest: Bag, from: number): number {
   const source = from < CHEST ? bag : chest, index = from < CHEST ? from : from - CHEST, stack = source[index];

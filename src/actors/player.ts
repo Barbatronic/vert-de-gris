@@ -112,6 +112,8 @@ export class Player {
   hindrance = 0;
   /** Rouille, de 0 à 1 : des raideurs, jamais un blocage. */
   rust = 0;
+  /** Sable dans les rouages, de 0 à 1 : il ralentit beaucoup, sans jamais bloquer. */
+  grit = 0;
   /** Il a grincé. */
   onCreak: () => void = () => {};
   /** Sous la voile, au sec. */
@@ -401,13 +403,14 @@ export class Player {
 
     // Démarrage un peu lourd, arrêt plus franc, peu de contrôle en l'air.
     this.stagger = Math.max(0, this.stagger - dt);
-    const top = (intent.run ? RUN : WALK) * (this.stagger > 0 ? 0.45 : 1) * (1 - this.hindrance * 0.55) * (1 - this.rust * 0.2);
+    const top = (intent.run ? RUN : WALK) * (this.stagger > 0 ? 0.45 : 1) * (1 - this.hindrance * 0.55) * (1 - this.rust * 0.2) * (1 - this.grit * 0.7);
+    const worn = Math.max(this.rust, this.grit);
     const pushing = Math.hypot(x, z) > 0.05;
     // Rouillé, une articulation accroche de temps en temps.
-    if (this.rust > 0.3 && this.grounded && pushing && (this.hitch -= dt) <= 0) {
-      this.hitch = 1.6 + Math.random() * 3.5 * (1.3 - this.rust);
-      this.stagger = Math.max(this.stagger, 0.1 + this.rust * 0.12);
-      this.squashSpeed -= 0.9 * this.rust;
+    if (worn > 0.3 && this.grounded && pushing && (this.hitch -= dt) <= 0) {
+      this.hitch = 1.6 + Math.random() * 3.5 * (1.3 - worn);
+      this.stagger = Math.max(this.stagger, 0.1 + worn * 0.12);
+      this.squashSpeed -= 0.9 * worn;
       this.onCreak();
     }
     const grip = this.grounded ? (pushing ? 6.2 : 8.5) : 2.2;

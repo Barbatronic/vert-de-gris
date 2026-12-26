@@ -13,7 +13,7 @@ it('fabrique en consommant les bons matériaux', () => {
   expect([countOf(bag, 'branche'), countOf(bag, 'fibre'), countOf(bag, 'pince')]).toEqual([1, 0, 1]);
 });
 
-it("une seule lentille : c'est la loupe ou la longue-vue", () => {
+it("une lentille, un seul outil : il en faut une autre pour le second", () => {
   const bag = newBag();
   add(bag, 'branche', 9);
   add(bag, 'fibre', 9);

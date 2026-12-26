@@ -9,7 +9,7 @@ export const RECIPES: readonly Recipe[] = [
   { makes: 'mangeoire', needs: { branche: 3, fibre: 1 }, seconds: 10 },
   { makes: 'gite', needs: { branche: 2, fibre: 2 }, seconds: 10 },
   { makes: 'toile', needs: { branche: 2, fibre: 6 }, seconds: 16 },
-  // Une seule lentille pour deux outils : il faut choisir.
+  // Une lentille près du géant : il faut commencer par l'un des deux. L'autre attend loin à l'ouest.
   { makes: 'loupe', needs: { lentille: 1, branche: 1, fibre: 1 }, seconds: 9 },
   { makes: 'longuevue', needs: { lentille: 1, branche: 2, fibre: 1 }, seconds: 12 },
 ];

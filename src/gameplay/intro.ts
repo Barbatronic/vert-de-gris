@@ -36,6 +36,7 @@ export function campTopics(p: Progress): CampTopic[] {
   if (p.eco.insects < 1.6) list.push('insectes');
   else if (p.eco.birds < 1 && !p.placed.some((s) => s.kind === 'mangeoire')) list.push('oiseaux');
   if (p.eco.insects >= 1.6 && BANDS.some(([kind]) => !p.eco.met?.includes(kind))) list.push('bordure');
+  if (!p.album.some((page) => page.day === p.day)) list.push('peindre');
   if (p.places.length < PLACES.length) list.push('lumieres');
   return [...list, 'calme'];
 }

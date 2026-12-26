@@ -8,6 +8,8 @@ import { Player } from '../actors/player';
 import { Audio } from '../audio';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { CLEARING } from '../world/clearing';
+import { chronicle } from '../chronicle';
+import { findClue, mark, nameOfKind } from './clues';
 import { Beacons, PLACES, Place } from '../world/beacons';
 import { Camp } from '../world/camp';
 import { World } from '../world/world';
@@ -22,7 +24,7 @@ import { TREES, Tree, isTree } from './trees';
 import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlaceable, palm, removeAt, stow, transfer } from './inventory';
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
-  Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, nextPart, pickPlant, pullTuft,
+  Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
 import { BIRD_FOOD, SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
@@ -85,7 +87,7 @@ const AWARE = 17;
 /** La prairie avance par petits pas, en secondes. Un jour de jeu dure 12 minutes. */
 const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80;
 /** Gestes qui remplissent la malle. */
-const CARRIES = /^(sol-|cache-|butte-|abri-|oeil|roue-|engrenage-|bobine-)/;
+const CARRIES = /^(sol-|cache-|butte-|abri-|oeil|tete-|roue-|engrenage-|bobine-)/;
 /** Particules réservées aux plantes proches. */
 const PLANT_AURAS = 26;
 
@@ -147,6 +149,8 @@ export class Gameplay {
   /** L'écosystème a changé : le décor doit suivre. */
   private stale = true;
   private barren = 0;
+  /** Temps pendant lequel l'endroit peint se signale même hors champ. */
+  private pointing = 0;
   private auraSlots: { id: number; at: THREE.Vector3; power: number }[] = Array.from({ length: PLANT_AURAS }, () => ({ id: -1, at: new THREE.Vector3(), power: 0 }));
   private known: Target[] | null = null;
   private spots = new Map<number, THREE.Vector3>();
@@ -236,7 +240,13 @@ export class Gameplay {
     this.beacons = new Beacons(world);
     this.zone = new Zone(world);
     this.group.add(this.beacons.group, this.zone.group);
-    player.onCreak = () => audio.creak(progress.rust);
+    player.onCreak = () => audio.creak(Math.max(progress.rust, progress.grit * 0.8));
+    this.waterer.onTend = (i, what) => {
+      const { at } = this.beds[i];
+      this.puffs.emit(at, what === 'recolter' ? '#fff0c4' : '#7a5c40', 7, { size: 0.05, spread: 0.7, up: 1.1, gravity: 3 });
+      if (at.distanceTo(player.position) < 12) audio.plant();
+      chronicle.add(`L'arroseur ${what === 'recolter' ? 'récolte' : 'ressème'} la butte ${i + 1}`);
+    };
     world.grow(progress.eco);
     world.showLife(progress.eco, 0);
 
@@ -275,6 +285,7 @@ export class Gameplay {
     if (this.hovered || [this.target, this.pointed].some((t) => t?.key.startsWith('butte-'))) return;
     for (let i = beds.length - 1; i >= 0; i--) {
       if (!isLost(beds[i])) continue;
+      chronicle.add(`Butte ${i + 1} effacée : vide depuis ${BED_DAYS} jours`);
       const [view] = this.beds.splice(i, 1);
       view.mound.removeFromParent();
       view.material.dispose();
@@ -288,7 +299,7 @@ export class Gameplay {
   }
 
   /** Rien ne prend tout seul au milieu d'une butte. */
-  private readonly site: Site = {
+  readonly site: Site = {
     free: (x, z, tree) => this.world.site.free(x, z, tree) && this.progress.beds.every((b) => Math.hypot(b.x - x, b.z - z) > (tree ? 2.4 : 0.8)),
     shore: (x, z) => this.world.site.shore(x, z),
   };
@@ -648,6 +659,15 @@ export class Gameplay {
     const scene = { balance: balanceOf(progress.eco, progress.rules), butterflies: this.butterflies.count, birds: this.birds.count, rain: atmosphere.uRain.value, night: atmosphere.uNight.value, stiff: this.stiff };
     const notes = writeNotes(progress, scene, progress.survey);
     progress.survey = surveyOf(progress);
+    // En peignant, il remarque une chose, et la marque dans la prairie.
+    const { x, z } = this.player.position, clue = findClue(progress, { x, z, heading: this.player.heading }, this.site, Math.random());
+    mark(progress, clue);
+    this.pointing = 45;
+    if (clue) {
+      notes.unshift(clue.note);
+      notes.splice(4);
+      chronicle.add(`Aquarelle : ${clue.kind} (${clue.x.toFixed(0)}, ${clue.z.toFixed(0)})`);
+    }
     const { image, hour, sky } = this.painting!, id = `p${Date.now()}`;
     keepPage(progress.album, { id, day: progress.day, hour, sky, notes });
     void pictures.put(id, image);
@@ -886,6 +906,7 @@ export class Gameplay {
 
   /** La terre est revenue autour d'un lieu : il se réveille. */
   private awaken(place: Place) {
+    chronicle.add(`Lieu réveillé : ${place.id}`);
     this.progress.places.push(place.id);
     const at = this.onGround(place.x, place.z, 1);
     this.puffs.emit(at, '#ffe2a0', 26, { size: 0.07, spread: 2, up: 1.8, gravity: 1.2, life: 1.8 });
@@ -901,8 +922,11 @@ export class Gameplay {
       const at = this.onGround(place.x, place.z, 0), awake = progress.places.includes(place.id), more = { extra: 0.7, lift: 0.7, grab: 1.1 };
       if (!awake) {
         const back = readiness(progress, place) > 0.3;
-        offer(`lieu-${place.id}`, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label: back ? 'La terre revient… encore un peu' : 'Quelque chose dort ici. La terre est morte autour' });
-      } else if (place.kind === 'caisse' && !progress.taken.includes(place.id)) offer(`cache-${place.id}`, at, () => this.openCache(place), { ...more, cursor: 'malle', label: 'Ouvrir la caisse' });
+        const what = { pylone: "Pylône éteint. Il se rallumera quand du vert poussera à son pied", roue: 'Roue arrêtée. Il lui faut du vert tout autour', caisse: 'Caisse coincée dans la terre sèche. Il faut du vert autour', tete: 'Une machine endormie. Son œil est pris dans la terre sèche : il faut du vert autour' }[place.kind];
+        offer(`lieu-${place.id}`, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label: back ? 'La terre revient autour… encore un peu' : what });
+      } else if (place.kind === 'pylone') offer(`lieu-${place.id}`, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label: 'Pylône rallumé : ici, ni nuit ni vent sec' });
+      else if (place.kind === 'roue') offer(`lieu-${place.id}`, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label: "Roue remise en eau : les buttes sèchent moins vite" });
+      else if (place.kind === 'caisse' && !progress.taken.includes(place.id)) offer(`cache-${place.id}`, at, () => this.openCache(place), { ...more, cursor: 'malle', label: 'Ouvrir la caisse' });
     }
   }
 
@@ -915,6 +939,33 @@ export class Gameplay {
     if (left) this.layDown({ item, count: left });
     this.sendSeeds(item, this.onGround(place.x, place.z, 0.5), 4 - left, 0);
     this.murmur('cache');
+  }
+
+  /** Le vent sec : il file sur la terre morte, grippe les rouages, et tombe dès qu'on revient au vert. */
+  private blow(dt: number, dry: number) {
+    const { progress, player } = this, { uDust } = atmosphere, before = progress.grit;
+    const force = dry * (1 - atmosphere.uRain.value * 0.5);
+    uDust.value = damp(uDust.value, force, 1.6, dt);
+    if (this.pace > 1) progress.grit = 0;
+    else gritty(progress, dt, force);
+    player.grit = progress.grit;
+    if (before < 0.35 && progress.grit >= 0.35) this.advise('vent');
+    if (before < 0.75 && progress.grit >= 0.75) {
+      this.murmur('vent');
+      chronicle.add('Rouages grippés par le vent sec');
+    }
+    if (force > 0.4 && Math.random() < dt * 9 * progress.grit) {
+      const at = player.position.clone();
+      at.y += 0.5 + Math.random() * 0.6;
+      this.puffs.emit(at, '#b08a58', 1, { size: 0.045, spread: 0.7, up: 0.5, gravity: 1.5, life: 0.7 });
+    }
+  }
+
+  /** L'endroit remarqué en peignant, tant que la marque tient. */
+  get clueSpot(): { at: THREE.Vector3; text: string; fresh: boolean } | null {
+    const { clue } = this.progress;
+    if (!clue || this.reading || this.player.sitting) return null;
+    return { at: this.onGround(clue.x, clue.z, 0), text: clue.sign, fresh: this.pointing > 0 };
   }
 
   private feed() {
@@ -948,9 +999,15 @@ export class Gameplay {
     if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
       const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter((s) => s.food).length, beds: progress.beds.filter(isRipe).length, field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
       const buzzing = eco.insects, met = new Set(eco.met);
+      chronicle.now = `J${progress.day} ${this.hour.toFixed(1)}h`;
+      const before = eco.plants.filter((w) => w.kind !== 'herbe' && !w.dead);
       const sprouts = stepEco(eco, this.ecoClock / DAY_SECONDS, rules, Math.random, this.site, around);
       this.ecoClock = 0;
       this.stale = true;
+      const alive = new Set(eco.plants);
+      for (const w of before) if (!alive.has(w) || w.dead) chronicle.add(`${nameOfKind(w.kind)} n° ${w.id} : ${w.dead ? 'arbre mort' : w.g <= 0 ? 'morte, terre trop sèche' : 'morte de vieillesse'} (${w.x.toFixed(0)}, ${w.z.toFixed(0)})`);
+      for (const k of eco.met!) if (met.size && !met.has(k)) chronicle.add(`Nouvelle espèce : ${nameOfKind(k)}`);
+      for (const s of sprouts) if (s.kind !== 'herbe') chronicle.add(`${nameOfKind(s.kind)} germe (${s.by}) (${s.x.toFixed(0)}, ${s.z.toFixed(0)})`);
       if (buzzing < 1.6 && eco.insects >= 1.6) this.murmur('insectes');
       if (eco.insects > 3 && eco.birds < 1 && !progress.placed.some((s) => s.kind === 'mangeoire')) this.advise('graines');
       if (met.size && eco.met!.some((k) => !met.has(k))) this.advise('nouvelle');
@@ -974,7 +1031,7 @@ export class Gameplay {
     this.world.showLife(eco, this.pace > 1 ? dt * 5 : dt);
 
     if (this.frozen) {
-      this.beacons.update(dt, time, progress.places, this.player.position);
+      this.beacons.update(dt, time, progress.places, progress.taken, this.player.position);
       return;
     }
 
@@ -993,19 +1050,32 @@ export class Gameplay {
     }
 
     // La terre morte : le coffre n'aime pas ça.
-    this.barren = dryness(progress, this.player.position.x, this.player.position.z) > 0.8 ? this.barren + dt : 0;
+    const parched = dryness(progress, this.player.position.x, this.player.position.z);
+    this.barren = parched > 0.8 ? this.barren + dt : 0;
+    this.blow(dt, parched);
     if (this.barren > 2.5) this.advise('sterile');
     const low = progress.lamp;
     this.dry = damp(this.dry, dryness(progress, this.companion.position.x, this.companion.position.z), 2.5, dt);
     tick(progress, dt * this.pace, atmosphere.uNight.value, atmosphere.uRain.value, this.dry, this.pace > 1 || underLight(progress, this.companion.position.x, this.companion.position.z));
-    this.beacons.update(dt, time, progress.places, this.player.position);
+    this.beacons.update(dt, time, progress.places, progress.taken, this.player.position);
     if (this.dry > 0.5 && !progress.asleep && ((low >= 0.5 && progress.lamp < 0.5) || (low >= 0.25 && progress.lamp < 0.25))) this.murmur('retour');
     if (progress.asleep !== this.dozing) {
+      chronicle.add(progress.asleep ? 'La malle s\'endort' : 'La malle se réveille');
       this.dozing = progress.asleep;
       this.speech = null;
       this.murmur(this.dozing ? 'dodo' : 'reveil');
     }
     if (time > 5) this.advise('debut');
+    if (progress.clue) {
+      this.pointing -= dt;
+      // Deux jours après, ou une fois sur place, la marque s'efface.
+      const { x, z, day } = progress.clue, p = this.player.position;
+      if (day < progress.day - 1 || Math.hypot(x - p.x, z - p.z) < 2.2) {
+        progress.clue = null;
+        this.audio.pick(1);
+      }
+    }
+    if (time > 240 && parched < 0.1 && progress.learned > 6 && !progress.album.some((page) => page.day === progress.day)) this.advise('peindre');
     if (time > this.nextCensus) {
       this.nextCensus = time + 20;
       if (progress.herbier.candeline && balanceOf(eco, rules).excess > 0.6) this.advise('monotone');
@@ -1184,7 +1254,12 @@ export class Gameplay {
     }
   }
 
-  // --- Trouvaille : la lentille ---
+  // --- Trouvailles : les deux lentilles ---
+
+  /** L'œil lointain reste pris dans la croûte tant que le vert n'est pas revenu autour. */
+  private freed(id: string) {
+    return id !== 'tete-ouest' || this.progress.places.includes(id);
+  }
 
   private scatterFinds() {
     const lay = (id: string, item: Item, at: THREE.Vector3, rot: [number, number, number], scale: number) => {
@@ -1195,22 +1270,24 @@ export class Gameplay {
       this.finds.push({ id, item, mesh, at });
       this.group.add(mesh);
     };
-    // Tête d'une machine éteinte, loin dans la terre sèche : son œil fera une lentille.
-    const { x, z, turn } = CLEARING.deadHead, y = this.world.groundAt(x, z);
-    const b = new MeshBuilder();
-    b.cylinder(0.95, 0.95, 1.9, 9, '#8a7350', { at: [0, 0.35, 0], rot: [0.3, 0, Math.PI / 2 + 0.25] });
-    for (const s of [-1, 1]) b.cylinder(1.02, 1.02, 0.24, 9, '#a39878', { at: [s * 0.86, 0.35 + s * 0.22, 0], rot: [0.3, 0, Math.PI / 2 + 0.25] });
-    b.box(1.35, 0.62, 0.3, '#2e2f32', { at: [0, 0.55, 0.86], rot: [-0.15, 0, 0.25] }).box(1.5, 0.16, 0.5, '#74503a', { at: [-0.1, 0.95, 0.88], rot: [0.2, 0, 0.25] });
-    b.cylinder(0.24, 0.24, 0.1, 8, '#1a1a1c', { at: [-0.36, 0.44, 1.03], rot: [Math.PI / 2, 0, 0] });
-    b.tube([[-1.1, 0.3, -0.3], [-2.1, 0.5, 0.2], [-2.7, -0.2, 0.6]], 0.1, '#4b4a48', 8, 5);
-    const head = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.55, grain: 0.24 }));
-    head.position.set(x, y - 0.05, z);
-    head.rotation.y = turn;
-    head.castShadow = head.receiveShadow = true;
-    this.group.add(head);
-    this.world.block({ x, z, r: 1.05 });
-    head.updateMatrixWorld();
-    lay('oeil', 'lentille', head.localToWorld(new THREE.Vector3(0.3, 0.63, 1.08)), [0, turn, 0.2], 1.5);
+    // Têtes de machines éteintes, dans la terre sèche : leur œil fera une lentille.
+    for (const [id, { x, z, turn }] of [['oeil', CLEARING.deadHead], ['tete-ouest', CLEARING.farHead]] as const) {
+      const y = this.world.groundAt(x, z);
+      const b = new MeshBuilder();
+      b.cylinder(0.95, 0.95, 1.9, 9, '#8a7350', { at: [0, 0.35, 0], rot: [0.3, 0, Math.PI / 2 + 0.25] });
+      for (const s of [-1, 1]) b.cylinder(1.02, 1.02, 0.24, 9, '#a39878', { at: [s * 0.86, 0.35 + s * 0.22, 0], rot: [0.3, 0, Math.PI / 2 + 0.25] });
+      b.box(1.35, 0.62, 0.3, '#2e2f32', { at: [0, 0.55, 0.86], rot: [-0.15, 0, 0.25] }).box(1.5, 0.16, 0.5, '#74503a', { at: [-0.1, 0.95, 0.88], rot: [0.2, 0, 0.25] });
+      b.cylinder(0.24, 0.24, 0.1, 8, '#1a1a1c', { at: [-0.36, 0.44, 1.03], rot: [Math.PI / 2, 0, 0] });
+      b.tube([[-1.1, 0.3, -0.3], [-2.1, 0.5, 0.2], [-2.7, -0.2, 0.6]], 0.1, '#4b4a48', 8, 5);
+      const head = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.55, grain: 0.24 }));
+      head.position.set(x, y - 0.05, z);
+      head.rotation.y = turn;
+      head.castShadow = head.receiveShadow = true;
+      this.group.add(head);
+      this.world.block({ x, z, r: 1.05 });
+      head.updateMatrixWorld();
+      lay(id, 'lentille', head.localToWorld(new THREE.Vector3(0.3, 0.63, 1.08)), [0, turn, 0.2], 1.5);
+    }
   }
 
   // --- Le camp et la rouille ---
@@ -1228,7 +1305,8 @@ export class Gameplay {
       this.puffs.emit(camp.corners[2], '#dbe8ec', 1, { size: 0.035, spread: 0.06, up: 0, gravity: 7, life: 0.8 });
     }
     weather(progress, this.frozen ? 0 : dt * Math.min(8, this.pace), rain, sheltered);
-    player.rust = companion.rust = progress.rust;
+    player.rust = progress.rust;
+    companion.rust = Math.max(progress.rust, progress.grit * 0.6);
     player.nestled = sheltered;
     if (progress.rust > 0.3 && !this.reading && time > this.nextCreak) {
       this.nextCreak = time + 4 + Math.random() * 7;
@@ -1445,7 +1523,7 @@ export class Gameplay {
       view.mound.scale.y = (0.55 + bed.soil * 0.45) * (0.12 + left * 0.88);
     });
     this.settleBeds();
-    this.waterer.update(dt, time, progress);
+    this.waterer.update(dt, time, progress, this.pace > 1);
 
     // Un champ épuisé ternit l'herbe tout autour.
     this.blight = damp(this.blight, clamp((1 - fieldHealth(progress)) * 1.5), 0.8, dt);
@@ -1504,7 +1582,7 @@ export class Gameplay {
     if (!progress.camp.hatch) put(this.camp.hatchMouth, true, 0.35, 0.8, false);
     if (!progress.camp.tent && progress.bag[HAND]?.item === 'toile') put(this.camp.tentAt, true, 0.9, 1.6, true);
     put(this.camp.tentAt, held !== 'toile' && !this.player.sitting, 0.2, 0.7);
-    for (const f of this.finds) put(f.at, f.mesh.visible, f.item === 'lentille' ? 0.9 : 0.22, f.item === 'lentille' ? 1.4 : 0.6, f.item === 'lentille');
+    for (const f of this.finds) put(f.at, f.mesh.visible && this.freed(f.id), f.item === 'lentille' ? 0.9 : 0.22, f.item === 'lentille' ? 1.4 : 0.6, f.item === 'lentille');
     // Repère du clic : quelques grains qui restent jusqu'à l'arrivée.
     if (this.destination) this.marker.copy(this.destination);
     const here = this.destination ? 1.7 : 0;
@@ -1573,6 +1651,7 @@ export class Gameplay {
     this.offerPlaces(offer);
     this.ground.forEach((g) => offer(`sol-${g.mesh.id}`, g.mesh.position, () => this.pickUp(g), { light: glows(g.drop.item), label: `Ramasser : ${ITEMS[g.drop.item].name.toLowerCase()}` }));
     if (progress.machines && nextPart(progress)) offer('arroseur', this.waterer.position, () => this.repair(), { lift: 0.6, extra: 0.3, label: `Monter : ${ITEMS[nextPart(progress)!].name.toLowerCase()}` });
+    else offer('arroseur', this.waterer.position, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.6, grab: 0.9, label: isRepaired(progress) ? (progress.camp.hatch ? 'Arroseur : il arrose, récolte et ressème les buttes. Tout va dans le grand coffre' : 'Arroseur : il arrose. Pour récolter, il lui faut le ventre du géant ouvert') : `Petit robot en panne : ${progress.fitted.length} pièce${progress.fitted.length > 1 ? 's' : ''} sur 3` });
     this.beds.forEach((view, i) => {
       const bed = progress.beds[i];
       if (isRipe(bed)) offer(`butte-${i}`, view.at, () => {
@@ -1608,7 +1687,7 @@ export class Gameplay {
     if (!camp.tent && held === 'toile') offer('toile', this.camp.tentAt, () => this.pitchTent(), { lift: 0.4, extra: 1.2, grab: 1.6, label: 'Tendre la voile ici' });
     else offer('camp', this.camp.tentAt, () => this.settle(), { lift: 0.4, extra: 0.6, grab: 1.7, handsFree: true, cursor: 'assis', label: "S'installer au camp" });
     for (const find of this.finds) {
-      if (!progress.taken.includes(find.id)) offer(find.id, find.at, () => this.gatherFind(find), { label: `Ramasser : ${ITEMS[find.item].name.toLowerCase()}`, extra: find.item === 'lentille' ? 0.5 : 0 });
+      if (!progress.taken.includes(find.id) && this.freed(find.id)) offer(find.id, find.at, () => this.gatherFind(find), { label: `Ramasser : ${ITEMS[find.item].name.toLowerCase()}`, extra: find.item === 'lentille' ? 0.5 : 0 });
     }
     this.shelters.forEach((shelter, i) => {
       const { data, at } = shelter, name = ITEMS[data.kind].name.toLowerCase();
@@ -1707,6 +1786,8 @@ export class Gameplay {
     this.puffs.emit(at, '#ffd890', 9, { size: 0.05, spread: 1.6, up: 1.4, gravity: 5 });
     if (isRepaired(this.progress)) {
       this.audio.repaired();
+      chronicle.add('Arroseur réparé');
+      this.murmur('arroseur');
       this.companion.call();
       // Au loin, le géant l'a senti.
       this.world.sleeper.stir();

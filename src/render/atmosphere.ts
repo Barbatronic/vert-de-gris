@@ -21,6 +21,8 @@ export const atmosphere = {
   uWind: { value: 1 },
   uRain: { value: 0 },
   uWet: { value: 0 },
+  /** Vent sec autour du personnage, de 0 à 1. */
+  uDust: { value: 0 },
   uCover: { value: 0 },
   uSkyTop: { value: new THREE.Color() },
   /** Vie du sol, case par case. */

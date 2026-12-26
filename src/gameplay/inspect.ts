@@ -1,0 +1,68 @@
+/** L'envers du décor, en texte : sert au mode débogage de l'alpha. Aucun affichage ici. */
+import { HABITS, Plant, bandCells, balanceOf, driveOf, expected, inBand, isTreeKind, lifeAt, livingArea, nextKind, thirstOf, welcomes } from './eco';
+import { BED_DAYS, Bed, MAX_BEDS, Progress, Shelter, choreOf, dryness, isRepaired, readiness, readyForMachines } from './progress';
+import { nameOfKind } from './clues';
+import { isSpent, type Place } from '../world/beacons';
+import type { Site } from './eco';
+
+const pc = (x: number) => `${Math.round(x * 100)} %`;
+const n1 = (x: number) => x.toFixed(1);
+const at = (o: { x: number; z: number }) => `(${n1(o.x)}, ${n1(o.z)})`;
+
+export function inspectPlant(p: Progress, w: Plant): string[] {
+  const h = HABITS[w.kind], soil = lifeAt(p.eco, w.x, w.z), end = h.span * (0.7 + ((w.id * 7919) % 100) / 166);
+  const why = w.dead ? 'arbre mort' : w.g < 1 ? 'pas encore adulte' : !inBand(w.kind, w.x, w.z) ? 'hors de sa bande : ne se ressème pas ici' : `se ressème (${h.by})`;
+  return [
+    `${nameOfKind(w.kind)} n° ${w.id} ${at(w)}`,
+    `taille ${pc(w.g)}${w.cut ? ', coupée' : ''}, âge ${n1(w.age)} / ${n1(end)} j`,
+    `sol ${soil.toFixed(2)}, besoin ${h.soil}, soif ${pc(thirstOf(p.eco, w))}`,
+    soil < h.soil * 0.55 ? 'rapetisse : terre trop sèche' : why,
+    ...(h.tree ? [`bois ${pc(w.wood ?? 1)}`] : []),
+  ];
+}
+
+export const inspectBed = (p: Progress, b: Bed, i: number): string[] => [
+  `Butte ${i + 1} ${at(b)}`,
+  b.species ? `${nameOfKind(b.species)}, pousse ${pc(b.growth ?? 0)}` : `vide, ${b.next ? `se repose, puis ${nameOfKind(b.next).toLowerCase()}` : `s'efface dans ${n1(BED_DAYS - (b.idle ?? 0))} j`}`,
+  `terre ${pc(b.soil)}, eau ${pc(b.water)}`,
+  `arroseur : ${isRepaired(p) ? (choreOf(p, b) ?? 'rien à faire') : 'en panne'}`,
+];
+
+export const inspectPlace = (p: Progress, place: Place): string[] => [
+  `${place.id} ${at(place)}`,
+  p.places.includes(place.id) ? `réveillé${isSpent(place, p.places, p.taken) ? ', lumière éteinte' : ''}` : `endormi, terre ${pc(readiness(p, place))}`,
+];
+
+export const inspectShelter = (s: Shelter): string[] => [`${s.kind} ${at(s)}`, s.food ? `${s.food.count} × ${nameOfKind(s.food.species)}` : 'vide'];
+
+/** Pourquoi la prochaine espèce n'est pas encore là. */
+export function inspectNext(p: Progress, site: Site): string {
+  const { eco, rules } = p, kind = expected(eco);
+  if (!kind) return 'toutes venues';
+  const { insects = 0, birds = 0 } = HABITS[kind].after ?? {}, { ready } = bandCells(eco, kind, rules, site), why: string[] = [];
+  if (!welcomes(eco, kind, rules)) {
+    if (eco.insects < insects * rules.picky) why.push(`insectes ${n1(eco.insects)}/${n1(insects * rules.picky)}`);
+    if (eco.birds < birds * rules.picky) why.push(`oiseaux ${n1(eco.birds)}/${n1(birds * rules.picky)}`);
+  }
+  if (!ready.length) why.push('pas de bonne terre dans sa bande');
+  if (!nextKind(eco, rules)) why.push(`pause, ${n1((eco.age ?? 0) - (eco.news ?? 0))} j depuis la dernière`);
+  return `${nameOfKind(kind)} : ${why.length ? why.join(', ') : `peut arriver (${ready.length} cases)`}${eco.wish ? ', endroit peint' : ''}`;
+}
+
+export function inspectWorld(p: Progress, here: { x: number; z: number }, site: Site): string[] {
+  const { eco, rules } = p, b = balanceOf(eco, rules);
+  const counts = new Map<string, number>();
+  for (const w of eco.plants) if (!w.dead) counts.set(nameOfKind(w.kind), (counts.get(nameOfKind(w.kind)) ?? 0) + 1);
+  return [
+    `équilibre ${pc(b.total)} (bascule ${pc(rules.tip)}), élan ${pc(driveOf(b.total, rules))}`,
+    `variété ${pc(b.variety)}, pollen ${pc(b.pollination)}, excès ${pc(b.excess)}`,
+    `vert ${Math.round(livingArea(eco))} m², insectes ${n1(eco.insects)}, oiseaux ${n1(eco.birds)}`,
+    `à venir : ${inspectNext(p, site)}`,
+    `ici ${at(here)} : sol ${lifeAt(eco, here.x, here.z).toFixed(2)}, sec ${pc(dryness(p, here.x, here.z))}`,
+    `rouille ${pc(p.rust)}, sable ${pc(p.grit)}, lanterne ${pc(p.lamp)}${p.asleep ? ' (endormie)' : ''}`,
+    `buttes ${p.beds.length}/${MAX_BEDS}, arroseur ${isRepaired(p) ? 'réparé' : `${p.fitted.length}/3${p.machines ? '' : readyForMachines(p) ? '' : ' (pièces pas encore visibles)'}`}`,
+    [...counts].map(([k, n]) => `${k} ${n}`).join(', '),
+  ];
+}
+
+export const isFlower = (w: Plant) => w.kind !== 'herbe' && !isTreeKind(w.kind);

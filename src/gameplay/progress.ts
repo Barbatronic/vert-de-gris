@@ -4,12 +4,13 @@
  */
 import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
-import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, useOne } from './inventory';
+import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
 import { HAVEN, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
 import type { Animal } from './fauna';
 import type { Link, Survey, Topic } from './field-notes';
 import { Page } from './album';
+import type { Clue } from './clues';
 import type { Tree } from './trees';
 import { PLACES } from '../world/beacons';
 import { SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
@@ -35,6 +36,8 @@ export interface Bed {
   water: number;
   /** Jours passés sans rien porter. */
   idle?: number;
+  /** Graine que l'arroseur garde de côté pour ressemer ici, une fois la terre reposée. */
+  next?: Species;
 }
 
 /** 0 inconnue, 1 dessinée, 2 cueillie (en couleurs), 3 cultivée (usage compris). */
@@ -82,6 +85,10 @@ export interface Progress {
   chest: Bag;
   /** Rouille, de 0 à 1. Le compagnon l'avoue ; lui trouve des excuses. */
   rust: number;
+  /** Sable du vent sec dans les rouages, de 0 à 1. Il part vite dans le vert. */
+  grit: number;
+  /** Ce que la dernière aquarelle a fait remarquer. */
+  clue: Clue | null;
   /** Jours écoulés, à partir de 1. */
   day: number;
   /** Où en est le début de l'histoire. */
@@ -124,6 +131,8 @@ export const newProgress = (): Progress => ({
   camp: { hatch: false, tent: false },
   chest: Array.from({ length: CHEST_SLOTS }, () => null),
   rust: 0,
+  grit: 0,
+  clue: null,
   day: 1,
   intro: 'reveil',
   croquis: [],
@@ -156,7 +165,8 @@ export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, 
     bed.water = clamp(bed.water - (dt / 25) * (shaded ? 0.4 : 1) + (rain > 0.2 ? dt / 6 : 0));
     if (bed.growth === null || !bed.species) {
       bed.soil = clamp(bed.soil + dt / REST_SECONDS);
-      bed.idle = (bed.idle ?? 0) + dt / DAY_SECONDS;
+      // Une butte que l'arroseur laisse reposer n'est pas oubliée.
+      bed.idle = bed.next ? 0 : (bed.idle ?? 0) + dt / DAY_SECONDS;
       continue;
     }
     bed.idle = 0;
@@ -202,6 +212,18 @@ export const readyForMachines = (p: Progress) => p.eco.birds >= 1 && livingArea(
 export function weather(p: Progress, dt: number, rain: number, sheltered: boolean) {
   if (rain > 0.15 && !sheltered) p.rust = clamp(p.rust + (dt / 95) * rain);
   else p.rust = clamp(p.rust - dt / (sheltered ? 60 : 130));
+}
+
+/** Secondes de vent sec avant d'être grippé, et de vert pour s'en remettre. */
+const SEIZE_SECONDS = 8, CLEAN_SECONDS = 5;
+
+/** Le vent sec souffle sur la terre morte : il grippe vite, et finit par user pour de bon. */
+export function gritty(p: Progress, dt: number, dry: number) {
+  if (dry <= 0.3) p.grit = clamp(p.grit - dt / CLEAN_SECONDS);
+  else {
+    p.grit = clamp(p.grit + (dt / SEIZE_SECONDS) * dry);
+    if (p.grit >= 1) p.rust = clamp(p.rust + dt / 25);
+  }
 }
 
 /** Première rencontre : le personnage dessine la plante et la comprend. */
@@ -320,7 +342,38 @@ export function sow(p: Progress, index: number): boolean {
   if (bed.growth !== null || !species || !useOne(p.bag, SPECIES[species].seed)) return false;
   bed.species = species;
   bed.growth = 0;
+  // Le joueur a choisi autre chose : la graine gardée de côté rejoint le grand coffre.
+  if (bed.next) stash(p.chest, SPECIES[bed.next].seed);
+  delete bed.next;
   return true;
+}
+
+const yieldOf = (bed: Bed) => (bed.soil > 0.6 ? 3 : bed.soil > 0.25 ? 2 : 1);
+
+/** Ce que l'arroseur réparé peut faire de cette butte, à la place du joueur. */
+export function choreOf(p: Progress, bed: Bed): 'recolter' | 'ressemer' | 'arroser' | null {
+  if (bed.growth === null) return bed.next && bed.soil >= 0.9 ? 'ressemer' : null;
+  if (bed.growth < 1) return bed.water < 0.35 ? 'arroser' : null;
+  // Il ne touche qu'aux fleurs que le joueur a déjà cultivées lui-même, et range dans le grand coffre.
+  if (!bed.species || p.herbier[bed.species] < 3 || !p.camp.hatch) return null;
+  const spare = yieldOf(bed) - 1;
+  return spare && stash(p.chest.map((s) => s && { ...s }), SPECIES[bed.species].seed, spare) ? null : 'recolter';
+}
+
+/** Récolte vers le grand coffre en gardant une graine, ou ressème celle qu'il a gardée. */
+export function tend(p: Progress, bed: Bed): 'recolter' | 'ressemer' | null {
+  const chore = choreOf(p, bed);
+  if (chore === 'ressemer') {
+    Object.assign(bed, { species: bed.next, growth: 0, idle: 0 });
+    delete bed.next;
+  } else if (chore === 'recolter') {
+    const species = bed.species!, spare = yieldOf(bed) - 1;
+    if (spare) stash(p.chest, SPECIES[species].seed, spare);
+    bed.soil = clamp(bed.soil + infoOf(species).soil);
+    bed.growth = bed.species = null;
+    bed.next = species;
+  } else return null;
+  return chore;
 }
 
 export interface Harvest { species: Species; item: Item; seeds: number; spilled: number; inHand: number }
@@ -330,7 +383,7 @@ export function harvest(p: Progress, index: number, byHand = false): Harvest | n
   const bed = p.beds[index];
   if (!isRipe(bed) || !bed.species) return null;
   const species = bed.species, info = infoOf(species);
-  const seeds = bed.soil > 0.6 ? 3 : bed.soil > 0.25 ? 2 : 1;
+  const seeds = yieldOf(bed);
   const { inHand, left: spilled } = store(p, info.seed, seeds, byHand);
   p.herbier[species] = 3;
   bed.growth = bed.species = null;
