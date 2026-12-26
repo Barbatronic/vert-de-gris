@@ -144,6 +144,42 @@ export const FAUNA = {
     portrait: "Un hérivis. Des pointes sur tout le dos, un museau mouillé. Quand il a peur, il se referme. Quand il a compris qu'on ne bouge pas, il ressort le nez.",
     role: "Il sort le soir et ramasse les fruits tombés au pied des arbres et des buissons. S'il y en a un chez nous, c'est qu'on y mange bien.",
   },
+  ecureuil: {
+    family: 'bete', likes: ['veilleur'],
+    unknown: 'Une bête ?',
+    glimpse: "Un éclair roux, au pied d'un tronc. Puis plus haut. Puis plus rien.",
+    want: "Il faudrait marcher tout doucement, ou l'attendre assis.",
+    name: 'Écroureuil',
+    portrait: "Un écroureuil. Sa queue est un ressort, avec un écrou au bout, qu'il n'a jamais perdu. Il se redresse, il écoute, et il recommence.",
+    role: "Il vit dans la forêt de l'est. Il enterre des écaillons partout et il oublie où. C'est lui qui replante les arbres, sans le savoir.",
+  },
+  hibou: {
+    family: 'bete', likes: [],
+    unknown: 'Deux lumières ?',
+    glimpse: 'Deux ronds jaunes, en haut d\'un tronc cassé. Ils ont pivoté vers moi.',
+    want: "Il faudrait revenir la nuit, et s'approcher sans courir.",
+    name: 'Hiboulon',
+    portrait: "Un hiboulon. Sa tête tourne cran par cran, presque jusqu'au tour complet. Pas un bruit quand il s'envole. J'aimerais qu'on m'explique.",
+    role: "Il ne sort que la nuit et se pose sur les troncs cassés de la forêt. Il surveille tout, et il ne dit pas grand-chose.",
+  },
+  renard: {
+    family: 'bete', likes: ['roulemelle'],
+    unknown: 'Quelqu\'un nous suit ?',
+    glimpse: "Une forme couleur de rouille, loin derrière. Quand je me retourne, elle s'assoit.",
+    want: "Il faudrait s'asseoir et patienter. Ou tenir quelque chose qui sent bon.",
+    name: 'Rouenard',
+    portrait: "Un rouenard. Tout en rouille, sauf le bout de la queue. Il a une petite roue sur l'épaule. Il me regardait déjà avant que je le voie.",
+    role: "Il nous suit dans la forêt, toujours à la même distance. Pour une roulemelle, il oublie d'être prudent.",
+  },
+  cerf: {
+    family: 'bete', likes: [],
+    unknown: 'Une grande ombre ?',
+    glimpse: "Quelque chose de très haut, entre les troncs, dans la brume. J'ai cru que c'était une branche.",
+    want: "Il faudrait rester loin, sans bouger. Il ne vient qu'à l'aube, au soir ou dans le brouillard.",
+    name: 'Cervo',
+    portrait: "Un cervo. De la mousse sur le dos, et des bois en tube de cuivre où pendent deux vieux écrous. Quand il marche, on entend à peine tinter.",
+    role: "Il ne traverse que les forêts qui vont bien. S'il est revenu, c'est que quelque chose est vraiment réparé.",
+  },
 } as const satisfies Record<string, AnimalInfo>;
 
 export type Animal = keyof typeof FAUNA;
@@ -152,5 +188,7 @@ export const animalInfo = (a: Animal): AnimalInfo => FAUNA[a];
 export const INSECTS = ANIMALS.filter((a) => FAUNA[a].family === 'insecte');
 export const BIRDS = ANIMALS.filter((a) => FAUNA[a].family === 'oiseau');
 export const likes = (a: Animal, kind: Species | Tree) => animalInfo(a).likes.includes(kind);
+/** Les bêtes de la forêt de l'est. */
+export const FOREST: readonly Animal[] = ['ecureuil', 'hibou', 'renard', 'cerf'];
 /** L'oiseau de cet arbre ; pour des graines, c'est le gorge-rouille qui vient. */
 export const birdOf = (kind: Species | Tree): Animal => BIRDS.find((b) => likes(b, kind)) ?? 'oiseau';

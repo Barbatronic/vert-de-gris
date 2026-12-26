@@ -16,6 +16,9 @@ export const ITEMS = {
   framboulon: { name: 'Framboulon', text: "Une baie rose, vissée d'un quart de tour. À planter pour avoir un buisson, ou à laisser dans une mangeoire pour les gorge-rouilles.", stack: 9 },
   myrtivet: { name: 'Myrtivet', text: "Une baie bleue, ronde comme une tête de rivet. Les mésancles en raffolent. À planter à l'ombre d'un arbre.", stack: 9 },
   soudemure: { name: 'Soudemûre', text: "Une baie noire, en petites gouttes soudées. Les pinsondes l'adorent. Plantée au bord du vert, elle fait une bonne haie.", stack: 9 },
+  aimanite: { name: 'Aimanite', text: "Un champignon qui tire vers le métal. En main, il montre de quel côté chercher un câble ou un fusible. Se replante au pied d'un arbre.", stack: 9 },
+  roulemelle: { name: 'Roulemelle', text: "Un champignon plat qui tourne tout seul. Quelqu'un, dans la forêt, en raffole. Garde-la en main et assieds-toi.", stack: 9 },
+  chantournelle: { name: 'Chantournelle', text: "Un champignon qui luit. La lanterne en fait une très bonne lumière. Se replante au pied d'un arbre, même mort.", stack: 9 },
   billotte: { name: 'Billotte', text: "Le fruit du tôlier. À planter dans une bonne terre pour avoir un arbre, ou à laisser dans une mangeoire pour les gorge-rouilles.", stack: 9 },
   huilette: { name: 'Huilette', text: "Le fruit du laitonnier, plein d'une huile épaisse et sucrée. Les pinsondes en raffolent. Plantée, elle donne un arbre.", stack: 9 },
   boitelle: { name: 'Boîtelle', text: "Le fruit du chromeau : un petit boîtier bien fermé. Les mésancles savent l'ouvrir. Plantée, elle donne un arbre.", stack: 9 },
@@ -47,25 +50,33 @@ export const BAG_SLOTS = 8;
 /** Dernière case du tableau : la main du personnage. */
 export const HAND = BAG_SLOTS;
 
+/** Une rangée de plus par géant rejoint. Elles suivent la main dans le tableau : les cases d'avant gardent leur numéro. */
+export const ROW = 4, ROWS_MORE = 3;
+/** Agrandit la malle à `rows` rangées en plus. Elle ne rétrécit jamais. */
+export function enlarge(bag: Bag, rows: number) {
+  while (bag.length < BAG_SLOTS + 1 + Math.min(ROWS_MORE, rows) * ROW) bag.push(null);
+}
+
 export const newBag = (): Bag => Array.from({ length: BAG_SLOTS + 1 }, () => null);
 
 export const countOf = (bag: Bag, item: Item) => bag.reduce((sum, s) => sum + (s?.item === item ? s.count : 0), 0);
 
 /** Range dans la malle, jamais dans la main. Renvoie ce qui n'a pas trouvé de place. */
-export const add = (bag: Bag, item: Item, count = 1): number => fill(bag, BAG_SLOTS, item, count);
+export const add = (bag: Bag, item: Item, count = 1): number => fill(bag, item, count, HAND);
 
-/** Complète les piles semblables, puis les cases vides, parmi les `size` premières. */
-function fill(bag: Bag, size: number, item: Item, count: number): number {
+/** Complète les piles semblables, puis les cases vides, sauf la case `skip`. */
+function fill(bag: Bag, item: Item, count: number, skip = -1): number {
+  const size = bag.length;
   const max = ITEMS[item].stack;
   for (let i = 0; i < size && count > 0; i++) {
     const slot = bag[i];
-    if (slot?.item !== item || slot.count >= max) continue;
+    if (i === skip || slot?.item !== item || slot.count >= max) continue;
     const moved = Math.min(count, max - slot.count);
     slot.count += moved;
     count -= moved;
   }
   for (let i = 0; i < size && count > 0; i++) {
-    if (bag[i]) continue;
+    if (i === skip || bag[i]) continue;
     const moved = Math.min(count, max);
     bag[i] = { item, count: moved };
     count -= moved;
@@ -128,23 +139,29 @@ export function removeAt(bag: Bag, index: number): Stack | null {
 
 export const CHEST_SLOTS = 24;
 /** Le coffre suit la malle et la main dans la numérotation des cases. */
-export const CHEST = HAND + 1;
+export const CHEST = HAND + 1 + ROWS_MORE * ROW;
 
 /** Déplace entre malle, main et grand coffre, comme si tout n'était qu'un seul rangement. */
 export function transfer(bag: Bag, chest: Bag, from: number, to: number) {
-  const all = [...bag, ...chest];
+  // Une rangée pas encore gagnée n'existe pas.
+  const locked = (i: number) => i >= bag.length && i < CHEST;
+  if (locked(from) || locked(to)) return;
+  const all: Bag = [...bag, ...Array.from({ length: CHEST - bag.length }, () => null), ...chest];
   move(all, from, to);
-  all.forEach((stack, i) => (i < CHEST ? (bag[i] = stack) : (chest[i - CHEST] = stack)));
+  all.forEach((stack, i) => {
+    if (i >= CHEST) chest[i - CHEST] = stack;
+    else if (i < bag.length) bag[i] = stack;
+  });
 }
 
 /** Range dans le grand coffre, dans n'importe quelle case. Renvoie ce qui n'a pas tenu. */
-export const stash = (chest: Bag, item: Item, count = 1): number => fill(chest, chest.length, item, count);
+export const stash = (chest: Bag, item: Item, count = 1): number => fill(chest, item, count);
 
 /** Range une pile entière de l'autre côté, sans choisir la case. Renvoie ce qui n'a pas tenu. */
 export function stow(bag: Bag, chest: Bag, from: number): number {
   const source = from < CHEST ? bag : chest, index = from < CHEST ? from : from - CHEST, stack = source[index];
   if (!stack) return 0;
-  const left = from < CHEST ? fill(chest, chest.length, stack.item, stack.count) : add(bag, stack.item, stack.count);
+  const left = from < CHEST ? fill(chest, stack.item, stack.count) : add(bag, stack.item, stack.count);
   source[index] = left ? { ...stack, count: left } : null;
   return left;
 }

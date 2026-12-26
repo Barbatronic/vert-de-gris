@@ -127,6 +127,27 @@ export const SPECIES = {
     lamp: 'Rien. Mais son jus est sombre comme de l\'encre.',
     use: 'Trop grand. Une baie se plante en pleine terre.',
   },
+  aimanite: {
+    name: 'Aimanite', seed: 'aimanite', grow: 60, light: 0, soil: 0,
+    habitat: "Un chapeau rouge à points blancs, sur un pied tout droit. Elle tire un peu sur mes boutons. Mes vis aussi l'aiment bien.",
+    wild: "Dans la forêt de l'est, sur les vieux arbres, après la pluie. Tiens-la en main : elle penche vers les câbles et les fusibles perdus.",
+    lamp: 'Rien. Elle colle à la grille.',
+    use: "N'en veut pas. Il lui faut le pied d'un arbre, même mort.",
+  },
+  roulemelle: {
+    name: 'Roulemelle', seed: 'roulemelle', grow: 60, light: 0.12, soil: 0,
+    habitat: "Un grand chapeau plat, avec des billes tout autour du bord. Je l'ai fait tourner. Elle ne s'est arrêtée qu'au bout d'une minute.",
+    wild: "Dans la forêt de l'est, après la pluie. Son odeur porte loin. En main, elle attire le rouenard.",
+    lamp: 'Une toute petite lumière.',
+    use: "N'en veut pas. Il lui faut le pied d'un arbre, même mort.",
+  },
+  chantournelle: {
+    name: 'Chantournelle', seed: 'chantournelle', grow: 60, light: 0.5, soil: 0,
+    habitat: "Un cornet doré, tourné dans un seul copeau. Il est éclairé de l'intérieur. La nuit, on en voit de loin.",
+    wild: "Dans la forêt de l'est, après la pluie. Elle luit toute la nuit au pied des troncs.",
+    lamp: 'Une lumière chaude, plus forte que celle des diodelles.',
+    use: "N'en veut pas. Il lui faut le pied d'un arbre, même mort.",
+  },
 } as const satisfies Record<string, SpeciesInfo>;
 
 export type Species = keyof typeof SPECIES;
@@ -138,3 +159,10 @@ export const speciesOfSeed = (item: Item | undefined): Species | null => SPECIES
 export const BUSHES = ['framboulon', 'myrtivet', 'soudemure'] as const satisfies readonly Species[];
 export type Bush = (typeof BUSHES)[number];
 export const isBush = (kind: string): kind is Bush => BUSHES.includes(kind as Bush);
+
+/** Les champignons : ils sortent du bois après la pluie, vivent un jour ou deux, et nourrissent les arbres par en dessous. */
+export const MUSHROOMS = ['aimanite', 'roulemelle', 'chantournelle'] as const satisfies readonly Species[];
+export type Mushroom = (typeof MUSHROOMS)[number];
+export const isMushroom = (kind: string): kind is Mushroom => MUSHROOMS.includes(kind as Mushroom);
+/** Se cultive-t-elle sur une butte ? */
+export const fitsBed = (kind: string) => !isBush(kind) && !isMushroom(kind);

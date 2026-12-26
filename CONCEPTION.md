@@ -190,3 +190,22 @@ De temps en temps, une petite musique passe : piano feutré, ocarina, gouttes et
 ## Fluidité
 
 Seules les plantes visibles sont dessinées, les arbres lointains sont allégés, le sol est découpé en carreaux. Si les images tardent quand même, le jeu allège l'image cran par cran (`steady.ts`). F3 donne les images par seconde.
+
+## Quatre biomes, quatre caractères
+
+Idée d'Adrien : des lieux très marqués. Chacun a son relief, son herbe, sa lumière (`climate.ts`), son décor (`scenery.ts`) et sa règle (`NATURE` dans `eco.ts`).
+
+- **La maison** : la clairière, douce, sans excès.
+- **Le sud** : une plaine de blés hauts, dorée et chaude, avec de vieilles bottes de paille. Tout y pousse plus vite.
+- **L'ouest** : une lande rase, pâle, tachée de bruyère, avec des tôles dressées et des éoliennes qui tournent pour personne. Le vent sème plus loin, et le vent sec y grippe plus vite : les haies y servent vraiment.
+- **L'est** : la forêt. Grands fûts morts serrés, souches, troncs couchés, brume basse. La terre y sèche lentement.
+
+## La forêt : champignons et animaux
+
+Les champignons n'attendent rien de la terre : ils sortent au pied des arbres, même morts, après la pluie, et vivent un jour ou deux. Leurs fils nourrissent les arbres voisins, et luisent la nuit (`threads.ts`). L'aimanite montre les pièces perdues, la roulemelle attire le rouenard, la chantournelle nourrit la lanterne.
+
+Quatre bêtes (`forest-life.ts`) : l'écroureuil enterre des écaillons et en oublie ; le hiboulon veille la nuit sur les troncs cassés ; le rouenard suit de loin ; le cervo ne vient que si la forêt a repris, à l'aube, au soir ou dans le brouillard.
+
+## Rejoindre un géant
+
+Réveiller un géant ajoute une rangée à la malle (idée d'Adrien), et on peut ouvrir son coffre. La première fois, on y trouve ce qu'il gardait. Ensuite, les quatre coffres n'en font qu'un.

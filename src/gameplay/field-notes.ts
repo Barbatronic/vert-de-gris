@@ -7,7 +7,7 @@ import { Balance, countKind, isTreeKind, livingArea } from './eco';
 import { Progress, fieldHealth, isRepaired } from './progress';
 import { TREES, Tree } from './trees';
 import { PLACES } from '../world/beacons';
-import { SPECIES_NAMES, Species } from './species';
+import { Mushroom, SPECIES_NAMES, Species, isMushroom } from './species';
 
 /** Ce qu'il retient de sa dernière observation, pour comparer. */
 export interface Survey {
@@ -21,7 +21,9 @@ export interface Survey {
 /** Ce qui se passe autour au moment de l'observation. */
 export interface Scene { balance: Balance; butterflies: number; birds: number; rain: number; night: number; /** Rouille au moment où il s'est assis. */ stiff?: number }
 
-const ABSENCE: Record<Species, string> = {
+type Lasting = Exclude<Species, Mushroom>;
+
+const ABSENCE: Record<Lasting, string> = {
   lueur: 'Les nuits sont plus noires. Plus une seule ampoule allumée.',
   candeline: "L'herbe claire est restée vide. Il y avait du blanc, avant.",
   braisette: "Aucune tache orange au soleil. J'ai cherché longtemps.",
@@ -37,7 +39,7 @@ const ABSENCE: Record<Species, string> = {
   soudemure: "Au bord, plus de haie noire. Le vent est revenu.",
 };
 
-const RARE: Record<Species, string> = {
+const RARE: Record<Lasting, string> = {
   lueur: 'Il faut chercher pour trouver une diodelle, maintenant.',
   candeline: "Quelques points blancs dans l'herbe, pas plus.",
   braisette: "L'orange se fait rare.",
@@ -78,7 +80,8 @@ export function writeNotes(p: Progress, scene: Scene, before: Survey | null): st
   const worries: string[] = [], remarks: string[] = [];
 
   // On ne regrette que ce qu'on a connu.
-  const known = SPECIES_NAMES.filter((s) => p.herbier[s] > 0);
+  // Les champignons vont et viennent avec la pluie : leur absence ne dit rien.
+  const known = SPECIES_NAMES.filter((s): s is Lasting => !isMushroom(s) && p.herbier[s] > 0);
   for (const s of known) if (left[s] === 0) worries.push(ABSENCE[s]);
 
   // Jusqu'où va le vert : la mesure la plus honnête de l'équilibre.
@@ -175,6 +178,12 @@ export const ADVICE = {
   fruit: ["Il est lourd, ce fruit. En terre, il donnerait un arbre.", "Dans une mangeoire, un fruit appelle l'oiseau de son arbre. J'aimerais bien voir ça."],
   baie: ["Tes doigts ! Ils sont tout colorés. On dirait de la peinture.", "Garde ce jus pour ta boîte de couleurs. Tu dessineras avec.", "Dans une mangeoire, des baies feraient venir du monde."],
   haie: ["Tu sens ? Derrière ces buissons, le vent sec ne passe plus."],
+  foret: ["Il fait sombre, ici. Et ça sent la terre mouillée. Ça sentait comme ça, avant.", "Regarde tous ces vieux troncs. Morts, peut-être. Mais je crois que quelqu'un s'en sert encore."],
+  champignon: ["Ils sont sortis avec la pluie ! Hier, il n'y avait rien.", "Ils poussent sur le bois mort. Rien ne se perd, on dirait.", "Tu vois ces fils, la nuit ? Ils vont d'un arbre à l'autre. Je crois qu'ils se passent quelque chose."],
+  aimant: ["Il tire ta main ! Suis-le, pour voir."],
+  sudSec: ["Il fait bon, ici. J'ai le cuivre tout chaud.", "Quelqu'un avait tout moissonné. Il n'est jamais venu chercher ses bottes."],
+  ouestVent: ["Tiens-moi bien. Ça souffle, par ici !", "Ces hélices tournent encore. Elles n'ont personne à qui envoyer leur courant.", "Le vent sec est plus méchant ici qu'ailleurs. Une haie nous aiderait bien."],
+  souche: ["Au pied d'un arbre, tout contre. Même mort, ça lui ira."],
   route: ["Ici, ça tient tout seul, maintenant. Tu as vu ?", "Si on suivait les pylônes ? Le géant dit qu'il n'était pas le seul.", "Il y a trois routes. Au bout de chacune, j'ai cru voir une grande forme assise."],
   bord: ["Ce vent-là, je ne le connais pas. Il nous repousse.", "On n'ira pas plus loin par ici. Pas aujourd'hui."],
   tombe: ["Oh. Il ne tenait plus qu'à cette branche.", "La place est libre, maintenant. Si le vert revient, autre chose y poussera."],
@@ -186,6 +195,8 @@ export const ADVICE = {
   lentille: ["Oh. C'était son œil.", "Il n'y en a qu'une, par ici. Loupe ou longue-vue, il faudra commencer par l'une des deux."],
   rouille: ['Hiii… Pardon. Ma charnière prend l\'eau.', "Tu as grincé, toi aussi. Non ? J'ai dû mal entendre."],
   toile: ["Une voile tendue à l'épaule du géant, et on resterait au sec.", "Des cordes pendent encore, là-haut. Mon atelier sait faire une voile."],
+  rangee: ["Oh ! Son courant me fait quelque chose. J'ai plus de place qu'avant. Une rangée entière.", "Encore une rangée. À force, je vais porter la prairie.", "Une rangée de plus. Je crois que je ne grandirai plus, maintenant."],
+  coffres: ["C'est le même coffre que chez nous ! Ce qu'on pose ici, on le retrouve là-bas."],
   trappe: ["Oh… Il y a de la place, là-dedans. Bien plus que chez moi."],
   maison: ['Écoute la pluie. On est bien, ici.', "Ça ressemble à une maison, tu ne trouves pas ?"],
   assis: ["On s'en va déjà ? Tu n'avais pas fini ta page."],
