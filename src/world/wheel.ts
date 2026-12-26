@@ -34,6 +34,26 @@ function ribbon(points: THREE.Vector3[], width: number, from = 0) {
   return { geometry: g, end: far[far.length - 1] };
 }
 
+/** Eau qui avance le long de `aRun` jusqu'à `uReach` ; plus loin, un lit vide, ou rien. */
+const streamMaterial = (uReach: { value: number }, bed: boolean) => new THREE.ShaderMaterial({
+    uniforms: { ...atmosphere, uReach },
+    vertexShader: 'attribute vec2 aRun; varying vec2 vRun; varying vec3 vW; void main() { vRun = aRun; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      ${ATMOSPHERE_GLSL}
+      uniform float uReach; varying vec2 vRun; varying vec3 vW;
+      void main() {
+        float wet = smoothstep(uReach, uReach - 0.7, vRun.y);
+        vec2 p = floor(vec2(vRun.x * 3.0, vRun.y * 9.0)) / vec2(3.0, 9.0);
+        float flow = texture2D(uNoise, vec2(p.x * 0.09, p.y * 0.12 - uTime * 0.11)).r;
+        vec3 mud = vec3(0.085, 0.062, 0.04) * (0.6 + dot(uSunColor, vec3(0.35)));
+        vec3 stream = mix(vec3(0.05, 0.12, 0.13), uFogColor, 0.35 + 0.3 * flow) + uSunColor * smoothstep(0.62, 0.8, flow) * 0.28 * (1.0 - uCover);
+        ${bed ? '' : 'if (wet < 0.5) discard;'}
+        gl_FragColor = vec4(applyAir(mix(mud, stream, wet), vW), 1.0);
+      }
+    `,
+    side: THREE.DoubleSide,
+  });
+
 /**
  * La noria : ses godets puisent dans la mare, montent, et versent dans une gouttière qui mène aux buttes.
  * Rien ne la pousse : un petit robot tourne la manivelle. Sans son bras, tout est arrêté.
@@ -149,27 +169,7 @@ export class WaterWheel {
       }
     }
     solid(stones, this.group);
-    const water = (g: THREE.BufferGeometry, dry: boolean) => {
-      const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-        uniforms: { ...atmosphere, uReach: this.reach },
-        vertexShader: 'attribute vec2 aRun; varying vec2 vRun; varying vec3 vW; void main() { vRun = aRun; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-        fragmentShader: /* glsl */ `
-          ${ATMOSPHERE_GLSL}
-          uniform float uReach; varying vec2 vRun; varying vec3 vW;
-          void main() {
-            float wet = smoothstep(uReach, uReach - 0.7, vRun.y);
-            vec2 p = floor(vec2(vRun.x * 3.0, vRun.y * 9.0)) / vec2(3.0, 9.0);
-            float flow = texture2D(uNoise, vec2(p.x * 0.09, p.y * 0.12 - uTime * 0.11)).r;
-            vec3 bed = vec3(0.085, 0.062, 0.04) * (0.6 + dot(uSunColor, vec3(0.35)));
-            vec3 stream = mix(vec3(0.05, 0.12, 0.13), uFogColor, 0.35 + 0.3 * flow) + uSunColor * smoothstep(0.62, 0.8, flow) * 0.28 * (1.0 - uCover);
-            ${dry ? '' : 'if (wet < 0.5) discard;'}
-            gl_FragColor = vec4(applyAir(mix(bed, stream, wet), vW), 1.0);
-          }
-        `,
-        side: THREE.DoubleSide,
-      }));
-      this.group.add(mesh);
-    };
+    const water = (g: THREE.BufferGeometry, bed: boolean) => this.group.add(new THREE.Mesh(g, streamMaterial(this.reach, bed)));
     water(down.geometry, false);
     water(along.geometry, true);
     this.spout = spot([lip[0] + 0.05, lip[1] + 0.12]);

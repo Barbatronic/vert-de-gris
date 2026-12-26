@@ -22,6 +22,7 @@ export class Terrain {
   readonly colorMap: THREE.DataTexture;
   private heights = new Float32Array(N * N);
   private grass = new Float32Array(N * N);
+  private mown: number[] = [];
 
   constructor(seed: number) {
     const noise = createNoise(seed);
@@ -121,6 +122,21 @@ export class Terrain {
       mesh.receiveShadow = true;
       this.mesh.add(mesh);
     }
+  }
+
+  /** Coupe l'herbe autour des buttes, et la laisse repousser où il n'y en a plus. */
+  mow(beds: readonly { x: number; z: number }[]) {
+    const data = this.dataMap.image.data as unknown as Uint16Array, near = new Map<number, number>();
+    for (const { x, z } of beds) {
+      const gx = (x / WORLD_SIZE + 0.5) * CELLS, gz = (z / WORLD_SIZE + 0.5) * CELLS;
+      for (let j = Math.floor(gz) - 1; j <= gz + 2; j++) for (let i = Math.floor(gx) - 1; i <= gx + 2; i++) {
+        const k = j * N + i, keep = smoothstep(1.15, 1.75, Math.hypot(i - gx, j - gz));
+        if (this.grass[k] !== undefined) near.set(k, Math.min(near.get(k) ?? 1, keep));
+      }
+    }
+    for (const k of new Set([...this.mown, ...near.keys()])) data[k * 4 + 1] = THREE.DataUtils.toHalfFloat(this.grass[k] * (near.get(k) ?? 1));
+    this.mown = [...near.keys()];
+    this.dataMap.needsUpdate = true;
   }
 
   heightAt(x: number, z: number) {

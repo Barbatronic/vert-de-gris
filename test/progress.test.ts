@@ -31,7 +31,7 @@ describe('culture', () => {
     add(p.bag, 'graine');
     expect(sow(p, 0)).toBe(true);
     expect(harvest(p, 0)).toBeNull();
-    wait(p, 80);
+    wait(p, 180);
     expect(harvest(p, 0)?.seeds).toBe(3);
   });
 
@@ -40,7 +40,7 @@ describe('culture', () => {
     add(p.bag, 'graine', 1);
     for (let i = 0; i < 6; i++) {
       expect(sow(p, 0)).toBe(true);
-      wait(p, 230);
+      wait(p, 520);
       expect(isRipe(p.beds[0])).toBe(true);
       harvest(p, 0);
       expect(countOf(p.bag, 'graine')).toBeGreaterThan(0);
@@ -155,7 +155,7 @@ describe('plantes sauvages', () => {
 });
 
 describe('espèces au champ', () => {
-  const grow = (species: 'candeline' | 'songe' | 'crosse' | 'quenouille', night: number, seconds = 200) => {
+  const grow = (species: 'candeline' | 'songe' | 'crosse' | 'quenouille', night: number, seconds = 450) => {
     const p = newProgress();
     p.beds[0].soil = 0.4;
     p.bag[HAND] = { item: species, count: 1 };

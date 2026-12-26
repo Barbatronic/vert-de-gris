@@ -185,7 +185,7 @@ export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, 
     bed.idle = 0;
     const info = infoOf(bed.species);
     const hour = info.when === 'jour' ? 1 - night : info.when === 'nuit' ? night : 1;
-    const drink = bed.water > 0 ? 2.4 : info.thirsty ? 0.35 : 1;
+    const drink = bed.water > 0 ? 2.4 : info.thirsty ? 0.2 : 0.45;
     bed.growth = clamp(bed.growth + (dt / info.grow) * (0.35 + 0.65 * bed.soil) * drink * (0.06 + 0.94 * hour));
   }
 
@@ -214,7 +214,7 @@ export function dig(p: Progress, x: number, z: number): Soil {
   const answer = checkDig(p, x, z);
   if (answer !== 'ok') return answer;
   // L'herbe retournée se perd dans la butte.
-  p.eco.plants = p.eco.plants.filter((q) => q.kind !== 'herbe' || Math.hypot(q.x - x, q.z - z) >= 0.75);
+  p.eco.plants = p.eco.plants.filter((q) => q.kind !== 'herbe' || Math.hypot(q.x - x, q.z - z) >= 1.05);
   p.beds.push(newBed(x, z));
   return 'ok';
 }

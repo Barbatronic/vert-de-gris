@@ -1,3 +1,4 @@
+import { Mound } from './mound';
 import { SHEETS, Subject, isAnimal, campTopics, keepCroquis, keepInside, oneOf } from './intro';
 import { GEANTS, ROUTE, ATTENTE, CAMP, CUEILLIR, DANGER, DEJA_VU, DERNIERE, LAISSER, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
 import * as THREE from 'three';
@@ -96,7 +97,8 @@ const SURVEY_SECONDS = 15, SETTLE_SECONDS = 1.3;
 const THORNS_OPEN = [11, 14];
 /** Secondes pour démonter une mangeoire ou un gîte. */
 const DISMANTLE_SECONDS = 3;
-const RICH = new THREE.Color('#ffffff'), POOR = new THREE.Color('#d8d2c8'), SOIL = '#4a3524';
+/** Autour d'une butte, rien ne pousse de si près. */
+const BED_CLEAR = 1.05;
 
 const bounce = (t: number, long: number, high: number) => high * 4 * (t / long) * (1 - t / long);
 const inBag = (i: number) => i < CHEST && i !== HAND;
@@ -204,9 +206,8 @@ export class Gameplay {
   private ground: { mesh: THREE.Mesh; drop: Progress['dropped'][number] }[] = [];
   private auras: Auras;
   private heldItem: Item | null = null;
-  private beds: { at: THREE.Vector3; mound: THREE.Mesh; material: THREE.MeshLambertMaterial; species: Species | null; plant: Plant | null }[] = [];
+  private beds: { at: THREE.Vector3; mound: Mound; species: Species | null; plant: Plant | null }[] = [];
   private bedSpots: THREE.Vector3[] = [];
-  private moundShape: THREE.BufferGeometry;
   /** Terre morte sous les pieds, de 0 à 1. */
   private dry = 0;
   private dozing = false;
@@ -277,9 +278,6 @@ export class Gameplay {
     };
     this.group.add(this.insects.group, this.birds.group, this.hedgehog.group, this.pondLife.group, this.forestLife.group);
 
-    const mound = new MeshBuilder().ball(0.56, SOIL, { scale: [1, 0.3, 1] });
-    for (let i = 0; i < 5; i++) mound.ball(0.1, '#5a432e', { at: [Math.cos(i * 1.9) * 0.42, 0.08, Math.sin(i * 1.9) * 0.42] }, 0);
-    this.moundShape = mound.build();
     progress.beds.forEach((bed) => this.showBed(bed));
 
     this.waterer = new Waterer(world, this.puffs, this.bedSpots, CLEARING.garden.x + 3.1, CLEARING.garden.z - 1.5);
@@ -320,14 +318,15 @@ export class Gameplay {
 
   private showBed({ x, z }: { x: number; z: number }) {
     const i = this.beds.length, at = new THREE.Vector3(x, this.world.groundAt(x, z) + 0.02, z);
-    const material = styledMaterial({ grain: 0.26 });
-    const mesh = new THREE.Mesh(this.moundShape, material);
-    mesh.position.copy(at);
-    mesh.rotation.y = i * 1.3;
-    mesh.receiveShadow = mesh.castShadow = true;
-    this.beds.push({ at, mound: mesh, material, species: null, plant: null });
+    const mound = new Mound(at, i * 1.3);
+    this.group.add(mound.mesh);
+    this.beds.push({ at, mound, species: null, plant: null });
+    // Rien d'autre que la plante semée : l'herbe folle s'arrête au pied de la butte.
+    const { eco, beds } = this.progress;
+    eco.plants = eco.plants.filter((w) => w.kind !== 'herbe' || Math.hypot(w.x - x, w.z - z) > BED_CLEAR);
+    this.world.terrain.mow(beds);
+    this.stale = true;
     this.bedSpots.push(at);
-    this.group.add(mesh);
   }
 
   /** Les buttes oubliées s'affaissent, puis disparaissent. */
@@ -340,11 +339,11 @@ export class Gameplay {
       if (!isLost(beds[i])) continue;
       chronicle.add(`Butte ${i + 1} effacée : vide depuis ${BED_DAYS} jours`);
       const [view] = this.beds.splice(i, 1);
-      view.mound.removeFromParent();
-      view.material.dispose();
+      view.mound.dispose();
       this.puffs.emit(view.at, '#7a5c40', 8, { size: 0.07, spread: 1, up: 0.5 });
       this.bedSpots.splice(i, 1);
       beds.splice(i, 1);
+      this.world.terrain.mow(beds);
       this.waterer.forget();
       this.known = null;
       this.murmur('oubli');
@@ -353,7 +352,7 @@ export class Gameplay {
 
   /** Rien ne prend tout seul au milieu d'une butte. */
   readonly site: Site = {
-    free: (x, z, tree) => this.world.site.free(x, z, tree) && this.progress.beds.every((b) => Math.hypot(b.x - x, b.z - z) > (tree ? 2.4 : 0.8)),
+    free: (x, z, tree) => this.world.site.free(x, z, tree) && this.progress.beds.every((b) => Math.hypot(b.x - x, b.z - z) > (tree ? 2.4 : BED_CLEAR)),
     shore: (x, z) => this.world.site.shore(x, z),
   };
 
@@ -2120,16 +2119,15 @@ export class Gameplay {
         view.species = bed.species;
         view.plant = bed.species && createPlant(bed.species);
         if (view.plant) {
-          view.plant.group.position.copy(view.at).y += 0.12;
+          view.plant.group.position.copy(view.at).y += 0.09;
           view.plant.group.rotation.y = i * 2.4;
           this.group.add(view.plant.group);
         }
       }
-      if (bed.growth !== null) view.plant?.update(time, bed.growth, bed.soil);
-      view.material.color.copy(POOR).multiplyScalar(2.3).lerp(RICH, bed.soil).multiplyScalar(1 - bed.water * 0.35);
+      if (bed.growth !== null) view.plant?.update(time, bed.growth, bed.soil, Math.min(1, bed.water / 0.3));
       // Vide depuis longtemps, elle s'aplatit : c'est le signe qu'elle va se perdre.
       const left = 1 - clamp(((bed.idle ?? 0) - 1) / (BED_DAYS - 1));
-      view.mound.scale.y = (0.55 + bed.soil * 0.45) * (0.12 + left * 0.88);
+      view.mound.update(bed.soil, bed.water, left);
     });
     this.settleBeds();
     this.waterer.update(dt, time, progress, this.pace > 1);
@@ -2289,6 +2287,7 @@ export class Gameplay {
         this.audio.plant();
         this.puffs.emit(view.at, '#7a5c40', 5);
       }, { cursor: 'graine', label: `Semer sur la butte : ${SPECIES[seed!].name.toLowerCase()} (jusqu'à 3 graines)` });
+      if (bed.growth !== null && !isRipe(bed)) offer(`butte-${i}`, view.at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.15, label: `${SPECIES[bed.species!].name}, encore jeune. ${bed.water > 0.04 ? 'Sa terre a bu : ça pousse vite' : 'Sa terre est sèche : ça pousse lentement'}` });
     });
     if (seed && infoOf(seed).light && progress.lamp < 0.97) {
       offer('nourrir', this.companion.position, () => this.feed(), { lift: 0.7, grab: 0.9, takes: true, cursor: 'lueur', label: `nourrir la lanterne (${SPECIES[seed].name.toLowerCase()})` });

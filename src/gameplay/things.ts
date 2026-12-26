@@ -10,7 +10,6 @@ import { Part } from './progress';
 const RUST = '#8a5a3c', COPPER = '#c4783f', IRON = '#6b6964', STEM = '#5f7a3a', LEAF = '#7c9544';
 
 let metal: THREE.Material | undefined;
-let plantMaterial: THREE.Material | undefined;
 
 /** Pièces détachées, aussi reconnaissables dans l'herbe que montées sur un robot. */
 export function createPart(part: Part): THREE.Mesh {
@@ -250,10 +249,10 @@ export class GlowPlant {
   readonly group = new THREE.Group();
   private bulb: THREE.Mesh;
   private glow = new THREE.MeshBasicMaterial({ fog: false });
+  private leaves = styledMaterial({ foliage: true, flutter: false, grain: 0.05 });
   private seed = Math.random() * 10;
 
   constructor() {
-    plantMaterial ??= styledMaterial({ foliage: true, flutter: false, grain: 0.05 });
     const b = new MeshBuilder();
     b.tube([[0, -0.05, 0], [0.03, 0.35, 0], [0.12, 0.62, 0.02], [0.3, 0.68, 0.05]], 0.022, STEM, 8, 4);
     for (let i = 0; i < 5; i++) {
@@ -261,7 +260,7 @@ export class GlowPlant {
       b.box(0.3, 0.018, 0.12, i % 2 ? LEAF : STEM, { at: [Math.cos(a) * r, 0.1 + (i % 3) * 0.05, Math.sin(a) * r], rot: [0, -a, 0.45] });
     }
     b.cylinder(0.02, 0.075, 0.07, 5, STEM, { at: [0.31, 0.63, 0.05] });
-    const plant = new THREE.Mesh(b.build(), plantMaterial);
+    const plant = new THREE.Mesh(b.build(), this.leaves);
     plant.castShadow = plant.receiveShadow = true;
     this.bulb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.1, 0).scale(0.85, 1.15, 0.85), this.glow);
     this.bulb.position.set(0.31, 0.53, 0.05);
@@ -269,7 +268,8 @@ export class GlowPlant {
   }
 
   /** `growth` et `vigor` de 0 à 1. */
-  update(time: number, growth: number, vigor = 1) {
+  update(time: number, growth: number, vigor = 1, fresh?: number) {
+    if (fresh !== undefined) this.leaves.color.lerpColors(THIRSTY, LUSH, fresh);
     const size = lerp(0.16, 1, Math.sqrt(growth)) * lerp(0.6, 1, vigor);
     this.group.scale.setScalar(size);
     this.group.rotation.z = Math.sin(time * 1.1 + this.seed) * 0.05;
@@ -281,23 +281,27 @@ export class GlowPlant {
   }
 }
 
-export interface Plant { group: THREE.Group; update: (time: number, growth: number, vigor?: number) => void }
+export interface Plant { group: THREE.Group; /** `fresh` : 0 assoiffée, 1 bien arrosée ; sans lui, couleur ordinaire. */ update: (time: number, growth: number, vigor?: number, fresh?: number) => void }
+
+/** Assoiffée, une feuille tire sur le jaune ; arrosée, son vert devient plus vif. */
+const THIRSTY = new THREE.Color(1.02, 0.86, 0.66), LUSH = new THREE.Color(0.86, 1.32, 0.78);
 
 const shapes = new Map<Species, THREE.BufferGeometry>();
 
 /** Beau pied d'une espèce, qui grandit de 0 à 1. */
 export function createPlant(species: Species): Plant {
   if (species === 'lueur') return new GlowPlant();
-  plantMaterial ??= styledMaterial({ foliage: true, flutter: false, grain: 0.05 });
+  const material = styledMaterial({ foliage: true, flutter: false, grain: 0.05 });
   if (!shapes.has(species)) shapes.set(species, buildSpecies(species, true));
   const group = new THREE.Group();
-  const mesh = new THREE.Mesh(shapes.get(species)!, plantMaterial);
+  const mesh = new THREE.Mesh(shapes.get(species)!, material);
   mesh.castShadow = mesh.receiveShadow = true;
   group.add(mesh);
   const shift = Math.random() * 10, full = species === 'quenouille' ? 1 : 1.45;
   return {
     group,
-    update(time, growth, vigor = 1) {
+    update(time, growth, vigor = 1, fresh) {
+      if (fresh !== undefined) material.color.lerpColors(THIRSTY, LUSH, fresh);
       group.scale.setScalar(full * lerp(0.16, 1, Math.sqrt(growth)) * lerp(0.6, 1, vigor));
       group.rotation.z = Math.sin(time * 1.1 + shift) * 0.05;
     },
