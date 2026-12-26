@@ -1254,7 +1254,7 @@ export class Gameplay {
     const { progress } = this, here = this.player.position;
     for (const place of PLACES) {
       if (!isKnown(place, progress.places) || Math.hypot(place.x - here.x, place.z - here.z) > 45) continue;
-      const key = `lieu-${place.id}`, at = place.kind === 'roue' ? new THREE.Vector3(place.x, this.world.groundAt(place.x, place.z), place.z) : this.onGround(place.x, place.z, 0), awake = progress.places.includes(place.id), more = { extra: 0.7, lift: 0.7, grab: 1.1 };
+      const key = `lieu-${place.id}`, at = place.kind === 'roue' ? new THREE.Vector3(place.x, CLEARING.waterY, place.z) : this.onGround(place.x, place.z, 0), awake = progress.places.includes(place.id), more = { extra: 0.7, lift: 0.7, grab: 1.1 };
       const tell = (label: string) => offer(key, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label });
       if (place.kind === 'pylone') {
         if (awake) tell('Pylône réparé : ici, ni nuit ni vent sec');
@@ -1265,12 +1265,12 @@ export class Gameplay {
           else offer(key, at, () => this.mend(place), { ...more, label: 'Réparer le pylône (1 câble, 1 fusible)' });
         }
       } else if (place.kind === 'roue' && !awake) {
-        if (countOf(progress.bag, 'aube')) offer(key, at, () => this.mendWheel(place), { ...more, lift: 1.4, extra: 1.3, grab: 1.6, label: "Réparer la roue : remettre l'aube" });
-        else offer(key, at, () => {}, { ...more, lift: 1.4, grab: 1.6, ready: () => false, cursor: 'oeil', label: 'Roue à eau en panne. Il lui manque une aube : cherche au bord de la mare' });
+        if (countOf(progress.bag, 'aube')) offer(key, at, () => this.mendWheel(place), { ...more, lift: 0.95, extra: 1, grab: 1.5, label: 'Lui rendre son bras' });
+        else offer(key, at, () => {}, { ...more, lift: 0.95, extra: 1, grab: 1.5, ready: () => false, cursor: 'oeil', label: 'Petit robot en panne, près de sa roue. Il lui manque un bras : cherche au bord de la mare' });
       } else if (!awake) {
         const what = { roue: '', caisse: 'Caisse coincée dans la terre sèche. Il faut du vert autour', tete: 'Une machine endormie. Son œil est pris dans la terre sèche : il faut du vert autour' }[place.kind];
         tell(readiness(progress, place) > 0.3 ? 'La terre revient autour… encore un peu' : what);
-      } else if (place.kind === 'roue') offer(key, at, () => {}, { ...more, lift: 1.4, grab: 1.6, ready: () => false, cursor: 'oeil', label: 'Roue à eau : elle arrose les buttes au bord de la rigole' });
+      } else if (place.kind === 'roue') offer(key, at, () => {}, { ...more, lift: 0.95, extra: 1, grab: 1.5, ready: () => false, cursor: 'oeil', label: "Il tourne la manivelle : la roue monte l'eau pour les buttes au bord de la rigole" });
       else if (place.kind === 'caisse' && !progress.taken.includes(place.id)) offer(`cache-${place.id}`, at, () => this.openCache(place), { ...more, cursor: 'malle', label: 'Ouvrir la caisse' });
     }
     for (const giant of GIANTS.slice(1)) {
@@ -1297,12 +1297,12 @@ export class Gameplay {
     for (const place of PLACES) {
       if (progress.places.includes(place.id) || !near(place.x, place.z)) continue;
       const items = place.kind === 'roue' && blade ? (['aube'] as const) : place.kind === 'pylone' && whole && pylonState(progress, place.id) === 'a-reparer' ? REPAIR : null;
-      if (items) list.push({ key: place.id, at: new THREE.Vector3(place.x, this.world.groundAt(place.x, place.z) + (place.kind === 'roue' ? 3 : 2.5), place.z), items });
+      if (items) list.push({ key: place.id, at: new THREE.Vector3(place.x, place.kind === 'roue' ? CLEARING.waterY + 1.75 : this.world.groundAt(place.x, place.z) + 2.5, place.z), items });
     }
     return list;
   }
 
-  /** L'aube retrouve sa place : la roue grince, hésite, puis part. */
+  /** Il retrouve son bras : l'œil s'allume, la roue grince, hésite, puis part. */
   private mendWheel(place: Place) {
     if (!repairWheel(this.progress)) return;
     this.audio.craft();
@@ -1314,9 +1314,9 @@ export class Gameplay {
   /** L'eau tombe de la roue, et on l'entend de près. */
   private pourWheel(dt: number) {
     const { wheel } = this.world, p = this.player.position, far = Math.hypot(wheel.spout.x - p.x, wheel.spout.z - p.z);
-    wheel.update(dt, this.progress.places.includes('roue'));
+    wheel.update(dt, this.progress.places.includes('roue'), false, p);
     this.audio.stream = wheel.turning ? clamp(1 - (far - 2) / 13) : 0;
-    if (wheel.turning && far < 26 && Math.random() < dt * 20) this.puffs.emit(wheel.spout, '#dbeaee', 1, { size: 0.045, spread: 0.3, up: 0.25, gravity: 6, life: 0.5 });
+    if (wheel.turning && far < 26 && Math.random() < dt * 26) this.puffs.emit(wheel.flowing && Math.random() < 0.4 ? wheel.fall : wheel.spout, '#dbeaee', 1, { size: 0.045, spread: 0.3, up: 0.25, gravity: 6, life: 0.5 });
   }
 
   /** La mousse cède : ce qu'il gardait rejoint le grand coffre, que les quatre géants partagent. */
@@ -1869,8 +1869,8 @@ export class Gameplay {
       head.updateMatrixWorld();
       lay(id, 'lentille', head.localToWorld(new THREE.Vector3(0.3, 0.63, 1.08)), [0, turn, 0.2], 1.5);
     }
-    // L'aube de la roue, échouée au bord de la mare, du côté du potager.
-    const { pond } = CLEARING, away = Math.atan2(5.5 - pond.z, 5 - pond.x);
+    // Le bras du robot de la roue, échoué au bord de la mare, non loin de lui.
+    const { pond } = CLEARING, away = Math.atan2(5.5 - pond.z, 10.2 - pond.x);
     let far = pond.r - 1.5;
     while (far < 12 && this.world.groundAt(pond.x + Math.cos(away) * far, pond.z + Math.sin(away) * far) < CLEARING.waterY + 0.16) far += 0.15;
     lay('aube-roue', 'aube', this.onGround(pond.x + Math.cos(away) * far, pond.z + Math.sin(away) * far, 0.16), [0.5, 0.7, 0.35], 1.7);

@@ -3,7 +3,7 @@ import { CLIMB, FREE, PathGrid, WALL } from '@shared/path-grid';
 import { Quality } from '../settings';
 import { Eco, HABITS, Site } from '../gameplay/eco';
 import { createMotes, createShafts, createWater } from './air';
-import { CLEARING, GIANTS, Obstacle, PONDS, Pond, pondAt, toRill } from './clearing';
+import { CLEARING, GIANTS, Obstacle, PONDS, Pond, pondAt, toRill, underTrough } from './clearing';
 import { createGrass } from './grass';
 import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
@@ -141,6 +141,7 @@ export class World {
   readonly site: Site = {
     free: (x, z, tree) => {
       if (Math.hypot(x, z) > WALK_RADIUS - 2 || this.groundAt(x, z) < CLEARING.waterY + (tree ? 0.7 : -0.1)) return false;
+      if (underTrough(x, z)) return false;
       if (toRill(x, z) < (tree ? 1.8 : 0.5)) return false;
       const t = CLEARING.tent;
       if (Math.hypot(x - t.x, z - t.z) < (tree ? 5 : 1.5)) return false;

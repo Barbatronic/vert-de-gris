@@ -3,7 +3,7 @@ import { damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
-import { GIANTS, Giant, Obstacle, PYLONS, WHEEL } from './clearing';
+import { GIANTS, Giant, Obstacle, PYLONS, TROUGH, byWheel } from './clearing';
 import { LeafCloud } from './leaf-cloud';
 import { Terrain } from './terrain';
 
@@ -260,7 +260,7 @@ export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Ob
   b.tube([[cx - 1, cy + 0.2, cz], [cx - 2.4, cy - 2.3, cz - 0.5], [gx + 1, terrain.heightAt(gx + 1, gz) + 0.4, gz], [gx, terrain.heightAt(gx, gz) - 0.1, gz]], 0.05, DARK, 20, 4);
 
   // La roue à eau a son propre modèle ; ici, seulement la place qu'elle prend.
-  for (const s of [-0.95, 0, 0.95]) obstacles.push({ x: WHEEL.x + s, z: WHEEL.z, r: 0.72 });
+  for (let d = -1; d < TROUGH; d += 0.5) obstacles.push({ ...byWheel(d), r: d < 1.6 ? 0.6 : 0.32 });
 
   const mesh = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.9, grain: 0.22 }));
   mesh.castShadow = mesh.receiveShadow = true;

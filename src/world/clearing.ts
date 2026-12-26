@@ -22,10 +22,24 @@ export const CLEARING = {
   ] as [number, number][][],
 };
 
-/** Roue à eau, entre la mare et le potager. L'eau y monte par `INLET` et redescend par `RILL`, le long des vieilles buttes. */
-export const WHEEL = { x: 8.6, z: 6.2, turn: 0.12 };
-export const INLET: readonly (readonly [number, number])[] = [[9.5, 2.6], [9.2, 4], [9.35, 5.4], [9.5, 6.2]];
-export const RILL: readonly (readonly [number, number])[] = [[7.6, 6.2], [6.2, 6], [4.4, 6.15], [2.6, 6], [0.6, 6.3], [-1.6, 6.45], [-3.6, 6.2], [-5.2, 5.4]];
+/**
+ * La noria : une roue à godets, les pieds dans la mare. `turn` : de quel côté elle verse. Un petit robot tourne sa manivelle.
+ * L'eau monte dans les godets, file dans une gouttière de bois sur `TROUGH` mètres, puis dans `RILL`, le long des vieilles buttes.
+ */
+export const WHEEL = { x: 9.02, z: 0.88, turn: Math.atan2(-0.775, -0.632) };
+/** Un point du plan de la roue : `along` vers le potager, `aside` vers l'arrière. */
+export const byWheel = (along: number, aside = 0) => ({
+  x: WHEEL.x + Math.cos(WHEEL.turn) * along + Math.sin(WHEEL.turn) * aside,
+  z: WHEEL.z - Math.sin(WHEEL.turn) * along + Math.cos(WHEEL.turn) * aside,
+});
+export const TROUGH = 4.7;
+const mouth = byWheel(TROUGH + 0.25);
+export const RILL: readonly (readonly [number, number])[] = [[mouth.x, mouth.z], [5.2, 5.6], [4.2, 6.1], [2.6, 6], [0.6, 6.3], [-1.6, 6.45], [-3.6, 6.2], [-5.2, 5.4]];
+/** Est-on sous la gouttière, ou contre la roue ? */
+export function underTrough(x: number, z: number): boolean {
+  const dx = x - WHEEL.x, dz = z - WHEEL.z, along = dx * Math.cos(WHEEL.turn) - dz * Math.sin(WHEEL.turn), aside = dx * Math.sin(WHEEL.turn) + dz * Math.cos(WHEEL.turn);
+  return along > -2 && along < TROUGH + 0.3 && Math.abs(aside) < 1;
+}
 /** Distance à la rigole. */
 export function toRill(x: number, z: number): number {
   let best = Infinity;

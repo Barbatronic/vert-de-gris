@@ -16,9 +16,7 @@ const SEAT = 0.36;
  * Coins de la voile : x, hauteur au-dessus du campement, z. Un coin haut vers l'épaule du géant,
  * un autre vers le pylône, le dernier plus bas, tiré au sol par une corde.
  */
-const CORNERS: readonly [number, number, number][] = [[-8.35, 3.55, -4.05], [-12.35, 3.3, -3], [-9.3, 2.2, 1.6]];
-/** Piquet qui retient le coin bas. */
-const PEG: readonly [number, number] = [-8.95, 3.75];
+const CORNERS: readonly [number, number, number][] = [[-8.35, 3.55, -4.05], [-12.35, 3.3, -3], [-9.35, 1.45, 1.3]];
 
 /** Le camp au pied du géant : la trappe de son ventre et la voile tendue à côté. */
 export class Camp {
@@ -58,7 +56,10 @@ export class Camp {
     const foot = new THREE.Vector3(post.x, world.groundAt(post.x, post.z) - 0.3, post.z);
     const axis = foot.clone().addScaledVector(up, (toPylon.y + 0.55 - foot.y) / up.y);
     const pylon = axis.clone().add(toPylon.clone().sub(axis).setY(0).normalize().multiplyScalar(0.23));
-    const peg = new THREE.Vector3(PEG[0], world.groundAt(PEG[0], PEG[1]), PEG[1]);
+    // La corde du coin bas prolonge la voile en ligne droite : le piquet est là où cette ligne touche terre.
+    const pull = low.clone().sub(toGiant.clone().add(toPylon).multiplyScalar(0.5)).normalize(), peg = low.clone();
+    while (peg.y > world.groundAt(peg.x, peg.z) + 0.36 && peg.distanceTo(low) < 6) peg.addScaledVector(pull, 0.05);
+    peg.y = world.groundAt(peg.x, peg.z);
     const rope = (b: MeshBuilder, from: THREE.Vector3, to: THREE.Vector3, slack: number, r = 0.022) =>
       b.tube([from.toArray(), from.clone().lerp(to, 0.5).setY((from.y + to.y) / 2 - slack).toArray(), to.toArray()], r, ROPE, 8, 4);
     const stake = (b: MeshBuilder) => b.cylinder(0.045, 0.065, 0.6, 5, WOOD, { at: [peg.x, peg.y + 0.18, peg.z], rot: [0.42, 0, 0.1] });

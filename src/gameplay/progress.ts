@@ -319,7 +319,7 @@ export function pylonState(p: Progress, id: string): PylonState {
   return prev && !p.places.includes(prev) ? 'sans-courant' : 'a-reparer';
 }
 
-/** Remet l'aube manquante à la roue. Le jeu l'ajoute ensuite aux lieux réveillés. */
+/** Rend son bras au robot de la roue. Le jeu l'ajoute ensuite aux lieux réveillés. */
 export const repairWheel = (p: Progress): boolean => !p.places.includes('roue') && useOne(p.bag, 'aube');
 /** Jusqu'où la rigole abreuve, en mètres, et le niveau qu'elle maintient. */
 export const RILL_REACH = 2.3, RILL_WATER = 0.6;
