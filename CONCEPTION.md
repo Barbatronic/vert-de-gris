@@ -103,6 +103,10 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 
 Près du géant, il ne pousse que de l'herbe et des diodelles. Les autres espèces viennent une par une, dans un ordre fixe, chacune dans sa bande autour de lui, et seulement sur de la terre regagnée. Compter deux à trois jours de jeu entre deux espèces. Le joueur, lui, sème où il veut, mais hors de sa bande une plante ne se ressème pas. Ordre et distances : `BANDS` dans `src/gameplay/eco.ts`.
 
+## Observer les bêtes
+
+Dehors, insectes et oiseaux bougent et fuient. Sur un gîte ou une mangeoire garnie, ils se posent longtemps, presque sans bouger, et se laissent approcher en marchant. Seule une course les fait partir. Fabriquer ces abris, c'est se donner le temps de les observer et de les dessiner.
+
 ## Le début
 
 1. **Réveil** : une page, « Se réveiller », et une tache d'encre qui laisse apparaître la scène. On est assis dans la main du géant, face au petit jardin. On regarde, on se lève : la caméra tourne et découvre le géant. On se promène librement, temps arrêté. Peu après, il remue et un signe flotte au-dessus de lui : on va lui parler.
