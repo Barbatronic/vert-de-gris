@@ -99,6 +99,10 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 1. **Ambiance** : se promener avec le compagnon dans la clairière. *En cours de validation.*
 2. Première version jouable : une zone, trois plantes, un robot à réparer, un boss.
 
+## Les bandes
+
+Près du géant, il ne pousse que de l'herbe et des diodelles. Les autres espèces viennent une par une, dans un ordre fixe, chacune dans sa bande autour de lui, et seulement sur de la terre regagnée. Compter deux à trois jours de jeu entre deux espèces. Le joueur, lui, sème où il veut, mais hors de sa bande une plante ne se ressème pas. Ordre et distances : `BANDS` dans `src/gameplay/eco.ts`.
+
 ## Le début
 
 1. **Réveil** : une page, « Se réveiller », et une tache d'encre qui laisse apparaître la scène. On est assis dans la main du géant, face au petit jardin. On regarde, on se lève : la caméra tourne et découvre le géant. On se promène librement, temps arrêté. Peu après, il remue et un signe flotte au-dessus de lui : on va lui parler.
