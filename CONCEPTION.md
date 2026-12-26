@@ -171,7 +171,7 @@ Quand la clairière tient toute seule, le géant de la maison raconte les autres
 
 ## Qui mange qui
 
-Chaque fleur a ses insectes, chaque arbre son oiseau (`bestiary.ts`). Les fruits mûrissent en un jour et demi : on les plante, ou on les met dans une mangeoire pour appeler l'oiseau de cet arbre.
+Chaque fleur a ses insectes, chaque arbre son oiseau (`bestiary.ts`). Les fruits mûrissent en un jour et demi. Trop hauts pour lui, ils tombent quand il secoue l'arbre (idée d'Adrien), et on les ramasse au sol : on les plante, ou on les met dans une mangeoire pour appeler l'oiseau de cet arbre.
 
 Une mare par biome. Celle de la maison est en eau ; les autres se remplissent quand le vert revient autour. Grenrouilles et carpistons viennent avec les insectes, et en mangent ; les oiseaux aussi. Plus il y a d'insectes, plus il vient de bêtes pour les manger. Le hérivis sort le soir sous les arbres.
 

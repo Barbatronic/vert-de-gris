@@ -29,7 +29,7 @@ import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlacea
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
-  REPAIR, careOf, kindInHand, missingFor, pickFruit, pylonState, repairPylon, seedOf, wake, wokenBy,
+  REPAIR, careOf, kindInHand, missingFor, shakeFruit, FRUITS, pylonState, repairPylon, seedOf, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
 import { SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
@@ -91,6 +91,7 @@ const THORNS_OPEN = [11, 14];
 const DISMANTLE_SECONDS = 3;
 const RICH = new THREE.Color('#ffffff'), POOR = new THREE.Color('#d8d2c8'), SOIL = '#4a3524';
 
+const bounce = (t: number, long: number, high: number) => high * 4 * (t / long) * (1 - t / long);
 const glows = (item: Item) => (infoOf(speciesOfSeed(item) ?? 'crosse').light ?? 0) > 0;
 const pickFrom = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 /** Distance au-delà de laquelle une plante ne réagit plus au curseur. */
@@ -100,7 +101,7 @@ const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80;
 /** Hauteur où un insecte se pose, quand ce n'est pas celle des autres fleurs. */
 const PERCH_HEIGHT: Partial<Record<Wild['kind'], number>> = { ronce: 0.42, crosse: 0.4, edelvis: 0.4, tournevisol: 1.3, quenouille: 1.1 };
 /** Gestes qui remplissent la malle. */
-const CARRIES = /^(sol-|cable-|fusible-|fruit-|cache-|butte-|abri-|oeil|tete-|roue-|engrenage-|bobine-)/;
+const CARRIES = /^(sol-|cable-|fusible-|cache-|butte-|abri-|oeil|tete-|roue-|engrenage-|bobine-)/;
 /** Particules réservées aux plantes proches. */
 const PLANT_AURAS = 26;
 
@@ -159,6 +160,9 @@ export class Gameplay {
   private finds: { id: string; item: Item; mesh: THREE.Object3D; at: THREE.Vector3 }[] = [];
   private shelters: { data: Shelter; group: THREE.Group; seeds: THREE.Mesh; at: THREE.Vector3 }[] = [];
   private windfall = 40;
+  /** Arbre déjà poussé une fois : la seconde poussée vient toute seule. */
+  private pushing: Wild | null = null;
+  private dropping: { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; age: number; hits: number }[] = [];
   private wrecking: { shelter: Gameplay['shelters'][number]; left: number; beat: number } | null = null;
   private ecoClock = 0;
   /** L'écosystème a changé : le décor doit suivre. */
@@ -892,17 +896,63 @@ export class Gameplay {
     else this.advise('bois');
   }
 
-  /** Deux fruits : à planter, ou à laisser dans une mangeoire. */
-  private pluckFruit(tree: Wild) {
-    const at = this.spotOf(tree).clone(), item = pickFruit(this.progress, tree);
-    if (!item) return this.refuse();
+  /** Trop petit pour cueillir là-haut : il pousse le tronc, deux fois, et les fruits tombent. */
+  private shakeTree(tree: Wild, push = 1) {
+    atmosphere.uShake.value.set(tree.x, tree.z, 0.75 + push * 0.35, 0);
+    this.audio.rustle(0.45 + push * 0.2);
+    this.audio.creak(0.3);
+    const at = this.spotOf(tree);
+    this.puffs.emit(at.clone().setY(at.y + 2.8), '#8fa04a', 5 + push * 4, { size: 0.08, spread: 2.2, up: 0.2, gravity: 1.8, life: 1.6 });
+    if (push === 1) {
+      this.pushing = tree;
+      return;
+    }
+    const spots = this.world.flora.fruitSpots(tree), item = shakeFruit(tree);
+    if (!item) return;
     this.stale = true;
-    this.audio.pluck();
-    this.audio.rustle(0.4);
-    atmosphere.uShake.value.set(tree.x, tree.z, 0.4, 0);
-    this.sendSeeds(item, at.setY(at.y + 2.3), 2, 0);
-    this.quiet = 0;
-    this.advise('fruit');
+    this.known = null;
+    spots.forEach((from, i) => {
+      // Il tombe presque à l'aplomb, puis roule un peu. Jamais dans l'eau.
+      const out = new THREE.Vector3(from.x - tree.x, 0, from.z - tree.z).normalize();
+      let x = from.x + out.x * 0.35 + (Math.random() - 0.5) * 0.5, z = from.z + out.z * 0.35 + (Math.random() - 0.5) * 0.5;
+      if (!this.world.site.free(x, z, false)) [x, z] = [tree.x + out.x * 0.9, tree.z + out.z * 0.9];
+      const drop = { item, count: 1, x, z };
+      this.progress.dropped.push(drop);
+      this.showDrop(drop);
+      const { mesh } = this.ground[this.ground.length - 1];
+      this.dropping.push({ mesh, from, to: mesh.position.clone(), age: -0.12 - i * 0.22, hits: 0 });
+      mesh.position.copy(from);
+    });
+  }
+
+  /** Seconde poussée, puis chute et rebonds des fruits. */
+  private tumble(dt: number) {
+    const tree = this.pushing;
+    if (tree && !this.player.busy) {
+      this.pushing = null;
+      const p = this.player.position;
+      if (!this.reading && this.progress.eco.plants.includes(tree) && Math.hypot(tree.x - p.x, tree.z - p.z) < REACH + 0.8) this.player.act(this.spotOf(tree), () => this.shakeTree(tree, 2));
+    }
+    this.dropping = this.dropping.filter((f) => {
+      f.age += dt;
+      const { mesh, from, to } = f;
+      if (!mesh.parent) return false;
+      if (f.age <= 0) return true;
+      const high = from.y - to.y, fall = Math.sqrt(high / 4.9), t = f.age;
+      // Chute libre, puis deux rebonds de plus en plus bas.
+      const [y, hits] = t < fall ? [high - 4.9 * t * t, 0] : t < fall + 0.42 ? [bounce(t - fall, 0.42, 0.34), 1] : t < fall + 0.68 ? [bounce(t - fall - 0.42, 0.26, 0.1), 2] : [0, 3];
+      const share = clamp(t / (fall + 0.68));
+      mesh.position.set(from.x + (to.x - from.x) * share, to.y + y, from.z + (to.z - from.z) * share);
+      mesh.rotation.x += dt * 6 * (1 - share);
+      if (hits > f.hits) {
+        f.hits = hits;
+        if (hits === 1) {
+          this.audio.step(0.7);
+          this.puffs.emit(to, '#a08a66', 4, { size: 0.05, spread: 0.6, up: 0.5 });
+        }
+      }
+      return hits < 3;
+    });
   }
 
   /** Un arbre mort sans branche s'abat, à l'opposé du personnage, puis se défait. */
@@ -1894,6 +1944,7 @@ export class Gameplay {
       return false;
     });
     this.topple(dt);
+    this.tumble(dt);
     this.zone.update(dt, this.reading || this.player.sitting ? null : this.zoneView, this.pressure);
     this.designate(dt);
     this.puffs.update(dt);
@@ -2079,10 +2130,15 @@ export class Gameplay {
         else if (w.cut) offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.15, grab: 0.6, label: 'Filasse coupée : elle repousse' });
       } else if (isTreeKind(kind)) {
         if (w.g < 0.35) continue;
-        if ((w.fruit ?? 0) >= 1 && !w.dead) offer(`fruit-${w.id}`, at, () => this.pluckFruit(w), { extra: 0.42 * w.g + 0.1, lift: 2.5, grab: 1, takes: true, label: `cueillir des fruits (${ITEMS[TREES[kind].fruit].name.toLowerCase()} × 2)` });
         const known = progress.arbres.includes(kind), left = branchesLeft(w, progress.rules), extra = 0.42 * w.g + 0.1;
         const name = w.dead ? 'arbre mort' : TREES[kind].name.toLowerCase();
         if (!known && !w.dead && w.g >= 0.6) offer(key, at, () => this.observe(kind, at.clone().setY(at.y + 1.5)), { extra, lift: 1.5, handsFree: true, unknown: true, grab: 1.2, label: 'Dessiner cet arbre' });
+        else if ((w.fruit ?? 0) >= 1 && !w.dead) {
+          // Des fruits mûrs : on vise le tronc ou le feuillage, c'est le même geste. Les branches attendront.
+          const label = `Secouer l'arbre (${ITEMS[TREES[kind].fruit].name.toLowerCase()} × ${FRUITS})`;
+          offer(`fruit-${w.id}`, at, () => this.shakeTree(w), { extra, lift: 1.3, grab: 1.4, label });
+          offer(`cime-${w.id}`, at, () => this.shakeTree(w), { extra, lift: 3.3, grab: 2.1, label });
+        }
         else if (left > 0) offer(key, at, () => this.snap(w), { extra, lift: 1.5, grab: 1.1, takes: true, label: w.dead && left === 1 ? 'casser la dernière branche : il va tomber' : `casser une branche (${name}, encore ${left})` });
         else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 1.5, grab: 0.9, label: w.dead ? 'Arbre mort' : w.g < 0.6 ? `Jeune ${name}` : `${TREES[kind].name} : plus rien à prendre` });
       } else if (!progress.herbier[kind]) {
@@ -2118,6 +2174,7 @@ export class Gameplay {
     const left = byHand ? palm(this.progress.bag, drop.item, drop.count) : add(this.progress.bag, drop.item, drop.count);
     if (left === drop.count) return this.refuse();
     this.audio.pick(0);
+    if (treeOfFruit(drop.item)) this.advise('fruit');
     this.fly(createItem(drop.item), mesh.position, () => byHand || this.companion.swallow(), byHand);
     if (left > 0) {
       drop.count = left;

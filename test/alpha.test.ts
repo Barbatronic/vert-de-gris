@@ -5,7 +5,7 @@ import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS } from '../src/world/clearing';
-import { dryness, kindInHand, pickFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
+import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
 describe('vent sec', () => {
@@ -141,13 +141,14 @@ describe('pylônes et géants', () => {
   });
 });
 
-it('un fruit mûr se cueille, et se plante', () => {
+it('un arbre secoué perd ses fruits mûrs, et ils se plantent', () => {
   const p = newProgress(), tree = p.eco.plants.find((w) => w.kind === 'tolier' && !w.dead)!;
-  expect(pickFruit(p, tree)).toBeNull();
+  expect(shakeFruit(tree)).toBeNull();
   for (let i = 0; i < 40; i++) stepEco(p.eco, 0.05, p.rules, () => 0.99);
   expect(tree.fruit).toBe(1);
-  expect(pickFruit(p, tree)).toBe('billotte');
-  expect(countOf(p.bag, 'billotte')).toBe(2);
+  expect(shakeFruit(tree)).toBe('billotte');
+  expect(shakeFruit(tree)).toBeNull();
+  add(p.bag, 'billotte', 2);
   move(p.bag, p.bag.findIndex((s) => s?.item === 'billotte'), HAND);
   expect(kindInHand(p)).toBe('tolier');
 });

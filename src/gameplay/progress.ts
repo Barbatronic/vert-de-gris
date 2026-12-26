@@ -327,13 +327,14 @@ export function careOf(p: Progress, { x, z }: { x: number; z: number }, reach = 
 
 // --- Arbres et fruits ---
 
-/** Cueille les fruits mûrs d'un arbre : deux, qu'on peut planter ou offrir aux oiseaux. */
-export function pickFruit(p: Progress, plant: Plant): Item | null {
+/** Fruits portés par un arbre : autant qu'on en voit, autant qu'il en tombe. */
+export const FRUITS = 2;
+
+/** Secoue un arbre : ses fruits mûrs se détachent. Renvoie ce qui tombe, ou null s'il n'y a rien de mûr. */
+export function shakeFruit(plant: Plant): Item | null {
   if (!isTreeKind(plant.kind) || plant.dead || (plant.fruit ?? 0) < 1) return null;
-  const item = TREES[plant.kind].fruit;
-  if (add(p.bag, item, 2) === 2) return null;
   plant.fruit = 0;
-  return item;
+  return TREES[plant.kind].fruit;
 }
 
 // --- Mangeoires et gîtes ---

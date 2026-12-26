@@ -3,6 +3,7 @@ import { clamp, lerp, smoothstep } from '@shared/math';
 import { createRng } from '@shared/rng';
 import { Eco, HABITS, KINDS, Kind, Plant, SIZE, isTreeKind, thirstOf } from '../gameplay/eco';
 import { atmosphere, styledMaterial, swayingShadow } from '../render/atmosphere';
+import { FRUITS as FRUITS_EACH } from '../gameplay/progress';
 import { thinOut, treeShape } from './plants';
 import type { Tree } from '../gameplay/trees';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -100,6 +101,12 @@ export class Flora {
       mesh.setMatrixAt(0, m);
       mesh.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  /** Où pendent les fruits de cet arbre, dans le monde. */
+  fruitSpots(p: Plant): THREE.Vector3[] {
+    const m = this.placeOf(p, 0), { spots } = this.batches.find((b) => b.kind === p.kind)!.fruits!.geometry.userData as { spots: THREE.Vector3[] };
+    return spots.map((s) => s.clone().applyMatrix4(m));
   }
 
   /** Copie d'un arbre mort, à faire tomber : son pied est à l'origine du groupe. */
@@ -203,9 +210,6 @@ export class Flora {
 /** Fruits de chaque arbre : couleur, et proportions. */
 const FRUITS: Record<Tree, [string, number, number]> = { tolier: ['#c8642e', 1, 1], ambrier: ['#f0c23a', 0.85, 1.35], blancfut: ['#a9dbe2', 1.1, 0.8], veilleur: ['#8a5a86', 0.9, 1.3] };
 
-/** Fruits par arbre : autant qu'on en cueille. */
-const HUNG = 2;
-
 /** Les fruits tiennent au bord du feuillage, à mi-hauteur : la caméra regarde d'en haut, dessous on ne les verrait pas. */
 function hang([color, wide, tall]: [string, number, number], leaves: THREE.BufferGeometry) {
   const p = leaves.attributes.position as THREE.BufferAttribute, tufts: THREE.Vector3[] = [];
@@ -220,14 +224,16 @@ function hang([color, wide, tall]: [string, number, number], leaves: THREE.Buffe
   }).sort((a, b) => b.score - a.score);
   const chosen: THREE.Vector3[] = [];
   // De part et d'autre du tronc : il y en a toujours un qu'on voit.
-  for (const { t } of spots) if (chosen.length < HUNG && chosen.every((c) => c.x * t.x + c.z * t.z < -0.3 * out(c) * out(t))) chosen.push(t);
+  for (const { t } of spots) if (chosen.length < FRUITS_EACH && chosen.every((c) => c.x * t.x + c.z * t.z < -0.3 * out(c) * out(t))) chosen.push(t);
   const b = new MeshBuilder();
   for (const { x, y, z } of chosen) {
     const r = Math.hypot(x, z), ox = (x / r) * 0.1, oz = (z / r) * 0.1;
     b.ball(0.2, color, { at: [x + ox, y - 0.1, z + oz], scale: [wide, tall, wide] }, 1);
     b.tube([[x - ox * 2, y + 0.16, z - oz * 2], [x, y + 0.2, z], [x + ox, y + 0.05, z + oz]], 0.016, '#5b4531', 4, 4);
   }
-  return b.build();
+  const shape = b.build();
+  shape.userData.spots = chosen;
+  return shape;
 }
 
 /** Part de feuilles encore en place. */
