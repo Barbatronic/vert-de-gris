@@ -24,9 +24,9 @@ export const ATTENTE = ["La diodelle est juste là, entre les touffes. Prends to
 export const MONTRE = [
   "Oh… C'est elle. C'est tout à fait elle.",
   "Il y a longtemps que personne n'avait regardé cette fleur d'aussi près.",
-  "Continue à dessiner, à observer. C'est comme ça qu'on finit par comprendre comment tout se tient.",
+  "Continue à dessiner, à observer. C'est comme ça que tu comprendras comment ce petit monde tourne.",
   "La terre retournée, là, attend encore des graines. Et au pied de mon bras, il y a un vieux banc, si tu veux t'installer.",
-  "Moi, je vais me rendormir un peu. Mais je garde une lampe allumée.",
+  "Moi, je vais me rendormir un peu. Mais je garde une lampe allumée. Reviens me montrer tes dessins, quand tu veux.",
 ];
 
 /** Plus tard, quand on revient lui parler. Une phrase à la fois. */
@@ -37,6 +37,20 @@ export const PLUS_TARD = [
   "Avant, je semais. Je ne regardais jamais derrière moi.",
   "Je ne sens plus mon bras droit. L'autre te tient compagnie, au moins.",
 ];
+
+/** On lui montre un dessin du carnet : une plante reconnue (« une diodelle », « un tôlier »), un dessin libre, ou un dessin déjà vu. */
+export const RECONNAIT = [
+  (nom: string) => `C'est ${nom}… Je croyais qu'il n'y en avait plus.`,
+  (nom: string) => `Oh, ${nom}. Tu as bien regardé. Moi, je passais trop vite.`,
+  (nom: string) => `Voilà ${nom}. Il y en avait jusqu'à l'horizon, avant.`,
+];
+export const DEVINE = [
+  "Je ne sais pas ce que c'est. Mais je suis content que ça existe.",
+  "Tourne-le un peu… Oui. Là, je le vois mieux.",
+  "Ça me rappelle quelque chose. Ça me reviendra, dans un siècle ou deux.",
+  "Tu l'as vu quelque part, ou tu l'as inventé ? Non, ne me dis pas.",
+];
+export const DEJA_VU = ["Celui-là, tu me l'as déjà montré. Il me plaît toujours autant."];
 
 /** La malle, quand on s'approche du bord pendant que le temps est arrêté. */
 export const DANGER = ["Oula, ça a l'air dangereux là-bas.", "Pas par là. Le géant voulait nous parler, non ?"];

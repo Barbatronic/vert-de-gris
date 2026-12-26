@@ -101,13 +101,15 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 
 ## Le début
 
-1. **Réveil** : assis dans la main du géant, temps arrêté. Un signe flotte au-dessus de sa tête, on clique pour l'écouter.
-2. **Dessiner** : il demande la diodelle. On ne quitte pas le petit bout de terre, la malle s'y oppose. La fleur ouvre la page à dessin.
+1. **Réveil** : une page, « Se réveiller », et une tache d'encre qui laisse apparaître la scène. On est assis dans la main du géant, face au petit jardin. On regarde, on se lève : la caméra tourne et découvre le géant. On se promène librement, temps arrêté. Peu après, il remue et un signe flotte au-dessus de lui : on va lui parler.
+2. **Dessiner** : il demande la diodelle. On ne quitte pas le petit bout de terre, la malle s'y oppose. Devant la fleur, on choisit : la dessiner soi-même, à la main, ou laisser le personnage. Le même choix revient pour chaque plante et chaque arbre nouveaux.
 3. **Montrer** : on revient vers lui, le dessin s'affiche, il répond.
 4. **Libre** : le temps se remet en marche.
 
+Personne n'a de voix : la malle est muette, le géant souffle une fois au début de chaque bulle, comme un grand soufflet, sur une note très grave et jamais deux fois pareille.
+
 « Passer l'intro » mène directement à l'étape 4. Les anciennes parties y sont déjà. Tous les textes sont dans `src/gameplay/voix.ts`, les règles dans `src/gameplay/intro.ts`.
 
-Le dessin fait à la main prend la place de la planche dans l'herbier. La section « Croquis » du carnet garde 24 feuilles libres.
+Le dessin fait à la main prend la place de la planche dans l'herbier. La section « Croquis » du carnet garde 24 feuilles libres. On peut les montrer au géant quand on veut : il répond, et la partie retient ce qu'il a vu (`shown`), pour plus tard.
 
-Au camp, un banc rouillé attend avant même la voile. Assis là, « Parler à la malle » donne un conseil selon ce qui manque.
+Le camp est à la droite du géant : du banc rouillé, on voit le vieil arbre, le jardin, puis l'étang au loin. Le banc attend avant même la voile. Assis, le corps ne bouge pas, seule la tête suit la vue. Assis là, « Parler à la malle » donne un conseil selon ce qui manque.
