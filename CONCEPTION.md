@@ -212,4 +212,4 @@ Réveiller un géant ajoute une rangée à la malle (idée d'Adrien), et on peut
 
 ## La roue à eau
 
-Entre la mare et le potager. Elle ne se réveille plus toute seule : on la répare (choix d'Adrien) avec l'aube échouée au bord de la mare. Elle tourne alors pour de bon, et sa rigole (`RILL`) abreuve les buttes à moins de 2,3 m. L'arroseur garde les autres, et les fleurs qui ont soif.
+Une noria, les pieds dans la mare (idée d'Adrien). Ses godets s'ouvrent vers l'avant : ils se remplissent en bas, montent, et versent passé le sommet, dans une gouttière de bois en pente qui mène à la rigole. Rien ne pousse une roue dans une eau calme : c'est un petit robot, sur son ponton, qui tourne la manivelle. Il a perdu son bras au bord de la mare ; c'est lui qu'on répare. L'eau de la rigole (`RILL`) abreuve ensuite les buttes à moins de 2,3 m. L'arroseur garde les autres, et les fleurs qui ont soif.

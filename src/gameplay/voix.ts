@@ -124,7 +124,7 @@ export const REMARQUES = {
 /** Lieux encore endormis. */
 export const ASLEEP = {
   pylone: { note: "Un pylône éteint, au loin. Avec un câble et un fusible, il se rallumerait peut-être.", sign: 'Ce pylône est à réparer' },
-  roue: { note: "Une grande roue arrêtée, avec un trou entre deux aubes. Le morceau n'est sûrement pas allé bien loin.", sign: 'Il lui manque une aube' },
+  roue: { note: "Une grande roue arrêtée, les godets dans l'eau. À côté, un petit robot immobile. Il n'a plus qu'un bras.", sign: 'Il lui manque un bras' },
   caisse: { note: "Une caisse, prise dans la terre sèche. Les racines la desserreraient.", sign: 'Cette caisse attend du vert' },
   tete: { note: "Une autre machine dort, loin à l'ouest, sous une croûte de terre. Il faudrait amener le vert jusqu'à elle.", sign: 'Elle attend du vert' },
 } as const;

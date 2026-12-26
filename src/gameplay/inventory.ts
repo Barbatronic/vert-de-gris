@@ -25,7 +25,7 @@ export const ITEMS = {
   ecaillon: { name: 'Écaillon', text: "Le fruit du paratonnier, serré comme un poing. Les pivolts viennent le chercher. Planté, il donne un arbre.", stack: 9 },
   cable: { name: 'Câble', text: "Un rouleau de vieux câble. Le cuivre est encore bon. Il en faut un pour réparer un pylône.", stack: 5 },
   fusible: { name: 'Fusible', text: "Un petit tube de verre, avec un fil dedans qui n'a pas brûlé. Il en faut un pour réparer un pylône.", stack: 5 },
-  aube: { name: 'Aube', text: "Une planche de cuivre cintrée, encore mouillée. Elle vient d'une grande roue. Pas celle du matin, l'autre.", stack: 1 },
+  aube: { name: 'Bras à manivelle', text: "Un petit bras de cuivre, la main encore serrée sur une manivelle. Quelqu'un doit le chercher, du côté de la mare.", stack: 1 },
   branche: { name: 'Branche', text: "Encore solide. Cassée sur un arbre, ou tombée un jour de grand vent.", stack: 9 },
   fibre: { name: 'Filasse', text: "La même qu'autour des raccords, sauf que celle-ci pousse. Tordue, elle fait une bonne ficelle.", stack: 9 },
   lentille: { name: 'Lentille', text: "L'œil d'une machine éteinte. Tout ce qu'on regarde à travers change de taille.", stack: 1 },
