@@ -141,6 +141,7 @@ export const ADVICE = {
   houe: ['Deux branches et une touffe de filasse : je peux t\'aider à faire une houe. On creuserait d\'autres buttes.'],
   insectes: ['Tu as entendu ? Quelque chose bourdonne.', "Ils reviennent pour les fleurs. Qui sait ce qu'ils transportent."],
   graines: ["S'il y avait des graines à picorer quelque part, des oiseaux viendraient peut-être."],
+  soif: ["Regarde, elle penche. La terre sèche autour d'elle.", "Toute seule, elle ne tiendra pas longtemps. Si on semait quelque chose à côté ?", "Encore une qui a la tête basse. À plusieurs, elles se protègent."],
   nouvelle: ["Celle-là, on ne l'a pas semée."],
   machines: ['Dis… le petit robot, là-bas. Maintenant que ça va mieux ici, on pourrait l\'aider.'],
   repos: ['Tu dormais ? Moi aussi, un peu.', "Regarde. Ça a poussé, pendant qu'on ne faisait rien.", 'On est restés longtemps, non ?'],

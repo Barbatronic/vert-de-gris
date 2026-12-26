@@ -105,7 +105,7 @@ Près du géant, il ne pousse que de l'herbe et des diodelles. Les autres espèc
 
 ## Vie des fleurs
 
-Une fleur vit une dizaine de jours de jeu. Quand elle meurt de vieillesse sur une bonne terre, sa graine repart presque toujours au même endroit : on revoit une petite pousse. Une fleur ne se perd vraiment que si la terre sèche autour d'elle, ou si on la cueille.
+Une fleur vit une dizaine de jours de jeu. Quand elle meurt de vieillesse sur une bonne terre, sa graine repart presque toujours au même endroit : on revoit une petite pousse. Une fleur ne se perd vraiment que si la terre sèche autour d'elle, ou si on la cueille. Avant de disparaître, elle prévient : elle penche, jaunit, et sa lumière faiblit.
 
 ## Observer les bêtes
 
