@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { CIRCLE, SHEETS, campTopics, keepCroquis, keepInside, picturesOf } from '../src/gameplay/intro';
+import { newProgress, upgradeProgress } from '../src/gameplay/progress';
+
+describe('début', () => {
+  it("retient le joueur dans le petit bout de terre", () => {
+    const p = { x: CIRCLE.x + 20, z: CIRCLE.z };
+    expect(keepInside(p)).toBe(true);
+    expect(p.x).toBeCloseTo(CIRCLE.x + CIRCLE.r);
+    expect(keepInside({ x: CIRCLE.x, z: CIRCLE.z + 1 })).toBe(false);
+  });
+
+  it('la fleur, l\'arbre et les buttes sont dans le cercle', () => {
+    const { eco, beds } = newProgress();
+    for (const at of [...eco.plants.filter((w) => !w.dead), ...beds]) expect(keepInside({ x: at.x, z: at.z })).toBe(false);
+  });
+
+  it('une ancienne partie ne revoit pas le réveil', () => {
+    const { intro: _, croquis: __, ...old } = newProgress();
+    const p = upgradeProgress(old);
+    expect(p.intro).toBe('libre');
+    expect(p.croquis).toEqual([]);
+  });
+});
+
+describe('malle au camp', () => {
+  it('parle de la voile tant qu\'elle manque, puis d\'autre chose', () => {
+    const p = newProgress();
+    expect(campTopics(p)[0]).toBe('toile');
+    p.bag[0] = { item: 'toile', count: 1 };
+    expect(campTopics(p)[0]).toBe('tendre');
+    p.camp.tent = true;
+    expect(campTopics(p)).not.toContain('toile');
+    expect(campTopics(p).at(-1)).toBe('calme');
+  });
+});
+
+describe('croquis', () => {
+  it('le nombre de feuilles est compté, et les images sont gardées avec la partie', () => {
+    const p = newProgress();
+    for (let i = 0; i < SHEETS; i++) expect(keepCroquis(p, { id: `c${i}`, day: 1 })).toBe(true);
+    expect(keepCroquis(p, { id: 'trop', day: 1 })).toBe(false);
+    p.album.push({ id: 'j1', day: 1, hour: 12, sky: '', notes: [] });
+    expect(picturesOf(p)).toEqual(['j1', ...p.croquis.map((c) => c.id)]);
+  });
+});

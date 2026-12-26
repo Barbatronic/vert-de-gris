@@ -7,7 +7,9 @@ import { CLEARING } from './clearing';
 import { LeafCloud } from './leaf-cloud';
 import type { World } from './world';
 
-const CANVAS = '#e2cda0', CANVAS_DARK = '#c79f66', PATCH = '#7f9099', WOOD = '#5b4531', ROPE = '#a88d5a', DARK = '#1c1a18', COPPER = '#8a5a3a', IRON = '#4b4a48', STRAW = '#b79a58';
+const CANVAS = '#e2cda0', CANVAS_DARK = '#c79f66', PATCH = '#7f9099', WOOD = '#5b4531', ROPE = '#a88d5a', DARK = '#1c1a18', COPPER = '#8a5a3a', IRON = '#4b4a48', STRAW = '#b79a58', RUST = '#8a4b2c', RUST_PALE = '#a5663a';
+/** Hauteur de l'assise. */
+const SEAT = 0.36;
 
 /**
  * Coins de la voile : x, hauteur au-dessus du campement, z. Un coin haut vers l'épaule du géant,
@@ -24,6 +26,8 @@ export class Camp {
   readonly hatchFoot = new THREE.Vector3();
   readonly hatchMouth = new THREE.Vector3();
   readonly tentAt: THREE.Vector3;
+  /** Où l'on s'assoit sur le banc. */
+  readonly benchAt: THREE.Vector3;
   /** Vue qu'on a en s'asseyant dessous : l'étang et la clairière. */
   readonly tentTurn = CLEARING.tent.turn;
   /** Coins de la voile dans le monde, pour arrêter la pluie. */
@@ -61,7 +65,7 @@ export class Camp {
     }
     this.remains = solid(remains, this.group);
 
-    // Cordes et anneaux. La natte et le rondin, eux, attendent là depuis longtemps.
+    // Cordes et anneaux. Le banc rouillé, lui, attend là depuis longtemps.
     const rig = new MeshBuilder();
     stake(rig);
     rope(rig, toGiant, shoulder, 0.02);
@@ -70,9 +74,25 @@ export class Camp {
     for (const c of this.corners) rig.add(new THREE.TorusGeometry(0.085, 0.024, 4, 8), IRON, { at: c.toArray(), rot: [1.1, 0.4, 0] });
     solid(rig, this.sail);
     const rug = new MeshBuilder(), { x: rx, y: ry, z: rz } = this.tentAt;
-    rug.cylinder(1.35, 1.4, 0.07, 9, STRAW, { at: [rx, ry + 0.03, rz], scale: [1, 1, 0.92] });
-    rug.cylinder(0.2, 0.22, 1.3, 7, WOOD, { at: [rx - 1.0, ry + 0.17, rz - 0.75], rot: [Math.PI / 2, 0, 0.75] });
+    rug.cylinder(1.5, 1.56, 0.07, 9, STRAW, { at: [rx, ry + 0.03, rz], scale: [1, 1, 0.92] });
     solid(rug, this.group);
+    // Le banc : un vieux siège d'engin sur deux morceaux de châssis, le dossier de travers.
+    const bench = new MeshBuilder();
+    for (const s of [-1, 1]) {
+      bench.box(0.12, SEAT, 0.5, IRON, { at: [s * 0.62, SEAT / 2, 0] });
+      bench.box(0.16, 0.06, 0.62, DARK, { at: [s * 0.62, 0.03, 0] });
+      bench.box(0.08, 0.62, 0.08, IRON, { at: [s * 0.62, SEAT + 0.28, -0.29], rot: [-0.2, 0, 0] });
+      bench.cylinder(0.05, 0.05, 0.06, 6, COPPER, { at: [s * 0.62, SEAT + 0.05, 0.16] });
+    }
+    for (let i = 0; i < 3; i++) bench.box(1.62, 0.06, 0.15, i === 1 ? RUST_PALE : RUST, { at: [i === 2 ? 0.03 : 0, SEAT, -0.18 + i * 0.18], rot: [0, i === 2 ? 0.02 : 0, 0] });
+    bench.box(1.6, 0.17, 0.05, RUST, { at: [0, SEAT + 0.3, -0.31], rot: [-0.2, 0, 0] });
+    bench.box(1.5, 0.15, 0.05, RUST_PALE, { at: [0.02, SEAT + 0.52, -0.36], rot: [-0.2, 0, 0.07] });
+    const seat = solid(bench, this.group, { moss: 0.35, grain: 0.26 });
+    seat.position.set(rx, ry + 0.04, rz);
+    seat.rotation.y = CLEARING.tent.turn;
+    this.benchAt = new THREE.Vector3(rx, ry + SEAT + 0.05, rz);
+    const along = [Math.cos(CLEARING.tent.turn), -Math.sin(CLEARING.tent.turn)];
+    for (const s of [-0.5, 0, 0.5]) world.block({ x: rx + along[0] * s, z: rz + along[1] * s, r: 0.3, top: ry + SEAT + 0.07 });
     this.sail.add(shadeSail(this.corners));
     this.group.add(this.sail);
 

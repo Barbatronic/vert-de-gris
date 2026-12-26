@@ -2,6 +2,7 @@
  * Règles du jeu, sans aucun affichage : ce qu'on possède, ce qui pousse, ce qui s'épuise,
  * ce qui disparaît. Tout tient dans `Progress`, enregistré tel quel dans la sauvegarde.
  */
+import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
 import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, useOne } from './inventory';
 import { createRng } from '@shared/rng';
@@ -72,7 +73,7 @@ export interface Progress {
   /** Liens vus entre animaux et plantes. */
   links: Link[];
   /** Conseils déjà donnés par le coffre, par sujet. */
-  advice: Partial<Record<Topic, number>>;
+  advice: Partial<Record<Topic | 'geant' | 'camp', number>>;
   /** Mangeoires et gîtes posés dans la clairière. */
   placed: Shelter[];
   /** Le camp du géant : trappe dégagée, toile tendue. */
@@ -83,6 +84,10 @@ export interface Progress {
   rust: number;
   /** Jours écoulés, à partir de 1. */
   day: number;
+  /** Où en est le début de l'histoire. */
+  intro: Intro;
+  /** Dessins faits à la main par le joueur. */
+  croquis: Croquis[];
   /** Nombre d'actions réussies : sert à cacher l'aide au bout de quelques-unes. */
   learned: number;
 }
@@ -120,6 +125,8 @@ export const newProgress = (): Progress => ({
   chest: Array.from({ length: CHEST_SLOTS }, () => null),
   rust: 0,
   day: 1,
+  intro: 'reveil',
+  croquis: [],
   learned: 0,
 });
 
@@ -361,5 +368,5 @@ export function upgradeProgress(old: unknown): Progress {
     ? [{ id: 'ancienne', day: survey.day ?? 1, hour: survey.hour ?? 12, sky: survey.sky ?? '', notes: survey.notes ?? [], image: survey.image }]
     : []);
   const kept = survey?.reach ? { counts: survey.counts, reach: survey.reach, trees: survey.trees } : null;
-  return { ...fresh, ...p, bag, beds, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
+  return { ...fresh, ...p, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
 }

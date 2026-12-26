@@ -97,6 +97,8 @@ export class Player {
   private painted = 0;
   /** Assis dans l'herbe, carnet sur les genoux. */
   sitting = false;
+  /** Assis sur quelque chose plutôt que par terre : l'endroit exact. */
+  perch: THREE.Vector3 | null = null;
   /** Assis, carnet sorti. */
   painting = false;
   private easel = 0;
@@ -331,6 +333,7 @@ export class Player {
   /** S'assoit face à une direction. */
   sit(direction: number) {
     this.sitting = true;
+    this.perch = null;
     this.gaze = direction;
   }
 
@@ -379,6 +382,13 @@ export class Player {
       }
       x = z = 0;
       this.facing = dampAngle(this.facing, Math.atan2(this.actAt.x - this.position.x, this.actAt.z - this.position.z), 12, dt);
+    }
+
+    if (this.sitting && this.perch) {
+      this.velocity.set(0, 0, 0);
+      this.position.lerp(this.perch, 1 - Math.exp(-9 * dt));
+      this.grounded = true;
+      return;
     }
 
     // Démarrage un peu lourd, arrêt plus franc, peu de contrôle en l'air.

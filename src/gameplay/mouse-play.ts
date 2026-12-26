@@ -20,7 +20,7 @@ const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
   eau: 'Cette graine veut le bord de l\'eau',
 };
 
-type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind: 'self' } | null;
+type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind: 'giant' } | { kind: 'self' } | null;
 
 /**
  * Jouer au clic : au sol pour marcher, sur un objet pour y aller et agir,
@@ -64,8 +64,14 @@ export class MousePlay {
 
   update(dt: number, input: Input) {
     const { pointer } = input;
-    if (this.gameplay.reading) {
+    if (this.gameplay.reading || this.gameplay.progress.intro === 'reveil') {
       this.hover = null;
+      // Au réveil, on ne peut que l'écouter.
+      if (this.gameplay.calling) {
+        this.overScene = pointer.over;
+        this.hover = this.find(pointer.x, pointer.y);
+        if (this.hover && input.take('click')) this.gameplay.hearGiant();
+      }
       input.take('click');
       input.take('hold');
       this.stop();
@@ -106,6 +112,7 @@ export class MousePlay {
   /** Forme du curseur : ce que l'on peut faire ici. */
   get cursor(): Pointer {
     const { hover, gameplay } = this;
+    if (hover?.kind === 'giant') return 'oeil';
     if (hover?.kind === 'companion') return 'malle';
     if (hover?.kind === 'self') return 'assis';
     if (hover?.kind === 'target') return hover.target.cursor;
@@ -142,6 +149,7 @@ export class MousePlay {
     this.stop();
     const hover = this.hover;
     if (hover?.kind === 'self') return this.gameplay.sit(Math.atan2(this.player.position.x - this.camera.position.x, this.player.position.z - this.camera.position.z));
+    if (hover?.kind === 'giant') return this.gameplay.hearGiant();
     if (this.player.sitting) {
       // Un clic de travers n'interrompt pas la peinture.
       if (this.gameplay.seated !== 'peint' && this.gameplay.seated !== 'bricole' && this.gameplay.seated !== 'repose') this.player.sitting = false;
@@ -244,6 +252,10 @@ export class MousePlay {
       }
     };
     for (const target of this.gameplay.targets()) test(target.at, target.lift, GRAB * target.grab, { kind: 'target', target });
+    // Le géant : on lui parle de loin, tant qu'on le voit bien.
+    const { face } = this.world.sleeper, calls = this.gameplay.calling;
+    if (!best && (calls || Math.hypot(face.x - this.player.position.x, face.z - this.player.position.z) < 9)) test(face, 0, GRAB * (calls ? 3.4 : 2), { kind: 'giant' });
+    if (this.gameplay.progress.intro === 'reveil') return best;
     // Le coffre passe après tout le reste : il ne doit jamais gêner un geste.
     if (!best) test(this.companion.position, 0.7, GRAB_COMPANION, { kind: 'companion' });
     // Lui-même, seulement à l'arrêt : sinon on s'assoirait en voulant marcher.
@@ -254,6 +266,7 @@ export class MousePlay {
 
   /** Texte de l'action sous le curseur. */
   get label(): string {
+    if (this.hover?.kind === 'giant') return 'Écouter le géant';
     if (this.hover?.kind === 'companion') return this.gameplay.asleep ? 'Elle dort. Il lui faut une diodelle, ou le jour' : 'Ouvrir la malle';
     if (this.hover?.kind === 'self') return "S'asseoir et regarder";
     if (this.hover?.kind === 'target') return `${this.hover.target.takes ? 'Maintenir : ' : ''}${this.hover.target.label}`;

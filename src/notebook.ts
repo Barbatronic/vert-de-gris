@@ -1,6 +1,7 @@
 import { personalDrawings } from './drawings';
 import { Game } from './game';
 import { ANIMALS, Animal, FAUNA } from './gameplay/fauna';
+import { SHEETS } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
@@ -14,6 +15,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'herbier', label: 'Herbier' },
   { id: 'bestiaire', label: 'Bestiaire' },
   { id: 'liens', label: 'Les liens' },
+  { id: 'croquis', label: 'Croquis' },
 ];
 
 /** L'herbier range les plantes, puis les arbres. */
@@ -33,7 +35,11 @@ export class Notebook {
   private web = $('web');
   private pages = $('pages');
   private tabs = new Map<Section, HTMLButtonElement>();
-  private own: Partial<Record<string, string>> = {};
+  /** Dessins qui remplacent les planches : fichiers du dossier carnet, puis ceux faits en jeu. */
+  private files: Partial<Record<string, string>> = {};
+  private mine: Partial<Record<string, string>> = {};
+  private sketch = '';
+  private draw = $<HTMLButtonElement>('draw-own');
   private opened = false;
   private section: Section = 'clairiere';
   private species: Species | Tree = 'lueur';
@@ -45,7 +51,8 @@ export class Notebook {
   private repeat = 0;
 
   constructor(private game: Game) {
-    void personalDrawings([...HERBARIUM, ...ANIMALS], 640).then((own) => (this.own = own));
+    void personalDrawings([...HERBARIUM, ...ANIMALS], 640).then((own) => (this.files = own));
+    this.draw.addEventListener('click', () => game.gameplay.openDesk(this.section === 'herbier' && !isTree(this.species) ? { subject: this.species } : {}));
     for (const { id, label } of SECTIONS) {
       const tab = button(label, () => this.show({ section: id }));
       $('sections').append(tab);
@@ -63,6 +70,20 @@ export class Notebook {
     });
   }
 
+  private get own() {
+    return { ...this.files, ...this.mine };
+  }
+
+  /** Le dernier dessin de chaque plante prend la place de sa planche. */
+  private async gather() {
+    const mine: Partial<Record<string, string>> = {};
+    for (const { id, subject } of this.game.gameplay.progress.croquis) {
+      const url = subject && (await pictures.url(id));
+      if (url) mine[subject] = url;
+    }
+    this.mine = mine;
+  }
+
   close() {
     this.game.gameplay.notebook = null;
   }
@@ -76,13 +97,13 @@ export class Notebook {
       this.layer.inert = !this.opened;
       if (wanted) {
         this.repaint();
-        this.show(wanted);
+        void this.gather().then(() => gameplay.notebook === wanted && this.show(wanted));
       }
     }
     if (!this.opened) return;
     this.repaint();
     if (input.take('menu') || input.take('book') || input.take('act') || input.take('jump')) return this.close();
-    if (input.take('sit') && this.section === 'clairiere') this.tearOut();
+    if (input.take('sit') && !this.tear.hidden) this.tearOut();
     this.navigate(dt);
   }
 
@@ -97,6 +118,9 @@ export class Notebook {
       else if (this.section === 'clairiere') {
         const { album } = this.game.gameplay.progress;
         if (album.length) this.turnTo(turn(album.map((p) => p.id), this.page, x));
+      } else if (this.section === 'croquis') {
+        const { croquis } = this.game.gameplay.progress;
+        if (croquis.length) this.lookAt(turn(croquis.map((c) => c.id), this.sketch, x));
       } else if (this.section === 'herbier') this.show({ section: 'herbier', ...pageOf(turn(HERBARIUM, this.species, x)) });
       else if (this.section === 'bestiaire') this.show({ section: 'bestiaire', animal: turn(ANIMALS, this.animal, x) });
     }
@@ -110,12 +134,61 @@ export class Notebook {
     this.tabs.forEach((tab, id) => tab.setAttribute('aria-current', String(id === this.section)));
     this.pages.replaceChildren();
     this.web.replaceChildren();
-    this.tear.hidden = true;
+    this.tear.hidden = this.draw.hidden = true;
     this.plate.className = '';
     if (this.section === 'clairiere') this.showLand(view);
     else if (this.section === 'herbier') this.showPlant(view.fresh);
     else if (this.section === 'bestiaire') this.showAnimal();
+    else if (this.section === 'croquis') this.showSketch(view.fresh);
     else this.showLinks();
+  }
+
+  // --- Croquis : ce que le joueur dessine lui-même ---
+
+  private showSketch(fresh?: NotebookView['fresh']) {
+    const { croquis } = this.game.gameplay.progress;
+    if (fresh || !croquis.some((c) => c.id === this.sketch)) this.sketch = croquis[croquis.length - 1]?.id ?? '';
+    const page = croquis.find((c) => c.id === this.sketch), room = croquis.length < SHEETS;
+    this.sheetThumbs();
+    this.askTear(false);
+    this.draw.hidden = !room;
+    this.draw.textContent = 'Nouveau dessin';
+    this.tear.hidden = !page;
+    if (!page) {
+      this.plate.className = 'empty';
+      return this.write([['h2', 'Croquis'], ['p', "Des pages pour rien, ou pour tout. Dessiner, c'est encore la meilleure façon de regarder."]]);
+    }
+    this.plate.className = fresh ? 'known sketch fresh-dessin' : 'known sketch';
+    this.pencil.alt = page.subject ? `Mon dessin : ${SPECIES[page.subject].name}` : 'Mon dessin';
+    this.pencil.removeAttribute('src');
+    void pictures.url(page.id).then((url) => url && this.sketch === page.id && this.section === 'croquis' && (this.pencil.src = url));
+    const { name } = page.subject ? SPECIES[page.subject] : { name: '' };
+    this.write([
+      ['h2', name || 'Croquis'], ['p.when', `Jour ${page.day}`],
+      ...(name ? [["p", "D'après nature. Il a sa place dans l'herbier."] as [string, string]] : []),
+      ...(room ? [] : [['p.lost', "Plus une feuille. Pour dessiner, il faut en arracher une."] as [string, string]]),
+    ]);
+  }
+
+  private sheetThumbs() {
+    this.pages.replaceChildren(...this.game.gameplay.progress.croquis.map(({ id, day }) => {
+      const tab = button('', () => this.lookAt(id));
+      tab.setAttribute('aria-label', `Dessin du jour ${day}`);
+      tab.setAttribute('aria-current', String(id === this.sketch));
+      void pictures.url(id).then((url) => {
+        if (!url) return;
+        const image = document.createElement('img');
+        image.src = url;
+        image.alt = '';
+        tab.append(image);
+      });
+      return tab;
+    }));
+  }
+
+  private lookAt(id: string) {
+    this.sketch = id;
+    this.show({ section: 'croquis' });
   }
 
   // --- La clairière, telle qu'elle était la dernière fois ---
@@ -180,14 +253,21 @@ export class Notebook {
   /** On n'arrache pas une page par mégarde : il faut le dire deux fois. */
   private askTear(sure: boolean) {
     this.sure = sure;
-    this.tear.textContent = sure ? 'Vraiment ? Elle sera perdue' : 'Arracher la page';
+    this.tear.textContent = this.section === 'croquis' ? (sure ? 'Vraiment ?' : 'Arracher') : sure ? 'Vraiment ? Elle sera perdue' : 'Arracher la page';
     this.tear.classList.toggle('sure', sure);
   }
 
   private tearOut() {
     if (this.tear.hidden) return;
     if (!this.sure) return this.askTear(true);
-    const { gameplay } = this.game, { album } = gameplay.progress;
+    const { gameplay } = this.game, { album, croquis } = gameplay.progress;
+    if (this.section === 'croquis') {
+      const at = croquis.findIndex((c) => c.id === this.sketch);
+      if (!gameplay.tearSketch(at)) return;
+      this.sketch = croquis[Math.min(at, croquis.length - 1)]?.id ?? '';
+      void this.gather();
+      return this.show({ section: 'croquis' });
+    }
     const index = album.findIndex((p) => p.id === this.page);
     if (!gameplay.tear(index)) return;
     this.turnTo(album[Math.min(index, album.length - 1)].id);
@@ -205,7 +285,9 @@ export class Notebook {
       const own = this.own[species], drawn = own ? null : this.game.drawPlant(species);
       this.pencil.src = own ?? drawn!.pencil;
       this.color.src = own ?? drawn!.color;
-      this.plate.classList.toggle('own', !!own);
+      this.plate.classList.toggle('own', !!own && !this.mine[species]);
+      this.draw.hidden = gameplay.progress.croquis.length >= SHEETS;
+      this.draw.textContent = this.mine[species] ? 'La redessiner' : 'La dessiner moi-même';
       this.pencil.alt = `Dessin : ${info.name}`;
     }
 

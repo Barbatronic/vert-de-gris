@@ -46,6 +46,7 @@
     <div id="seat" inert>
       <button id="seat-paint" type="button"><kbd>E</kbd> <span>Dessiner ce que je vois</span></button>
       <button id="seat-bag" type="button"><kbd>I</kbd> <span>Bricoler</span></button>
+      <button id="seat-talk" type="button" hidden>Parler à la malle</button>
       <button id="rest-turn" type="button" hidden></button>
       <button id="rest-one" type="button" hidden>Une journée</button>
       <button id="rest-two" type="button" hidden>Deux jours</button>
@@ -62,8 +63,33 @@
         <div id="notes" aria-live="polite"></div>
         <div id="web"></div>
         <nav id="pages" aria-label="Pages"></nav>
+        <button id="draw-own" type="button" hidden></button>
         <button id="tear" type="button" hidden>Arracher la page</button>
         <button id="close-carnet" type="button">Fermer</button>
+      </section>
+    </div>
+    <button id="call" type="button" aria-label="Écouter le géant"><span>…</span></button>
+    <section id="dialogue" aria-live="polite" inert>
+      <img id="dialogue-image" alt="Ton dessin" />
+      <div id="dialogue-box"><strong id="dialogue-who"></strong><p id="dialogue-text"></p><button id="dialogue-next" type="button">Suivant</button></div>
+      <button id="dialogue-skip" type="button">Passer l'intro</button>
+    </section>
+    <div id="desk" inert>
+      <section id="desk-book" aria-label="Page à dessiner">
+        <canvas id="desk-art" aria-hidden="true"></canvas>
+        <div id="desk-side">
+          <h2 id="desk-title"></h2>
+          <img id="desk-model" alt="La plante à dessiner" />
+          <p id="desk-hint"></p>
+        </div>
+        <canvas id="desk-sheet" aria-label="Feuille : dessine avec la souris, le doigt ou un stylet"></canvas>
+        <div id="desk-tools" role="toolbar" aria-label="Outils">
+          <button type="button" data-tool="crayon">Crayon</button><button type="button" data-tool="aquarelle">Aquarelle</button><button type="button" data-tool="gomme">Gomme</button>
+          <div id="desk-sizes" role="group" aria-label="Taille du trait"></div>
+          <button id="desk-undo" type="button">Annuler</button>
+        </div>
+        <div id="desk-colors" role="group" aria-label="Couleurs"></div>
+        <div id="desk-end"><button id="desk-close" type="button">Fermer</button><button id="desk-keep" type="button">Garder</button></div>
       </section>
     </div>
     <button id="open-menu" type="button">Options</button>
@@ -98,7 +124,7 @@
           <dt>Toucher</dt><dd>marcher, regarder, ouvrir la malle</dd>
           <dt>Garder le doigt appuyé</dt><dd>cueillir, arracher, casser une branche ; semer ou poser ce qu'on tient</dd>
           <dt>Toucher le personnage</dt><dd>s'asseoir pour regarder, peindre ou bricoler</dd>
-          <dt>Natte près du géant</dt><dd>s'installer au camp et se reposer</dd>
+          <dt>Banc près du géant</dt><dd>s'installer au camp et se reposer</dd>
           <dt>Glisser</dt><dd>tourner la vue</dd>
           <dt>Pincer</dt><dd>zoomer</dd>
           <dt>Glisser à deux doigts</dt><dd>monter ou baisser la vue</dd>
@@ -111,7 +137,7 @@
           <dt>I ou Tab</dt><dd>ouvrir la malle (Y)</dd>
           <dt>H</dt><dd>ouvrir le carnet de terrain (Select)</dd>
           <dt>R, ou clic sur soi</dt><dd>s'asseoir ; E pour peindre la vue (B, puis X)</dd>
-          <dt>Natte près du géant</dt><dd>s'installer au camp : dessiner, bricoler, se reposer</dd>
+          <dt>Banc près du géant</dt><dd>s'installer au camp : dessiner, bricoler, se reposer</dd>
           <dt>Clic</dt><dd>marcher, regarder, ouvrir la malle</dd>
           <dt>Clic maintenu</dt><dd>cueillir, arracher, casser une branche ; semer ou poser ce qu'on tient</dd>
           <dt>Cliquer-glisser</dt><dd>tourner la caméra, ou regarder autour une fois assis</dd>

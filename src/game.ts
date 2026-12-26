@@ -58,6 +58,9 @@ export class Game {
   private around = 0;
   private stepBack = 0;
   private spy = 0;
+  /** Cadrage du géant, de 0 à 1. */
+  private cine = 0;
+  private aside = 2.3;
   private spied = new THREE.Vector3();
   private eye = new THREE.Vector3();
   private gazeAt = new THREE.Vector3();
@@ -94,12 +97,22 @@ export class Game {
     this.hour = data.hour;
     this.player.place(data.player.x, data.player.z);
     this.companion.place(this.player.position);
+    if (this.gameplay.progress.intro === 'reveil') this.wakeInPalm();
     this.orbit.focus.copy(this.player.position);
     this.audio.enabled = data.settings.sound;
     (this.world.motes.material as THREE.ShaderMaterial).uniforms.uPixel.value = quality.height / 480;
 
     this.resize();
     addEventListener('resize', () => this.resize());
+  }
+
+  /** Une partie commence assis dans la main du géant, la malle au pied. */
+  private wakeInPalm() {
+    const { palm, face } = this.world.sleeper, { player } = this;
+    player.position.copy(palm);
+    this.companion.place(palm.clone().add(new THREE.Vector3(1.6, 0, 1.4)));
+    player.sit(Math.atan2(face.x - palm.x, face.z - palm.z));
+    this.cine = 1;
   }
 
   resize() {
@@ -116,7 +129,7 @@ export class Game {
   update(dt: number) {
     this.time += dt;
     this.input.poll(dt);
-    if (this.data.settings.timeFlows || this.gameplay.pace > 1) {
+    if (!this.gameplay.frozen && (this.data.settings.timeFlows || this.gameplay.pace > 1)) {
       this.hour += (dt * this.gameplay.pace * 24) / DAY_SECONDS;
       if (this.hour >= 24) {
         this.hour -= 24;
@@ -140,7 +153,7 @@ export class Game {
     const sin = Math.sin(orbit.turn), cos = Math.cos(orbit.turn);
     const { x, y } = input.move;
     // Malle ouverte : les commandes servent à ranger, le personnage attend.
-    const sorting = this.gameplay.reading;
+    const sorting = this.gameplay.reading || this.gameplay.progress.intro === 'reveil';
     this.mouse.update(dt, input);
     const { hover, walk } = this.mouse;
     this.gameplay.hovered = this.mouse.pursued ?? (hover?.kind === 'target' ? hover.target.at : null);
@@ -156,9 +169,12 @@ export class Game {
 
     const face = this.world.sleeper.face;
     const near = 1 - smoothstep(5.5, 9.5, Math.hypot(player.position.x - face.x, player.position.z - face.z));
-    this.world.sleeper.update(this.time, dt, near);
+    this.world.sleeper.waiting = this.gameplay.calling;
+    this.world.sleeper.speaking = !!this.gameplay.talk?.giant;
+    this.world.sleeper.update(this.time, dt, near, player.position);
     this.weather.update(dt);
     this.gameplay.update(dt, this.time, this.hour);
+    if (this.gameplay.calling && this.gameplay.progress.intro === 'reveil' && (input.take('act') || input.take('jump'))) this.gameplay.hearGiant();
     if (!sorting) {
       if (input.take('act')) this.gameplay.act();
       if (input.take('bag')) this.gameplay.openBag();
@@ -194,6 +210,7 @@ export class Game {
     this.eye.y = Math.max(this.eye.y, this.world.groundAt(this.eye.x, this.eye.z) + 1);
     this.gazeAt.set(orbit.focus.x, orbit.focus.y - 0.1 + this.lookIn * 2.4, orbit.focus.z);
     this.contemplate(dt);
+    this.stage(dt);
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.gazeAt);
 
@@ -230,12 +247,55 @@ export class Game {
     veil.radius = Math.abs(top.y - p.y) * 0.5;
   }
 
+  /** Quand le géant parle : la caméra passe derrière le personnage et lève les yeux vers lui. */
+  private stage(dt: number) {
+    const { cinema } = this.gameplay, p = this.player.position, { face } = this.world.sleeper;
+    this.cine = damp(this.cine, cinema ? 1 : 0, cinema ? 1.5 : 1.9, dt);
+    const k = smoothstep(0, 1, this.cine);
+    if (k < 0.002) return;
+    const narrow = this.camera.aspect < 1, away = new THREE.Vector3(p.x - face.x, 0, p.z - face.z);
+    // De loin, on se rapproche de lui en pensée : le cadre reste le même.
+    const gap = clamp(away.length(), 5, 7.5);
+    away.normalize();
+    const back = gap + (narrow ? 7.5 : 5.6), side = narrow ? 0.6 : 2.1, sway = Math.sin(this.time * 0.35) * 0.12;
+    const eye = new THREE.Vector3(face.x + away.x * back + away.z * (side + sway), 0, face.z + away.z * back - away.x * (side + sway));
+    eye.y = Math.max(this.world.groundAt(eye.x, eye.z) + 0.9, p.y + 1.5 + sway * 0.4);
+    const aim = new THREE.Vector3(face.x + away.x * 2.2, lerp(p.y, face.y, 0.42), face.z + away.z * 2.2);
+    // Au réveil, le titre est à gauche : on décale le cadre pour laisser voir la main.
+    this.aside = damp(this.aside, !narrow && this.gameplay.calling && this.gameplay.progress.intro === 'reveil' ? 2.3 : 0, 1.2, dt);
+    aim.x -= away.z * this.aside;
+    aim.z += away.x * this.aside;
+    this.eye.lerp(eye, k);
+    this.gazeAt.lerp(aim, k);
+    const fov = lerp(this.camera.fov, narrow ? 58 : 44, k);
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.pipeline.tilt = lerp(this.pipeline.tilt, 0.15, k);
+  }
+
+  /** Une syllabe : ses lampes tremblent. */
+  giantSpeaks() {
+    this.world.sleeper.voice = 1;
+  }
+
+  /** Où flotte le signe du géant, à l'écran (0 à 1), ou null s'il n'attend rien. */
+  callOnScreen() {
+    if (!this.gameplay.calling) return null;
+    const p = this.world.sleeper.face.clone();
+    p.y += 1.7;
+    p.project(this.camera);
+    const behind = p.z > 1;
+    return { x: clamp(behind ? 0.5 - p.x * 0.5 : p.x * 0.5 + 0.5, 0.06, 0.94), y: behind ? 0.9 : clamp(0.5 - p.y * 0.5, 0.1, 0.9) };
+  }
+
   /**
    * Assis, la caméra descend sur l'épaule du personnage. Tant qu'il regarde, il se tourne avec elle ;
    * dès qu'il peint, il garde la pose et la caméra tourne librement autour de lui.
    */
   private contemplate(dt: number) {
-    const { player, companion, orbit, input } = this, sitting = player.sitting, { spying } = this.gameplay;
+    const { player, companion, orbit, input } = this, sitting = player.sitting && !this.gameplay.cinema, { spying } = this.gameplay;
     this.rest = damp(this.rest, sitting ? 1 : 0, sitting ? 1.7 : 2.6, dt);
     const { seated } = this.gameplay, posing = seated === 'peint' || seated === 'fini' || seated === 'bricole';
     if (posing && !this.posing) {

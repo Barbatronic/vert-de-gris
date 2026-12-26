@@ -10,7 +10,7 @@ export const CLEARING = {
   crates: [[8.4, 11], [14.4, 5]] as [number, number][],
   /** Tête d'une machine éteinte, seule dans la terre sèche. */
   deadHead: { x: 24.5, z: 3.5, turn: -1.9 },
-  /** Ancien campement, entre le géant et le pylône : la voile s'y tend. */
+  /** Ancien campement, entre le géant et le pylône : un banc rouillé, et la voile s'y tend. */
   tent: { x: 1.4, z: -7.7, turn: 0.95 },
   /** Sentier usé qui mène du sud jusqu'au géant. */
   path: [[9, 40], [7, 26], [2.5, 16], [3.2, 7], [0, 1], [-2, -2]] as [number, number][],

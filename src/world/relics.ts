@@ -25,6 +25,15 @@ export class Sleeper {
   private glow = new THREE.PointLight('#ffb35c', 0, 11, 1.7);
   private head = new THREE.Group();
   private torso = new THREE.Group();
+  /** Visière au-dessus des lampes : elle fait office de paupière. */
+  private brow = new THREE.Group();
+  /** Il parle ; il attend qu'on l'écoute. */
+  speaking = false;
+  waiting = false;
+  /** Dernière syllabe prononcée : ses lampes la suivent. */
+  voice = 0;
+  private awake = 0;
+  private lookAt = 0;
 
   constructor(terrain: Terrain) {
     const { x, z, turn } = CLEARING.sleeper;
@@ -113,9 +122,11 @@ export class Sleeper {
       head.cylinder(0.4, 0.5, 0.35, 8, DARK, { at: [s * 1.45, 0, 0], rot: [0, 0, Math.PI / 2] });
     }
     head.box(2.0, 0.72, 0.3, DARK, { at: [0, 0.02, 0.92] });
-    head.box(2.2, 0.2, 0.62, RUST, { at: [0, 0.52, 0.95], rot: [0.28, 0, 0] });
     head.cylinder(0.05, 0.07, 1.5, 5, IRON, { at: [-0.8, 1.6, -0.2], rot: [0.1, 0, 0.35] });
     solid(head, this.head);
+    solid(new MeshBuilder().box(2.2, 0.2, 0.62, RUST, { at: [0, 0, 0.27] }), this.brow);
+    this.brow.position.set(0, 0.5, 0.7);
+    this.head.add(this.brow);
     [-0.62, 0, 0.62].forEach((lx, i) => {
       const material = new THREE.MeshBasicMaterial({ color: '#000', fog: false });
       const lamp = new THREE.Mesh(new THREE.CylinderGeometry(i === 1 ? 0.27 : 0.2, i === 1 ? 0.27 : 0.2, 0.12, 8).rotateX(Math.PI / 2), material);
@@ -161,7 +172,7 @@ export class Sleeper {
     const sprout = new LeafCloud(rng);
     sprout.blob(new THREE.Vector3(0, 0.75, 0), 0.32, 26, ['#a3b944', '#c0c653'], 1, 0.28);
     const sproutMesh = new THREE.Mesh(sprout.build(), leafMaterial);
-    sproutMesh.position.set(3.15, 0.5, 5.1);
+    sproutMesh.position.set(3.86, 0.36, 4.82);
     sproutMesh.castShadow = true;
     this.group.add(sproutMesh, this.torso);
 
@@ -183,8 +194,11 @@ export class Sleeper {
   }
 
   /** `near` : 0 à 1 selon la proximité du joueur. */
-  update(time: number, dt: number, near: number) {
-    this.attention = damp(this.attention, near > 0.35 || this.stirred > 0 ? 1 : 0, 0.9, dt);
+  update(time: number, dt: number, near: number, player?: THREE.Vector3) {
+    const lively = this.speaking || this.waiting;
+    this.attention = damp(this.attention, near > 0.35 || this.stirred > 0 || lively ? 1 : 0, 0.9, dt);
+    this.awake = damp(this.awake, this.speaking ? 1 : this.waiting ? 0.7 : 0, 1.6, dt);
+    this.voice = Math.max(0, this.voice - dt * 5);
     this.stirred = Math.max(0, this.stirred - dt);
     const night = atmosphere.uNight.value;
     // Au repos : une seule lampe, qui respire lentement. À l'approche, les trois s'éveillent.
@@ -192,11 +206,24 @@ export class Sleeper {
     this.lamps.forEach((lamp, i) => {
       const flicker = Math.sin(time * 31 + i * 9) > -0.9 + (1 - this.attention) * 0.4 ? 1 : 0.35;
       const rest = i === 1 ? 0.3 + breath * 0.9 : 0;
-      const power = Math.max(rest, this.attention * (i === 1 ? 3.2 : 2.4) * flicker);
+      const power = Math.max(rest, this.attention * (i === 1 ? 3.2 : 2.4) * flicker * (1 + this.voice * 0.9 - (this.speaking ? 0.35 : 0)));
       lamp.color.setRGB(0.05 + power * 1.25, 0.04 + power * 0.72, 0.03 + power * 0.28);
     });
     this.glow.intensity = (0.4 + night * 1.6) * (breath * 2 + this.attention * 16);
-    this.head.rotation.x = 0.42 - this.attention * 0.16 + Math.sin(time * 0.7) * 0.012;
+    // Réveillé, il bouge comme un très vieil arbre : lentement, avec de petites reprises.
+    const { awake } = this, slow = Math.sin(time * 0.55) + Math.sin(time * 0.93 + 1.3) * 0.6;
+    if (player) {
+      const to = this.group.worldToLocal(player.clone());
+      this.lookAt = damp(this.lookAt, Math.max(-0.55, Math.min(0.55, Math.atan2(to.x, to.z - 1.4))) * awake, 1.1, dt);
+    }
+    this.head.rotation.set(
+      0.42 - this.attention * 0.16 + Math.sin(time * 0.7) * 0.012 + awake * (0.1 + slow * 0.045) - this.voice * 0.03,
+      0.06 + this.lookAt + awake * Math.sin(time * 0.41) * 0.05,
+      -0.09 + awake * Math.sin(time * 0.33 + 2) * 0.07);
+    this.torso.rotation.set(0.17 + awake * Math.sin(time * 0.5) * 0.012, awake * Math.sin(time * 0.29) * 0.018, 0.07 + awake * Math.sin(time * 0.37) * 0.01);
+    // La visière tombe sur les lampes quand il dort, se lève quand il écoute, cligne de temps en temps.
+    const blink = Math.pow(Math.max(0, Math.sin(time * 0.83)), 60);
+    this.brow.rotation.x = 0.62 - this.attention * 0.62 - awake * 0.22 + blink * 0.6 * this.attention;
     this.torso.scale.y = 1 + Math.sin(time * 0.7) * 0.003;
   }
 }

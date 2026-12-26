@@ -2,6 +2,7 @@ import '@fontsource/caveat/latin-600.css';
 import '@fontsource/caveat/latin-700.css';
 import './style.css';
 import { Game } from './game';
+import { picturesOf } from './gameplay/intro';
 import { fromDataUrl } from '@shared/save';
 import { GameData, pictures, saves } from './settings';
 import { Ui } from './ui';
@@ -16,7 +17,7 @@ async function start() {
     delete page.image;
     if (image) await pictures.put(page.id, image);
   }
-  await pictures.keepOnly(data.progress.album.map((p) => p.id));
+  await pictures.keepOnly(picturesOf(data.progress));
   const game = new Game(canvas, data);
 
   let restarting = false;

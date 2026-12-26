@@ -1,3 +1,5 @@
+import { campTopics, keepCroquis, keepInside } from './intro';
+import { ATTENTE, CAMP, DANGER, GEANT, MALLE, MONTRE, PLUS_TARD, REVEIL } from './voix';
 import * as THREE from 'three';
 import { clamp, damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -56,7 +58,12 @@ export interface Target {
   run: () => void;
 }
 
-export type Section = 'clairiere' | 'herbier' | 'bestiaire' | 'liens';
+export type Section = 'clairiere' | 'herbier' | 'bestiaire' | 'liens' | 'croquis';
+
+/** Paroles affichées en bas de l'écran ; le jeu attend. */
+export interface Talk { who: string; lines: readonly string[]; /** Dessin montré pendant les premières phrases. */ image?: string; giant: boolean; skippable?: boolean; done?: () => void }
+/** Page blanche ouverte : une plante à dessiner, ou ce qu'on veut. */
+export interface Desk { subject?: Species; /** Dessin demandé par le géant. */ asked?: boolean }
 export interface NotebookView { section?: Section; species?: Species; tree?: Tree; animal?: Animal; /** Il faut arracher une page. */ full?: boolean; fresh?: 'dessin' | 'couleur' | 'usage' | 'paysage' }
 interface Flight { mesh: THREE.Object3D; from: THREE.Vector3; to: () => THREE.Vector3; age: number; done: () => void }
 
@@ -107,6 +114,13 @@ export class Gameplay {
   private work: { recipe: Recipe; done: number; beat: number } | null = null;
   /** Page ouverte du carnet, ou null. */
   notebook: NotebookView | null = null;
+  /** Conversation en cours. */
+  talk: Talk | null = null;
+  /** Feuille de dessin ouverte. */
+  desk: Desk | null = null;
+  private strayed = 0;
+  /** Temps avant que la malle prenne la parole, au camp. */
+  private welcome = 0;
   /** Animal regardé à la longue-vue. */
   spying: THREE.Vector3 | null = null;
   /** Repos en cours : heures de jeu qu'il reste à laisser passer. */
@@ -286,7 +300,110 @@ export class Gameplay {
     return spot && spot.distance < 7 ? spot.at : null;
   }
 
+  // --- Le début : le géant parle, le temps attend ---
+
+  /** Avant que le géant ait vu le dessin, rien ne pousse et rien ne meurt. */
+  get frozen() {
+    return this.progress.intro !== 'libre';
+  }
+
+  /** Le géant attend qu'on l'écoute : un signe flotte au-dessus de sa tête. */
+  get calling() {
+    return !this.reading && (this.progress.intro === 'reveil' || this.progress.intro === 'montrer');
+  }
+
+  /** La caméra cadre le géant et la main ouverte. */
+  get cinema() {
+    return this.progress.intro === 'reveil' || !!this.talk?.giant;
+  }
+
+  say(talk: Talk) {
+    this.speech = null;
+    this.talk = talk;
+  }
+
+  /** Fin d'une conversation, ou « Passer ». */
+  hush(skipped = false) {
+    const { talk } = this;
+    this.talk = null;
+    if (skipped) this.progress.intro = 'libre';
+    else talk?.done?.();
+    if (talk?.skippable) this.player.sitting = false;
+  }
+
+  /** On s'adresse au géant : ce qu'il répond dépend de là où en est l'histoire. */
+  hearGiant() {
+    const { progress } = this;
+    if (this.reading) return;
+    if (progress.intro === 'reveil') return this.say({ who: GEANT, lines: REVEIL, giant: true, skippable: true, done: () => (progress.intro = 'dessiner') });
+    if (progress.intro === 'dessiner') return this.say({ who: GEANT, lines: ATTENTE, giant: true });
+    if (progress.intro === 'montrer') {
+      return this.say({ who: GEANT, lines: MONTRE, image: progress.croquis[progress.croquis.length - 1]?.id, giant: true, done: () => {
+        progress.intro = 'libre';
+        this.quiet = 14;
+      } });
+    }
+    const said = progress.advice.geant ?? 0;
+    progress.advice.geant = said + 1;
+    this.say({ who: GEANT, lines: [PLUS_TARD[said % PLUS_TARD.length]], giant: true });
+  }
+
+  /** Assis au camp : la malle dit ce qu'elle voit. Un autre sujet à chaque fois. */
+  askTrunk() {
+    const { progress } = this;
+    if (progress.asleep || this.reading) return;
+    const topics = campTopics(progress), topic = topics[(progress.advice.camp ?? 0) % topics.length];
+    progress.advice.camp = (progress.advice.camp ?? 0) + 1;
+    this.audio.chirp('curieux');
+    this.say({ who: MALLE, lines: CAMP[topic], giant: false });
+  }
+
+  /** S'installe sur le banc. La première fois, la malle prend la parole. */
+  private settle() {
+    this.sit(this.camp.tentTurn);
+    if (!this.player.sitting) return;
+    this.player.perch = this.camp.benchAt;
+    this.welcome = this.progress.advice.camp ? 0 : 2.2;
+  }
+
+  /** Une feuille blanche. `subject` : la plante à regarder en dessinant. */
+  openDesk(desk: Desk = {}) {
+    this.notebook = null;
+    this.desk = desk;
+    this.audio.page();
+  }
+
+  /** Le dessin est fini : il rejoint le carnet. */
+  keepDrawing(id: string) {
+    const { desk, progress } = this;
+    this.desk = null;
+    if (!desk || !keepCroquis(progress, { id, day: progress.day, ...(desk.subject ? { subject: desk.subject } : {}) })) return;
+    this.audio.pick(1);
+    if (desk.asked) {
+      progress.herbier.lueur = Math.max(1, progress.herbier.lueur) as 1;
+      progress.intro = 'montrer';
+    } else this.openNotebook({ section: 'croquis', fresh: 'dessin' });
+  }
+
+  tearSketch(index: number): boolean {
+    if (!this.progress.croquis.splice(index, index < 0 ? 0 : 1).length) return false;
+    this.audio.tear();
+    return true;
+  }
+
+  /** La malle barre la route : on ne sort pas du petit bout de terre. */
+  private confine(dt: number) {
+    this.strayed -= dt;
+    if (!this.frozen || !keepInside(this.player.position)) return;
+    this.destination = null;
+    if (this.strayed > 0) return;
+    this.strayed = 7;
+    this.companion.shake();
+    this.speak(DANGER[this.progress.intro === 'montrer' ? 1 : 0]);
+  }
+
   act() {
+    if (this.calling && this.progress.intro === 'reveil') return this.hearGiant();
     if (this.seated === 'regarde') return this.paint();
     if (this.seated === 'fini') return this.sit();
     if (this.player.busy || !this.player.grounded) return;
@@ -313,10 +430,11 @@ export class Gameplay {
 
   /** Le jeu attend : malle ou carnet ouverts. */
   get reading() {
-    return this.bagOpen || !!this.notebook;
+    return this.bagOpen || !!this.notebook || !!this.talk || !!this.desk;
   }
 
   openNotebook(view: NotebookView = {}) {
+    if (this.frozen) return;
     this.notebook = view;
     this.audio.page();
   }
@@ -338,7 +456,7 @@ export class Gameplay {
 
   /** Assis, il regarde, puis il peint si on le lui demande, puis la page attend. */
   get seated(): 'debout' | 'regarde' | 'bricole' | 'peint' | 'fini' | 'repose' {
-    if (!this.player.sitting) return 'debout';
+    if (!this.player.sitting || this.progress.intro === 'reveil') return 'debout';
     if (this.restLeft > 0) return 'repose';
     if (this.work) return 'bricole';
     return this.pageReady ? 'fini' : this.brushwork === null ? 'regarde' : 'peint';
@@ -489,12 +607,12 @@ export class Gameplay {
     this.audio.chirp('curieux');
   }
 
-  private talk(dt: number) {
+  private chatter(dt: number) {
     this.quiet -= dt;
     if (this.speech && (this.speechLeft -= dt) <= 0) this.speech = null;
     if (this.quiet > 0 || this.player.sitting) return;
     const { progress } = this;
-    if (progress.asleep) return;
+    if (progress.asleep || this.frozen) return;
     if (progress.lamp < 0.35 && this.dry < 0.5) this.advise('lampe');
     else if (fieldHealth(progress) < 0.55) this.advise('terre');
     else if (SPECIES_NAMES.some((s) => progress.herbier[s] >= 2 && this.wildLeft(s) === 0)) this.advise('eteinte');
@@ -516,6 +634,15 @@ export class Gameplay {
       this.study = null;
       this.audio.pick(1);
       this.openNotebook({ section: 'herbier', tree, fresh: 'dessin' });
+    });
+  }
+
+  /** La toute première : il s'agenouille, puis c'est le joueur qui dessine. */
+  private model(at: THREE.Vector3) {
+    this.study = { at, clarity: 0 };
+    this.player.sketch(at, 2.2, () => {
+      this.study = null;
+      this.openDesk({ subject: 'lueur', asked: true });
     });
   }
 
@@ -737,7 +864,7 @@ export class Gameplay {
   /** Fait vivre la prairie, par petits pas réguliers. */
   private live(dt: number, time: number) {
     const { progress } = this, { eco, rules } = progress;
-    this.ecoClock += dt * this.pace;
+    if (!this.frozen) this.ecoClock += dt * this.pace;
     atmosphere.uShake.value.w += dt;
     if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
       const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter((s) => s.food).length, beds: progress.beds.filter(isRipe).length, field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
@@ -766,6 +893,11 @@ export class Gameplay {
       this.world.grow(eco);
     }
     this.world.showLife(eco, this.pace > 1 ? dt * 5 : dt);
+
+    if (this.frozen) {
+      this.beacons.update(dt, time, progress.places, this.player.position);
+      return;
+    }
 
     // Le grand vent casse de lui-même quelques branches.
     this.windfall -= dt * (atmosphere.uWind.value > 1.6 ? 1 : 0);
@@ -822,6 +954,7 @@ export class Gameplay {
   }
 
   openBag(suggested: Item | null = null) {
+    if (this.frozen) return;
     if ((this.player.busy && this.seated !== 'regarde') || (this.cutOff && !this.atCamp)) return;
     this.suggested = suggested;
     this.bagOpen = true;
@@ -1002,7 +1135,7 @@ export class Gameplay {
       this.drip = 0.1 + Math.random() * 0.16;
       this.puffs.emit(camp.corners[2], '#dbe8ec', 1, { size: 0.035, spread: 0.06, up: 0, gravity: 7, life: 0.8 });
     }
-    weather(progress, dt * Math.min(8, this.pace), rain, sheltered);
+    weather(progress, this.frozen ? 0 : dt * Math.min(8, this.pace), rain, sheltered);
     player.rust = companion.rust = progress.rust;
     player.nestled = sheltered;
     if (progress.rust > 0.3 && !this.reading && time > this.nextCreak) {
@@ -1140,6 +1273,8 @@ export class Gameplay {
     this.hour = hour;
     this.slumber(dt);
     this.live(dt, time);
+    this.confine(dt);
+    if (this.welcome > 0 && this.player.sitting && !this.reading && (this.welcome -= dt) <= 0) this.askTrunk();
     this.suffer(dt);
     this.dwell(dt, time);
     this.tinker(dt);
@@ -1190,7 +1325,7 @@ export class Gameplay {
     this.butterflies.update(dt, time, flowers.filter((f) => HABITS[f.species].nectar > 0), threat, progress.eco.insects);
     this.birds.update(dt, time, flowers.filter((f) => BIRD_FOOD.includes(f.species)), threat, perches, progress.eco.birds + (perches.length ? 1 : 0));
     this.watch(dt, time);
-    this.talk(dt);
+    this.chatter(dt);
     this.beds.forEach((view, i) => {
       const bed = progress.beds[i];
       if (bed.species !== view.species) {
@@ -1318,9 +1453,15 @@ export class Gameplay {
   private listTargets(): Target[] {
     const { progress } = this;
     const list: Target[] = [];
+    if (progress.intro === 'reveil' || progress.intro === 'montrer') return list;
     const offer = (key: string, at: THREE.Vector3, run: () => void, more: Partial<Target> = {}) =>
       list.push({ key, at, run, lift: 0, extra: 0, ready: () => true, handsFree: false, unknown: false, label: '', grab: 1, far: false, takes: false, light: false, cursor: more.unknown ? 'crayon' : 'main', ...more });
 
+    if (progress.intro === 'dessiner') {
+      const flower = progress.eco.plants.find((w) => w.kind === 'lueur');
+      if (flower) offer('modele', this.spotOf(flower), () => this.model(this.spotOf(flower)), { lift: 0.35, handsFree: true, unknown: true, grab: 1.4, label: 'Dessiner la diodelle' });
+      return list;
+    }
     for (const l of this.loot) {
       if (l.mesh.visible) offer(l.id, l.at, () => this.collect(l.id, l.part, l.at), { ready: () => this.player.position.y >= l.needsHeight, label: `Prendre : ${ITEMS[l.part].name.toLowerCase()}` });
     }
@@ -1362,7 +1503,7 @@ export class Gameplay {
     if (!camp.hatch) offer('trappe', this.camp.hatchFoot, () => this.clearHatch(), { lift: 1.7, extra: 0.6, grab: 1.3, label: 'Arracher la mousse' });
     else offer('trappe', this.camp.hatchFoot, () => this.openBag(), { lift: 1.7, extra: 0.6, grab: 1.3, handsFree: true, cursor: 'malle', label: 'Ouvrir le grand coffre' });
     if (!camp.tent && held === 'toile') offer('toile', this.camp.tentAt, () => this.pitchTent(), { lift: 0.4, extra: 1.2, grab: 1.6, label: 'Tendre la voile ici' });
-    else offer('camp', this.camp.tentAt, () => this.sit(this.camp.tentTurn), { lift: 0.15, extra: 0.6, grab: 1.7, handsFree: true, cursor: 'assis', label: "S'installer au camp" });
+    else offer('camp', this.camp.tentAt, () => this.settle(), { lift: 0.4, extra: 0.6, grab: 1.7, handsFree: true, cursor: 'assis', label: "S'installer au camp" });
     for (const find of this.finds) {
       if (!progress.taken.includes(find.id)) offer(find.id, find.at, () => this.gatherFind(find), { label: `Ramasser : ${ITEMS[find.item].name.toLowerCase()}`, extra: find.item === 'lentille' ? 0.5 : 0 });
     }

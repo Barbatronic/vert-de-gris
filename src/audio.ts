@@ -89,6 +89,18 @@ export class Audio {
     notes.forEach((f, i) => this.note(f, i * 0.095, 0.1, 0.055, mood === 'curieux' && i === 2 ? 1.5 : 1.06, 'triangle'));
   }
 
+  /** Une syllabe du géant : un grincement grave, qui traîne. */
+  groan() {
+    const f = 62 + Math.random() * 34;
+    this.note(f, 0, 0.16, 0.16, 0.86, 'sawtooth');
+    this.note(f * 2.01, 0.02, 0.12, 0.05, 0.92, 'triangle');
+  }
+
+  /** Une syllabe de la malle. */
+  babble() {
+    this.note(520 + Math.random() * 320, 0, 0.05, 0.025, 1.12, 'triangle');
+  }
+
   /** Pas dans l'herbe et la terre : souffle grave et bref. */
   step(weight: number) {
     if (!this.ctx || !this.master || !this.enabled || !this.grit) return;

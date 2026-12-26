@@ -393,10 +393,11 @@ export const livingArea = (eco: Eco) => eco.life.reduce((n, l) => n + (l > 0.2 ?
 
 // --- Le début --------------------------------------------------------------------
 
-/** Un vieil arbre et la toute dernière fleur, au pied du géant : espèce, x, z, taille. */
+/** Un vieil arbre, quelques touffes et la toute dernière fleur, au pied du géant : espèce, x, z, taille. */
 const SURVIVORS: readonly [Kind, number, number, number][] = [
   ['tolier', -8.2, 0.6, 1],
   ['lueur', -1.6, 1.6, 1],
+  ['herbe', -2.7, 0.7, 1], ['herbe', -0.6, 0.5, 0.9], ['herbe', -4.4, 1.9, 0.95], ['herbe', -1.2, 2.9, 0.85],
 ];
 
 /** Graines endormies : de plus en plus loin, de plus en plus rares. */

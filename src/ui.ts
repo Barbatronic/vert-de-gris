@@ -1,5 +1,8 @@
 import { Lab } from './lab';
 import { Bubble } from './bubble';
+import { DrawingDesk } from './drawing-desk';
+import { Dialogue } from './dialogue';
+import { picturesOf } from './gameplay/intro';
 import { Notebook } from './notebook';
 import { Game } from './game';
 import { paintKit, paintPage } from './sketchbook';
@@ -20,6 +23,8 @@ export class Ui {
   private painted = '';
   private bubble: Bubble;
   private notebook: Notebook;
+  private desk: DrawingDesk;
+  private dialogue: Dialogue;
   private speech = $('speech');
   private seat = $('seat');
   private seatState = '';
@@ -43,6 +48,8 @@ export class Ui {
     });
     this.bubble = new Bubble(game, game.icons);
     this.notebook = new Notebook(game);
+    this.desk = new DrawingDesk(game);
+    this.dialogue = new Dialogue(game);
 
     // Le bouton Options n'apparaît que quand la souris bouge.
     const reveal = () => {
@@ -78,6 +85,10 @@ export class Ui {
       this.choosing = false;
       game.gameplay.repose(hours());
     });
+    $('seat-talk').onclick = (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      game.gameplay.askTrunk();
+    };
     wait('rest-turn', () => this.untilTurn().hours);
     wait('rest-one', () => 24);
     wait('rest-two', () => 48);
@@ -127,13 +138,13 @@ export class Ui {
       const text = saves.exportText(game.snapshot());
       try {
         await navigator.clipboard.writeText(text);
-        this.say('Sauvegarde copiée, sans les aquarelles.');
+        this.say('Sauvegarde copiée, sans les dessins.');
       } catch {
         this.say('Copie refusée par le navigateur.');
       }
     };
     $('download').onclick = async () => {
-      const data = game.snapshot(), files = await pictures.pack(data.progress.album.map((p) => p.id));
+      const data = game.snapshot(), files = await pictures.pack(picturesOf(data.progress));
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([saves.exportText(data, files)], { type: 'application/json' }));
       link.download = 'vert-de-gris-sauvegarde.json';
@@ -181,6 +192,8 @@ export class Ui {
 
   update(dt: number) {
     this.bubble.update(dt);
+    this.dialogue.update(dt);
+    this.desk.update();
     this.notebook.update(dt);
     this.showSpeech();
     this.showRing();
@@ -188,7 +201,10 @@ export class Ui {
     this.showTip(dt);
     this.showSeat(dt);
     if (this.game.input.take('menu')) this.toggle();
-    if (this.game.moved > 2.5 || this.game.gameplay.seated !== 'debout' || this.game.gameplay.reading) document.body.classList.add('playing');
+    // Au réveil, le titre reste seul ; les commandes s'affichent quand on peut enfin marcher.
+    const { intro } = this.game.gameplay.progress;
+    document.body.classList.toggle('waking', intro === 'reveil');
+    if (this.game.moved > 2.5 || (intro !== 'reveil' && (this.game.gameplay.seated !== 'debout' || (this.game.gameplay.reading && !this.game.gameplay.cinema)))) document.body.classList.add('playing');
     const hint = this.game.hint();
     this.key.classList.toggle('on', !!hint);
     if (hint) {
@@ -220,6 +236,7 @@ export class Ui {
     this.seat.classList.toggle('done', state === 'fini');
     if (state !== 'regarde') this.choosing = false;
     $('seat-paint').hidden = $('seat-bag').hidden = state !== 'regarde' || this.choosing;
+    $('seat-talk').hidden = state !== 'regarde' || !gameplay.home || gameplay.asleep || this.choosing;
     $('seat-rest').hidden = state !== 'regarde' || !gameplay.home;
     $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
     for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;
