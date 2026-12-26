@@ -1,7 +1,7 @@
 import { personalDrawings } from './drawings';
 import { Game } from './game';
 import { ANIMALS, Animal, FAUNA } from './gameplay/fauna';
-import { SHEETS } from './gameplay/intro';
+import { SHEETS, nameOf } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
@@ -39,6 +39,8 @@ export class Notebook {
   private files: Partial<Record<string, string>> = {};
   private mine: Partial<Record<string, string>> = {};
   private sketch = '';
+  /** Ouvert pour choisir un dessin à montrer au géant. */
+  private showing = false;
   private draw = $<HTMLButtonElement>('draw-own');
   private opened = false;
   private section: Section = 'clairiere';
@@ -52,7 +54,7 @@ export class Notebook {
 
   constructor(private game: Game) {
     void personalDrawings([...HERBARIUM, ...ANIMALS], 640).then((own) => (this.files = own));
-    this.draw.addEventListener('click', () => game.gameplay.openDesk(this.section === 'herbier' && !isTree(this.species) ? { subject: this.species } : {}));
+    this.draw.addEventListener('click', () => this.showing && this.section === 'croquis' ? game.gameplay.showGiant(this.sketch) : game.gameplay.openDesk(this.section === 'herbier' ? { subject: this.species } : {}));
     for (const { id, label } of SECTIONS) {
       const tab = button(label, () => this.show({ section: id }));
       $('sections').append(tab);
@@ -96,6 +98,7 @@ export class Notebook {
       this.layer.classList.toggle('on', this.opened);
       this.layer.inert = !this.opened;
       if (wanted) {
+        this.showing = !!wanted.show;
         this.repaint();
         void this.gather().then(() => gameplay.notebook === wanted && this.show(wanted));
       }
@@ -153,19 +156,24 @@ export class Notebook {
     this.askTear(false);
     this.draw.hidden = !room;
     this.draw.textContent = 'Nouveau dessin';
-    this.tear.hidden = !page;
+    this.tear.hidden = !page || this.showing;
+    if (this.showing) {
+      this.draw.hidden = !page;
+      this.draw.textContent = 'Montrer au géant';
+    }
     if (!page) {
       this.plate.className = 'empty';
       return this.write([['h2', 'Croquis'], ['p', "Des pages pour rien, ou pour tout. Dessiner, c'est encore la meilleure façon de regarder."]]);
     }
     this.plate.className = fresh ? 'known sketch fresh-dessin' : 'known sketch';
-    this.pencil.alt = page.subject ? `Mon dessin : ${SPECIES[page.subject].name}` : 'Mon dessin';
+    this.pencil.alt = page.subject ? `Mon dessin : ${nameOf(page.subject)}` : 'Mon dessin';
     this.pencil.removeAttribute('src');
     void pictures.url(page.id).then((url) => url && this.sketch === page.id && this.section === 'croquis' && (this.pencil.src = url));
-    const { name } = page.subject ? SPECIES[page.subject] : { name: '' };
+    const name = page.subject ? nameOf(page.subject) : '';
     this.write([
       ['h2', name || 'Croquis'], ['p.when', `Jour ${page.day}`],
       ...(name ? [["p", "D'après nature. Il a sa place dans l'herbier."] as [string, string]] : []),
+      ...(page.shown ? [['p.todo', "Le géant l'a vu."] as [string, string]] : []),
       ...(room ? [] : [['p.lost', "Plus une feuille. Pour dessiner, il faut en arracher une."] as [string, string]]),
     ]);
   }
@@ -312,7 +320,9 @@ export class Notebook {
       const own = this.own[tree], drawn = own ? null : this.game.drawPlant(tree);
       this.pencil.src = own ?? drawn!.pencil;
       this.color.src = own ?? drawn!.color;
-      this.plate.classList.toggle('own', !!own);
+      this.plate.classList.toggle('own', !!own && !this.mine[tree]);
+      this.draw.hidden = this.game.gameplay.progress.croquis.length >= SHEETS;
+      this.draw.textContent = this.mine[tree] ? 'Le redessiner' : 'Le dessiner moi-même';
       this.pencil.alt = `Dessin : ${info.name}`;
     }
     this.write(known

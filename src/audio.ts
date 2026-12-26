@@ -1,6 +1,6 @@
 import { clamp, damp } from '@shared/math';
 
-/** Ambiance sonore entièrement synthétisée : vent, oiseaux, grillons, voix du compagnon. */
+/** Ambiance sonore entièrement synthétisée : vent, oiseaux, grillons, pas, métal et bois. */
 export class Audio {
   enabled = true;
   private ctx?: AudioContext;
@@ -12,6 +12,8 @@ export class Audio {
   private haze?: GainNode;
   private level = { wind: 0, crickets: 0, hum: 0 };
   private nextBird = 2;
+  /** Dernier mouvement du géant : il s'efface si le suivant commence. */
+  private weight?: GainNode;
   private grit?: AudioBuffer;
 
   /** Les navigateurs n'autorisent le son qu'après une action du joueur. */
@@ -84,21 +86,13 @@ export class Audio {
     }
   }
 
-  chirp(mood: 'content' | 'curieux') {
-    const notes = mood === 'content' ? [620, 830, 1100] : [560, 560, 940];
-    notes.forEach((f, i) => this.note(f, i * 0.095, 0.1, 0.055, mood === 'curieux' && i === 2 ? 1.5 : 1.06, 'triangle'));
-  }
-
-  /** Une syllabe du géant : un grincement grave, qui traîne. */
-  groan() {
-    const f = 62 + Math.random() * 34;
-    this.note(f, 0, 0.16, 0.16, 0.86, 'sawtooth');
-    this.note(f * 2.01, 0.02, 0.12, 0.05, 0.92, 'triangle');
-  }
-
-  /** Une syllabe de la malle. */
-  babble() {
-    this.note(520 + Math.random() * 320, 0, 0.05, 0.025, 1.12, 'triangle');
+  /** Le géant respire, une seule fois par bulle. Jamais une voix. */
+  heave() {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
+    this.weight?.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.weight?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
+    this.weight = gain(this.ctx, 1.25, this.master);
+    heave(this.ctx, this.weight, this.grit);
   }
 
   /** Pas dans l'herbe et la terre : souffle grave et bref. */
@@ -307,4 +301,62 @@ function oscillator(ctx: AudioContext, type: OscillatorType, frequency: number) 
   const node = new OscillatorNode(ctx, { type, frequency });
   node.start();
   return node;
+}
+
+/** Notes du soufflet, en hertz : tout en bas du piano, proches les unes des autres. */
+const DEEP = [41.2, 46.2, 49, 55, 61.7];
+let before = -1;
+
+/**
+ * Le géant respire : l'air entre, puis ressort d'un grand soufflet, porté par une note très grave.
+ * Rien n'est jamais pareil deux fois : note, longueur, ampleur, et de rares bruits de métal.
+ */
+export function heave(ctx: BaseAudioContext, to: AudioNode, grit: AudioBuffer) {
+  const at = ctx.currentTime, some = (from: number, till: number) => from + Math.random() * (till - from);
+  let pick = Math.floor(Math.random() * (DEEP.length - 1));
+  if (pick >= before && before >= 0) pick++;
+  before = pick;
+  const intake = some(0.5, 1.1), out = some(2, 3.4), size = some(0.75, 1.1);
+
+  /** Enveloppe en cloche : monte jusqu'à `peak`, retombe à la fin. */
+  const swell = (level: number, start: number, peak: number, length: number) => {
+    const envelope = new GainNode(ctx, { gain: 0 });
+    envelope.gain.setValueAtTime(0.0001, at + start);
+    envelope.gain.linearRampToValueAtTime(level * size, at + start + peak);
+    envelope.gain.setTargetAtTime(0.0001, at + start + peak, (length - peak) / 2.6);
+    envelope.connect(to);
+    return envelope;
+  };
+  const air = (type: BiquadFilterType, from: number, till: number, Q: number, level: number, start: number, peak: number, length: number) => {
+    const source = new AudioBufferSourceNode(ctx, { buffer: grit, loop: true, playbackRate: some(0.4, 0.6) });
+    const filter = new BiquadFilterNode(ctx, { type, frequency: from, Q });
+    filter.frequency.setValueAtTime(from, at + start);
+    filter.frequency.exponentialRampToValueAtTime(till, at + start + length);
+    source.connect(filter).connect(swell(level, start, peak, length));
+    // Un départ au hasard dans le souffle : le grain change aussi.
+    source.start(at + start, Math.random());
+    source.stop(at + start + length + 0.4);
+  };
+
+  // Le soufflet se remplit, doucement, puis se vide.
+  air('bandpass', some(240, 320), some(480, 680), 0.8, 0.55, 0, intake * 0.8, intake);
+  air('lowpass', some(520, 760), some(130, 190), 0.9, 0.62, intake, some(0.35, 0.7), out);
+  air('bandpass', some(170, 230), some(100, 130), 2.5, 0.8, intake + 0.05, some(0.5, 0.9), out);
+
+  // La note : une fondamentale très basse, et ses premières harmoniques pour les petites enceintes.
+  const note = DEEP[pick], drop = some(0.88, 0.97);
+  for (const [ratio, level] of [[1, 0.42], [2, 0.2], [3, 0.09], [4.02, 0.035]]) {
+    const voice = new OscillatorNode(ctx, { type: 'sine', frequency: note * ratio });
+    voice.frequency.setValueAtTime(note * ratio * drop, at + intake);
+    voice.frequency.linearRampToValueAtTime(note * ratio, at + intake + 0.7);
+    voice.frequency.linearRampToValueAtTime(note * ratio * drop, at + intake + out);
+    voice.connect(swell(level, intake, some(0.5, 0.8), out));
+    voice.start(at + intake);
+    voice.stop(at + intake + out + 0.4);
+  }
+
+  // De temps en temps seulement : un cran qui se cale, ou la tôle qui travaille.
+  const extra = Math.random();
+  if (extra < 0.3) air('lowpass', some(500, 800), 150, 3, 0.5, intake + out * some(0.5, 0.8), 0.012, 0.4);
+  else if (extra < 0.5) air('bandpass', some(280, 420), some(220, 280), 11, 0.55, intake + some(0.2, 0.9), 0.5, 1.4);
 }

@@ -1,6 +1,8 @@
 import { Lab } from './lab';
 import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
+import { Waking } from './waking';
+import { Pencil } from './pencil';
 import { Dialogue } from './dialogue';
 import { picturesOf } from './gameplay/intro';
 import { Notebook } from './notebook';
@@ -25,6 +27,8 @@ export class Ui {
   private notebook: Notebook;
   private desk: DrawingDesk;
   private dialogue: Dialogue;
+  private waking: Waking;
+  private pencil: Pencil;
   private speech = $('speech');
   private seat = $('seat');
   private seatState = '';
@@ -41,15 +45,18 @@ export class Ui {
   constructor(private game: Game, private restart: (data: GameData) => void) {
     const { settings } = game.data;
     paintKit();
-    // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
-    void document.fonts.load('700 104px Caveat').finally(() => {
-      const title = $('title');
-      paintLogo($<HTMLCanvasElement>('title-art'), title.offsetWidth, title.offsetHeight, logoFile);
-    });
     this.bubble = new Bubble(game, game.icons);
     this.notebook = new Notebook(game);
     this.desk = new DrawingDesk(game);
+    this.pencil = new Pencil(game);
     this.dialogue = new Dialogue(game);
+    // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
+    const logo = (bare: boolean) => void document.fonts.load('700 104px Caveat').finally(() => {
+      const title = $('title');
+      paintLogo($<HTMLCanvasElement>('title-art'), title.offsetWidth, title.offsetHeight, logoFile, bare);
+    });
+    this.waking = new Waking(game, () => logo(false));
+    logo(!game.gameplay.awake);
 
     // Le bouton Options n'apparaît que quand la souris bouge.
     const reveal = () => {
@@ -193,6 +200,7 @@ export class Ui {
   update(dt: number) {
     this.bubble.update(dt);
     this.dialogue.update(dt);
+    this.pencil.update();
     this.desk.update();
     this.notebook.update(dt);
     this.showSpeech();
@@ -201,9 +209,10 @@ export class Ui {
     this.showTip(dt);
     this.showSeat(dt);
     if (this.game.input.take('menu')) this.toggle();
-    // Au réveil, le titre reste seul ; les commandes s'affichent quand on peut enfin marcher.
+    this.waking.update(dt);
     const { intro } = this.game.gameplay.progress;
-    document.body.classList.toggle('waking', intro === 'reveil');
+    // Dans la main du géant, rien d'autre à l'écran ; les commandes s'affichent une fois debout.
+    document.body.classList.toggle('palm', intro === 'reveil' && this.game.gameplay.seated !== 'debout');
     if (this.game.moved > 2.5 || (intro !== 'reveil' && (this.game.gameplay.seated !== 'debout' || (this.game.gameplay.reading && !this.game.gameplay.cinema)))) document.body.classList.add('playing');
     const hint = this.game.hint();
     this.key.classList.toggle('on', !!hint);
@@ -235,9 +244,9 @@ export class Ui {
     this.seat.inert = !on;
     this.seat.classList.toggle('done', state === 'fini');
     if (state !== 'regarde') this.choosing = false;
-    $('seat-paint').hidden = $('seat-bag').hidden = state !== 'regarde' || this.choosing;
-    $('seat-talk').hidden = state !== 'regarde' || !gameplay.home || gameplay.asleep || this.choosing;
-    $('seat-rest').hidden = state !== 'regarde' || !gameplay.home;
+    $('seat-paint').hidden = $('seat-bag').hidden = state !== 'regarde' || this.choosing || gameplay.frozen;
+    $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || !gameplay.home || gameplay.asleep || this.choosing;
+    $('seat-rest').hidden = state !== 'regarde' || !gameplay.home || gameplay.frozen;
     $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
     for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;
     $('seat-rise').hidden = this.choosing;

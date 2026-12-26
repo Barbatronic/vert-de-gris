@@ -1,6 +1,7 @@
 import type { Game } from './game';
 import type { Desk } from './gameplay/gameplay';
-import { SPECIES } from './gameplay/species';
+import { nameOf } from './gameplay/intro';
+import { isTree } from './gameplay/trees';
 import { PaintBox, SHEET, Tool } from './paint-box';
 import { pictures } from './settings';
 import { paintBook } from './sketchbook';
@@ -112,15 +113,14 @@ export class DrawingDesk {
     this.repaint();
     this.box.clear();
     this.sure = false;
-    const subject = desk.subject && SPECIES[desk.subject];
-    $('desk-title').textContent = subject ? subject.name : 'Page blanche';
+    const { subject } = desk;
+    $('desk-title').textContent = subject ? nameOf(subject) : 'Page blanche';
     $('desk-hint').textContent = desk.asked ? "Regarde-la bien. Le crayon d'abord, puis un peu de couleur. Pas besoin que ce soit parfait."
-      : subject ? "Comme je la vois, moi. Ce dessin prendra sa place dans l'herbier." : "Ce que j'ai vu, ou ce que j'ai imaginé.";
+      : subject ? isTree(subject) ? "Comme je le vois, moi. Ce dessin prendra sa place dans l'herbier." : "Comme je la vois, moi. Ce dessin prendra sa place dans l'herbier." : "Ce que j'ai vu, ou ce que j'ai imaginé.";
     const model = $<HTMLImageElement>('desk-model');
     model.hidden = !desk.subject;
     if (desk.subject) model.src = this.game.drawPlant(desk.subject).color;
-    this.keep.textContent = desk.asked ? "C'est fini" : 'Garder dans le carnet';
-    $('desk-close').hidden = !!desk.asked;
+    this.keep.textContent = desk.asked ? "C'est fini" : 'Garder';
     this.take('crayon');
   }
 
@@ -137,7 +137,12 @@ export class DrawingDesk {
     this.undo.disabled = !box.canUndo;
     this.keep.disabled = box.blank;
     this.sure = false;
-    $('desk-close').textContent = 'Fermer';
+    $('desk-close').textContent = this.quit;
+  }
+
+  /** Devant une plante nouvelle, renoncer, c'est laisser faire le personnage. */
+  private get quit() {
+    return this.desk?.asked || this.desk?.found ? 'Lui laisser' : 'Fermer';
   }
 
   private back() {
@@ -147,13 +152,12 @@ export class DrawingDesk {
 
   /** Un dessin commencé ne se perd pas par mégarde. */
   private leave() {
-    if (this.desk?.asked) return;
     if (!this.box.blank && !this.sure) {
       this.sure = true;
-      $('desk-close').textContent = 'Jeter ce dessin ?';
+      $('desk-close').textContent = 'Vraiment ?';
       return;
     }
-    this.game.gameplay.desk = null;
+    this.game.gameplay.leaveDesk();
   }
 
   private async finish() {

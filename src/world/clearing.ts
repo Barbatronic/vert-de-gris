@@ -10,12 +10,12 @@ export const CLEARING = {
   crates: [[8.4, 11], [14.4, 5]] as [number, number][],
   /** Tête d'une machine éteinte, seule dans la terre sèche. */
   deadHead: { x: 24.5, z: 3.5, turn: -1.9 },
-  /** Ancien campement, entre le géant et le pylône : un banc rouillé, et la voile s'y tend. */
-  tent: { x: 1.4, z: -7.7, turn: 0.95 },
+  /** Ancien campement, à la droite du géant, près du vieil arbre : on y voit le jardin, puis l'étang au loin. */
+  tent: { x: -9.7, z: -1.3, turn: 1.32 },
   /** Sentier usé qui mène du sud jusqu'au géant. */
   path: [[9, 40], [7, 26], [2.5, 16], [3.2, 7], [0, 1], [-2, -2]] as [number, number][],
   /** Vestiges : x, z, orientation. */
-  pylons: [[7.5, -10.5, 0.4], [19, 4, -0.5], [-18, 5, 1.2]] as [number, number, number][],
+  pylons: [[-15.6, -6.4, 0.9], [19, 4, -0.5], [-21.5, 7.5, 1.2]] as [number, number, number][],
 };
 
 /** `top` : hauteur sur laquelle on peut monter ; sans elle, l'obstacle est un mur. */

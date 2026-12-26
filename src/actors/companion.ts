@@ -10,9 +10,6 @@ const ENAMEL = '#e2d5b4', TRIM = '#c4632b', IRON = '#46474a', DARK = '#1c1d20';
 export class Companion {
   readonly group = new THREE.Group();
   readonly light = new THREE.PointLight('#ffb765', 10, 15, 1.5);
-  /** Appelé quand il a quelque chose à dire. */
-  onChirp: (mood: 'content' | 'curieux') => void = () => {};
-
   /** Réserve de la lanterne, 0 à 1 : sa lumière est la seule jauge. */
   fuel = 1;
 
@@ -146,7 +143,6 @@ export class Companion {
   call() {
     this.jump = 1;
     this.idle = 0;
-    this.onChirp('content');
   }
 
   /** Accompagne le saut du joueur, avec un petit temps de retard. */
@@ -171,7 +167,6 @@ export class Companion {
 
   swallow() {
     this.gulp = 1;
-    this.onChirp('content');
   }
 
   update(dt: number, time: number, player: THREE.Vector3, interest: THREE.Vector3 | null, night: number) {
@@ -224,7 +219,6 @@ export class Companion {
     if (this.asleep) interest = null;
     if (interest && !this.curious) {
       this.jump = 1;
-      this.onChirp('curieux');
     }
     this.curious = !!interest;
 

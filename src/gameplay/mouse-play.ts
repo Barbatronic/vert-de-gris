@@ -64,14 +64,8 @@ export class MousePlay {
 
   update(dt: number, input: Input) {
     const { pointer } = input;
-    if (this.gameplay.reading || this.gameplay.progress.intro === 'reveil') {
+    if (this.gameplay.reading || !this.gameplay.awake) {
       this.hover = null;
-      // Au réveil, on ne peut que l'écouter.
-      if (this.gameplay.calling) {
-        this.overScene = pointer.over;
-        this.hover = this.find(pointer.x, pointer.y);
-        if (this.hover && input.take('click')) this.gameplay.hearGiant();
-      }
       input.take('click');
       input.take('hold');
       this.stop();
@@ -80,12 +74,14 @@ export class MousePlay {
     // Le clavier et la manette reprennent toujours la main.
     if (Math.hypot(input.move.x, input.move.y) > 0.1) this.stop();
     this.overScene = pointer.over;
-    this.hover = pointer.over && !pointer.turning && !this.player.sitting ? this.find(pointer.x, pointer.y) : null;
+    // Assis, seul le géant qui appelle se laisse viser.
+    const seated = this.player.sitting && !this.gameplay.calling;
+    this.hover = pointer.over && !pointer.turning && !seated ? this.find(pointer.x, pointer.y) : null;
 
     this.reach = input.usingTouch ? 1.45 : 1;
     // Au doigt, le pointeur a déjà quitté la scène quand l'appui est lu.
     if (input.take('click')) {
-      if (!this.player.sitting) this.hover = this.find(pointer.x, pointer.y);
+      if (!seated) this.hover = this.find(pointer.x, pointer.y);
       this.click(pointer.x, pointer.y);
     }
     if (input.take('hold') && !this.player.sitting) {
@@ -149,7 +145,7 @@ export class MousePlay {
     this.stop();
     const hover = this.hover;
     if (hover?.kind === 'self') return this.gameplay.sit(Math.atan2(this.player.position.x - this.camera.position.x, this.player.position.z - this.camera.position.z));
-    if (hover?.kind === 'giant') return this.gameplay.hearGiant();
+    if (hover?.kind === 'giant') return this.approachGiant();
     if (this.player.sitting) {
       // Un clic de travers n'interrompt pas la peinture.
       if (this.gameplay.seated !== 'peint' && this.gameplay.seated !== 'bricole' && this.gameplay.seated !== 'repose') this.player.sitting = false;
@@ -176,6 +172,13 @@ export class MousePlay {
     at.set(end.x, this.world.floorAt(end.x, end.z, at.y + 0.3), end.z);
     this.gameplay.destination = at.clone().setY(at.y + 0.45);
     this.gameplay.markClick(at);
+  }
+
+  /** Se lève s'il le faut, marche jusqu'au pied du géant, et l'écoute. */
+  approachGiant() {
+    this.stop();
+    this.player.sitting = false;
+    this.goTo(this.gameplay.camp.hatchFoot, 'geant');
   }
 
   private goTo(at: Point, key: string | null) {
@@ -255,7 +258,7 @@ export class MousePlay {
     // Le géant : on lui parle de loin, tant qu'on le voit bien.
     const { face } = this.world.sleeper, calls = this.gameplay.calling;
     if (!best && (calls || Math.hypot(face.x - this.player.position.x, face.z - this.player.position.z) < 9)) test(face, 0, GRAB * (calls ? 3.4 : 2), { kind: 'giant' });
-    if (this.gameplay.progress.intro === 'reveil') return best;
+    if (this.player.sitting) return best && (best as { kind: string }).kind === 'giant' ? best : null;
     // Le coffre passe après tout le reste : il ne doit jamais gêner un geste.
     if (!best) test(this.companion.position, 0.7, GRAB_COMPANION, { kind: 'companion' });
     // Lui-même, seulement à l'arrêt : sinon on s'assoirait en voulant marcher.

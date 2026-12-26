@@ -14,6 +14,7 @@
   <body>
     <canvas id="scene" aria-label="Clairière en trois dimensions"></canvas>
 
+    <div id="wake"><canvas id="wake-ink" aria-hidden="true"></canvas><button id="wake-up" type="button">Se réveiller</button></div>
     <div id="title">
       <canvas id="title-art" aria-hidden="true"></canvas>
       <h1>Vert-de-gris</h1>
@@ -71,9 +72,16 @@
     <button id="call" type="button" aria-label="Écouter le géant"><span>…</span></button>
     <section id="dialogue" aria-live="polite" inert>
       <img id="dialogue-image" alt="Ton dessin" />
-      <div id="dialogue-box"><strong id="dialogue-who"></strong><p id="dialogue-text"></p><button id="dialogue-next" type="button">Suivant</button></div>
+      <div id="dialogue-box"><strong id="dialogue-who"></strong><p id="dialogue-text"></p><button id="dialogue-choice" type="button"></button><button id="dialogue-next" type="button">Suivant</button></div>
       <button id="dialogue-skip" type="button">Passer l'intro</button>
     </section>
+    <div id="ask" inert>
+      <section role="group" aria-labelledby="ask-title">
+        <strong id="ask-title">Qui dessine ?</strong>
+        <button id="ask-hand" type="button">Moi, à la main</button>
+        <button id="ask-him" type="button">Laisser le personnage</button>
+      </section>
+    </div>
     <div id="desk" inert>
       <section id="desk-book" aria-label="Page à dessiner">
         <canvas id="desk-art" aria-hidden="true"></canvas>

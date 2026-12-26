@@ -17,9 +17,9 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn: string | null = null) {
+export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn: string | null = null, /** Sans son bout de papier, pour le poser sur une page. */ bare = false) {
   size(canvas, w, h);
-  if (drawn) return void paintDrawn(canvas, w, h, drawn);
+  if (drawn) return void paintDrawn(canvas, w, h, drawn, bare);
   const scale = Math.min(2, devicePixelRatio || 1), layer = () => {
     const c = document.createElement('canvas');
     c.width = Math.ceil(w * scale);
@@ -36,7 +36,7 @@ export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn
   const c = canvas.getContext('2d')!, front = layer(), f = front.getContext('2d')!, drops = seeds(w);
   const frame = (t: number) => {
     c.clearRect(0, 0, canvas.width, canvas.height);
-    c.drawImage(sheet, 0, 0);
+    if (!bare) c.drawImage(sheet, 0, 0);
     // L'aquarelle s'étale goutte après goutte, de gauche à droite.
     if (t > INKED - 0.3) {
       f.globalCompositeOperation = 'source-over';
@@ -57,7 +57,7 @@ export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn
       c.drawImage(front, 0, 0);
       // Rien ne déborde du papier déchiré.
       c.globalCompositeOperation = 'destination-in';
-      c.drawImage(sheet, 0, 0);
+      if (!bare) c.drawImage(sheet, 0, 0);
       c.globalCompositeOperation = 'source-over';
     }
     // Le crayon avance en biais, comme une main qui descend.
@@ -88,11 +88,14 @@ export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn
 }
 
 /** Logo fait à la main : posé sur le papier, le blanc de la feuille s'efface. */
-async function paintDrawn(canvas: HTMLCanvasElement, w: number, h: number, file: string) {
+async function paintDrawn(canvas: HTMLCanvasElement, w: number, h: number, file: string, bare: boolean) {
   const scale = Math.min(2, devicePixelRatio || 1), image = new Image();
   image.src = file;
   await image.decode();
-  paintSheet(canvas, w, h, scale);
+  if (bare) {
+    canvas.width = Math.ceil(w * scale);
+    canvas.height = Math.ceil(h * scale);
+  } else paintSheet(canvas, w, h, scale);
   const c = canvas.getContext('2d')!, room = w > 540 ? 160 : 112;
   const k = Math.min((w - 70) / image.width, room / image.height);
   c.setTransform(scale, 0, 0, scale, 0, 0);

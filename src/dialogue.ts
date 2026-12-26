@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import type { Species } from './gameplay/species';
 import type { Talk } from './gameplay/gameplay';
 import { pictures } from './settings';
 
@@ -11,25 +12,26 @@ export class Dialogue {
   private layer = $('dialogue');
   private text = $('dialogue-text');
   private next = $<HTMLButtonElement>('dialogue-next');
+  private choice = $<HTMLButtonElement>('dialogue-choice');
   private image = $<HTMLImageElement>('dialogue-image');
   private call = $('call');
   private talk: Talk | null = null;
   private line = 0;
   private shown = 0;
-  private spoken = 0;
 
   constructor(private game: Game) {
     // Toucher n'importe où fait avancer, comme le bouton.
     this.layer.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).id !== 'dialogue-skip') this.advance();
+      if (!['dialogue-skip', 'dialogue-choice'].includes((e.target as HTMLElement).id)) this.advance();
     });
     this.layer.addEventListener('contextmenu', (e) => e.preventDefault());
     $('dialogue-skip').addEventListener('click', () => game.gameplay.hush(true));
-    this.call.addEventListener('click', () => game.gameplay.hearGiant());
+    this.choice.addEventListener('click', () => game.gameplay.choose());
+    this.call.addEventListener('click', () => game.approachGiant());
   }
 
   update(dt: number) {
-    const { gameplay, input, audio } = this.game, { talk } = gameplay;
+    const { gameplay, input } = this.game, { talk } = gameplay;
     const call = this.game.callOnScreen();
     this.call.classList.toggle('on', !!call);
     if (call) {
@@ -42,14 +44,6 @@ export class Dialogue {
     this.shown = Math.min(full.length, this.shown + dt * (talk.giant ? PACE.giant : PACE.trunk) * (/[….!?]/.test(full[before - 1] ?? '') ? 0.18 : 1));
     const now = Math.floor(this.shown);
     if (now !== before) this.write(full, now);
-    // Une syllabe toutes les quelques lettres.
-    if (now - this.spoken >= (talk.giant ? 5 : 4) && /\p{L}/u.test(full[now - 1] ?? '')) {
-      this.spoken = now;
-      if (talk.giant) {
-        audio.groan();
-        this.game.giantSpeaks();
-      } else audio.babble();
-    }
     this.layer.classList.toggle('done', now >= full.length);
     if (input.take('act') || input.take('jump')) this.advance();
     input.take('menu');
@@ -68,18 +62,24 @@ export class Dialogue {
     $('dialogue-who').textContent = talk.who;
     $('dialogue-skip').hidden = !talk.skippable;
     this.image.removeAttribute('src');
-    if (talk.image) void pictures.url(talk.image).then((url) => url && this.talk === talk && (this.image.src = url));
+    // « plante:… » : la planche du personnage ; sinon, un dessin du joueur.
+    if (talk.image?.startsWith('plante:')) this.image.src = this.game.drawPlant(talk.image.slice(7) as Species).color;
+    else if (talk.image) void pictures.url(talk.image).then((url) => url && this.talk === talk && (this.image.src = url));
     this.start(0);
   }
 
   private start(line: number) {
     this.line = line;
-    this.shown = this.spoken = 0;
+    this.shown = 0;
     const last = line === this.talk!.lines.length - 1;
+    this.choice.hidden = !last || !this.talk!.choice;
+    this.choice.textContent = this.talk!.choice?.label ?? '';
     this.next.textContent = last ? 'Fermer' : 'Suivant';
     this.layer.classList.toggle('pictured', !!this.talk!.image && line < 2);
     this.layer.classList.remove('done');
     this.write(this.talk!.lines[line], 0);
+    // Pas de voix : seulement son poids qui bouge, au début de chaque bulle.
+    if (this.talk!.giant) this.game.giantStirs();
   }
 
   /** La phrase entière est toujours en place, sa fin transparente : le cadre ne bouge pas pendant qu'elle s'écrit. */
@@ -95,7 +95,7 @@ export class Dialogue {
     if (!talk) return;
     const full = talk.lines[this.line];
     if (this.shown < full.length) {
-      this.shown = this.spoken = full.length;
+      this.shown = full.length;
       this.write(full, full.length);
     } else if (this.line < talk.lines.length - 1) this.start(this.line + 1);
     else this.game.gameplay.hush();

@@ -144,7 +144,7 @@ export const lifeAt = (eco: Eco, x: number, z: number) => eco.life[cellOf(x, z)]
 /** Le refuge, autour du géant et du premier champ : sa terre garde toujours un peu de vie. */
 export const HAVEN = { x: -2.6, z: 1.6, r: 7.5, life: 0.32 };
 /** Le campement, à côté du géant. */
-const CAMP = { x: 1.4, z: -7.7, r: 4 };
+const CAMP = { x: -9.7, z: -1.3, r: 4 };
 const HAVEN_FLOOR = Array.from({ length: SIZE * SIZE }, (_, k) => {
   const x = ((k % SIZE) + 0.5) * CELL - HALF, z = (Math.floor(k / SIZE) + 0.5) * CELL - HALF;
   return Math.max(...[HAVEN, CAMP].map((c) => HAVEN.life * Math.min(1, Math.max(0, (c.r + 1 - Math.hypot(x - c.x, z - c.z)) / 2))));
@@ -393,16 +393,19 @@ export const livingArea = (eco: Eco) => eco.life.reduce((n, l) => n + (l > 0.2 ?
 
 // --- Le début --------------------------------------------------------------------
 
+/** Le vieil arbre, près du piquet de la voile : il encadre le camp sans le cacher. */
+export const OLD_TREE = { x: -13.1, z: 0.9 };
+
 /** Un vieil arbre, quelques touffes et la toute dernière fleur, au pied du géant : espèce, x, z, taille. */
 const SURVIVORS: readonly [Kind, number, number, number][] = [
-  ['tolier', -8.2, 0.6, 1],
+  ['tolier', OLD_TREE.x, OLD_TREE.z, 1],
   ['lueur', -1.6, 1.6, 1],
-  ['herbe', -2.7, 0.7, 1], ['herbe', -0.6, 0.5, 0.9], ['herbe', -4.4, 1.9, 0.95], ['herbe', -1.2, 2.9, 0.85],
+  ['herbe', -2.7, 0.7, 1], ['herbe', -0.6, 0.5, 0.9], ['herbe', -4.2, 0.4, 0.95], ['herbe', -1.2, 2.9, 0.85],
 ];
 
 /** Graines endormies : de plus en plus loin, de plus en plus rares. */
 const ASLEEP: readonly [Kind, number, number][] = [
-  ['herbe', -4.6, 2.2], ['herbe', 0.6, 0.6], ['herbe', -6.2, 0.4], ['herbe', -2.4, 3.4], ['herbe', 1.8, 3.2],
+  ['herbe', -4.6, 2.2], ['herbe', 0.6, 0.6], ['herbe', -7.4, 0.2], ['herbe', -2.4, 3.4], ['herbe', 1.8, 3.2],
   ['ronce', 4.6, 2.8], ['candeline', 1.8, 2.4], ['candeline', 2.6, 3.6], ['braisette', -1.8, 5.2], ['braisette', 5.8, 5.2], ['lueur', 1.4, 5.9], ['songe', -7.4, 5.8], ['songe', -10.8, 1.8],
   ['quenouille', 6.4, -1.4], ['quenouille', 8.1, 1.6], ['crosse', -9.6, 2.6], ['crosse', -10.4, -0.8], ['blancfut', 5.2, 8.2], ['ambrier', -12.4, 5.2], ['veilleur', -13.2, -8.4],
 ];

@@ -99,6 +99,9 @@ export class Player {
   sitting = false;
   /** Assis sur quelque chose plutôt que par terre : l'endroit exact. */
   perch: THREE.Vector3 | null = null;
+  /** Où la tête regarde, par rapport au corps. */
+  private glance = 0;
+  private nod = 0;
   /** Assis, carnet sorti. */
   painting = false;
   private easel = 0;
@@ -339,7 +342,12 @@ export class Player {
 
   /** Assis, il se tourne doucement vers ce que tu regardes. */
   lookTo(direction: number) {
-    this.gaze = direction;
+    // Sur un siège, le corps ne bouge pas : seule la tête suit, autant qu'un cou le permet.
+    if (!this.perch) this.gaze = direction;
+    else {
+      const gap = direction - this.facing;
+      this.glance = clamp(Math.atan2(Math.sin(gap), Math.cos(gap)), -1.05, 1.05);
+    }
   }
 
   /** Lève la longue-vue vers un point. */
@@ -499,6 +507,8 @@ export class Player {
     const gaze = (Math.sin(time * 0.37) * 0.35 + Math.sin(time * 0.83) * 0.16) * (1 - this.gait) * (1 - act) * (1 - kneel);
     this.head.rotation.set(-this.lean * 0.8 - act * 0.2 + kneel * (0.12 + Math.sin(time * 0.9) * 0.16) + seat * Math.max(-0.35, Math.sin(time * 0.5) * 0.45 - 0.1) - bob * 1.4 + this.squash * 0.8, -swing * 0.14 * this.gait + gaze, sway * 0.35 + this.bank * 0.5, 'YXZ');
 
+    this.nod = damp(this.nod, this.sitting && this.perch ? this.glance : 0, 3.2, dt);
+    this.head.rotation.y += this.nod;
     this.legs.forEach((leg, i) => this.poseLeg(leg, (this.phase + i * 0.5) % 1, stride * contact, contact, run, air, sway, hipY, Math.max(act, kneel * 1.5), seat));
 
     this.arms.forEach(({ shoulder, elbow, side }, i) => {

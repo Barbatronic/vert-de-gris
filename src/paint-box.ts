@@ -4,9 +4,9 @@ export interface Dab { x: number; y: number; /** Appui du stylet, de 0 à 1. */ 
 
 /** Côté de la feuille, en pixels. */
 export const SHEET = 720;
-const UNDO = 10, GRAPHITE = '#3a332c';
+const UNDO = 10, GRAPHITE = [74, 74, 80] as const;
 /** Rayon du trait selon l'outil, pour les trois tailles. */
-const RADIUS: Record<Tool, readonly number[]> = { crayon: [1.3, 2.4, 4.4], aquarelle: [10, 22, 44], gomme: [10, 24, 50] };
+const RADIUS: Record<Tool, readonly number[]> = { crayon: [1.9, 4.2, 11], aquarelle: [10, 22, 44], gomme: [10, 24, 50] };
 
 export class PaintBox {
   tool: Tool = 'crayon';
@@ -17,12 +17,15 @@ export class PaintBox {
   /** Coup de pinceau encore mouillé : il sèche quand on lève la main. */
   private wet = layer();
   private grain = speckle();
+  private lead: CanvasPattern;
   private past: [ImageData, ImageData][] = [];
   private last: Dab | null = null;
   private rest = 0;
   private marks = 0;
 
-  constructor(private view: CanvasRenderingContext2D) {}
+  constructor(private view: CanvasRenderingContext2D) {
+    this.lead = this.lines.createPattern(tooth(), 'repeat')!;
+  }
 
   get blank() {
     return this.marks === 0;
@@ -45,7 +48,7 @@ export class PaintBox {
   move(dab: Dab) {
     const from = this.last;
     if (!from) return;
-    const length = Math.hypot(dab.x - from.x, dab.y - from.y), step = Math.max(0.8, this.radius * (this.tool === 'crayon' ? 0.45 : 0.2));
+    const length = Math.hypot(dab.x - from.x, dab.y - from.y), step = Math.max(0.8, this.radius * (this.tool === 'crayon' ? 0.4 : 0.2));
     let at = this.rest;
     for (; at <= length; at += step) {
       const t = length ? at / length : 0;
@@ -95,10 +98,13 @@ export class PaintBox {
   private stamp({ x, y, force }: Dab) {
     const r = this.radius * (0.6 + force * 0.8);
     if (this.tool === 'crayon') {
-      // Mine : de petits grains irréguliers, qui se chevauchent.
-      this.lines.fillStyle = GRAPHITE;
-      this.lines.globalAlpha = 0.12 + Math.random() ** 2 * 0.5;
-      dot(this.lines, x + (Math.random() - 0.5) * r * 0.7, y + (Math.random() - 0.5) * r * 0.7, r * (0.55 + Math.random() * 0.5));
+      // Mine : elle n'accroche que les bosses du papier, et noircit quand on repasse.
+      this.lines.fillStyle = this.lead;
+      const loose = r * 0.45, soft = this.weight === 2 ? 0.16 : this.weight === 1 ? 0.28 : 0.5;
+      for (let i = 0; i < 3; i++) {
+        this.lines.globalAlpha = soft * (0.35 + force * 1.1) * (0.45 + Math.random() * 0.75);
+        dot(this.lines, x + (Math.random() - 0.5) * loose * 2, y + (Math.random() - 0.5) * loose * 2, r * (0.35 + Math.random() * 0.5));
+      }
       this.lines.globalAlpha = 1;
     } else if (this.tool === 'aquarelle') {
       // L'eau déborde un peu, jamais pareil.
@@ -167,4 +173,19 @@ function speckle() {
   const grain = layer();
   grain.drawImage(fine.canvas, 0, 0, SHEET, SHEET);
   return grain.canvas;
+}
+
+/** Bosses du papier, couleur de graphite : le crayon ne marque que là. */
+function tooth(side = 256) {
+  const tile = layer(side), data = tile.createImageData(side, side), rough = Float32Array.from({ length: side * side }, Math.random);
+  const at = (x: number, y: number) => rough[((y + side) % side) * side + ((x + side) % side)];
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    // Un peu lissé : des grains d'un ou deux pixels, pas de la neige.
+    const v = at(x, y) * 0.4 + (at(x + 1, y) + at(x, y + 1) + at(x - 1, y) + at(x, y - 1)) * 0.15;
+    const i = (y * side + x) * 4, high = 0.12 + 0.88 * Math.max(0, Math.min(1, (v - 0.36) / 0.34)), tint = (at(x + 7, y + 3) - 0.5) * 26;
+    for (let c = 0; c < 3; c++) data.data[i + c] = GRAPHITE[c] + tint;
+    data.data[i + 3] = high * 255;
+  }
+  tile.putImageData(data, 0, 0);
+  return tile.canvas;
 }

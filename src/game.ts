@@ -60,7 +60,9 @@ export class Game {
   private spy = 0;
   /** Cadrage du géant, de 0 à 1. */
   private cine = 0;
-  private aside = 2.3;
+  /** Première fois debout : la caméra fait le tour et découvre le géant. */
+  private unveil = false;
+  private swing = 0;
   private spied = new THREE.Vector3();
   private eye = new THREE.Vector3();
   private gazeAt = new THREE.Vector3();
@@ -84,7 +86,6 @@ export class Game {
     this.cycle = new DayCycle(this.scene, quality.shadow);
     this.player = new Player(this.world);
     this.companion = new Companion(this.world);
-    this.companion.onChirp = (mood) => this.audio.chirp(mood);
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
     this.scene.add(this.world.group, this.player.group, this.companion.group, this.gameplay.group);
     this.mouse = new MousePlay(this.world, this.player, this.companion, this.gameplay, this.camera);
@@ -108,11 +109,17 @@ export class Game {
 
   /** Une partie commence assis dans la main du géant, la malle au pied. */
   private wakeInPalm() {
-    const { palm, face } = this.world.sleeper, { player } = this;
+    const { palm } = this.world.sleeper, { player } = this;
     player.position.copy(palm);
     this.companion.place(palm.clone().add(new THREE.Vector3(1.6, 0, 1.4)));
-    player.sit(Math.atan2(face.x - palm.x, face.z - palm.z));
-    this.cine = 1;
+    // Il se réveille tourné vers le petit jardin : le géant n'est pas dans le cadre.
+    this.orbit.turn = -0.12 - Math.PI;
+    this.unveil = true;
+    this.stepBack = 0.75;
+    this.rest = 1;
+    this.lift = -0.22;
+    player.sit(this.orbit.turn + Math.PI);
+    player.perch = palm.clone();
   }
 
   resize() {
@@ -142,7 +149,15 @@ export class Game {
     this.homing -= drift;
     if (player.sitting) orbit.turn += drift;
     input.tiltSense = player.sitting ? -1 : 1;
-    orbit.turn += input.look.turn;
+    if (this.unveil && !player.sitting) {
+      this.unveil = false;
+      const gap = 0.12 - orbit.turn;
+      this.swing = Math.atan2(Math.sin(gap), Math.cos(gap));
+    }
+    if (input.look.turn) this.swing = 0;
+    const eased = this.swing * (1 - Math.exp(-1.3 * dt));
+    this.swing -= eased;
+    orbit.turn += eased + input.look.turn;
     if (player.sitting) this.stepBack = clamp(this.stepBack + input.look.zoom);
     else orbit.zoomTo = clamp(orbit.zoomTo + input.look.zoom);
     orbit.zoom = damp(orbit.zoom, orbit.zoomTo, 6, dt);
@@ -153,7 +168,7 @@ export class Game {
     const sin = Math.sin(orbit.turn), cos = Math.cos(orbit.turn);
     const { x, y } = input.move;
     // Malle ouverte : les commandes servent à ranger, le personnage attend.
-    const sorting = this.gameplay.reading || this.gameplay.progress.intro === 'reveil';
+    const sorting = this.gameplay.reading || !this.gameplay.awake;
     this.mouse.update(dt, input);
     const { hover, walk } = this.mouse;
     this.gameplay.hovered = this.mouse.pursued ?? (hover?.kind === 'target' ? hover.target.at : null);
@@ -174,14 +189,13 @@ export class Game {
     this.world.sleeper.update(this.time, dt, near, player.position);
     this.weather.update(dt);
     this.gameplay.update(dt, this.time, this.hour);
-    if (this.gameplay.calling && this.gameplay.progress.intro === 'reveil' && (input.take('act') || input.take('jump'))) this.gameplay.hearGiant();
     if (!sorting) {
       if (input.take('act')) this.gameplay.act();
       if (input.take('bag')) this.gameplay.openBag();
       if (input.take('book')) this.gameplay.openNotebook();
       if (input.take('sit')) this.gameplay.sit(orbit.turn + Math.PI);
       // Sous la voile, on s'assoit face à la clairière.
-      if (player.sitting && !this.wasSitting && (player.nestled || this.gameplay.home)) {
+      if (player.sitting && !this.wasSitting && (player.nestled || this.gameplay.home) && !this.gameplay.frozen) {
         const gap = this.gameplay.camp.tentTurn - Math.PI - orbit.turn;
         this.homing = Math.atan2(Math.sin(gap), Math.cos(gap));
       }
@@ -261,10 +275,6 @@ export class Game {
     const eye = new THREE.Vector3(face.x + away.x * back + away.z * (side + sway), 0, face.z + away.z * back - away.x * (side + sway));
     eye.y = Math.max(this.world.groundAt(eye.x, eye.z) + 0.9, p.y + 1.5 + sway * 0.4);
     const aim = new THREE.Vector3(face.x + away.x * 2.2, lerp(p.y, face.y, 0.42), face.z + away.z * 2.2);
-    // Au réveil, le titre est à gauche : on décale le cadre pour laisser voir la main.
-    this.aside = damp(this.aside, !narrow && this.gameplay.calling && this.gameplay.progress.intro === 'reveil' ? 2.3 : 0, 1.2, dt);
-    aim.x -= away.z * this.aside;
-    aim.z += away.x * this.aside;
     this.eye.lerp(eye, k);
     this.gazeAt.lerp(aim, k);
     const fov = lerp(this.camera.fov, narrow ? 58 : 44, k);
@@ -275,9 +285,15 @@ export class Game {
     this.pipeline.tilt = lerp(this.pipeline.tilt, 0.15, k);
   }
 
-  /** Une syllabe : ses lampes tremblent. */
-  giantSpeaks() {
-    this.world.sleeper.voice = 1;
+  /** Une nouvelle bulle : il remue lourdement, et ses lampes montent. */
+  giantStirs() {
+    this.audio.heave();
+    this.world.sleeper.surge = 1;
+  }
+
+  /** Va jusqu'au géant pour lui parler. */
+  approachGiant() {
+    this.mouse.approachGiant();
   }
 
   /** Où flotte le signe du géant, à l'écran (0 à 1), ou null s'il n'attend rien. */
@@ -314,10 +330,12 @@ export class Game {
     const view = orbit.turn + Math.PI, gaze = posing ? this.pose : view;
     if (sitting) {
       player.lookTo(gaze);
+      // Sur un banc, la malle reste à côté du siège, sans tourner avec la vue.
+      const side = player.perch ? player.heading : gaze;
       this.lift = clamp(this.lift + input.look.tilt, posing ? -0.9 : -0.35, 0.5);
       // Le coffre s'installe à ta gauche, et regarde avec toi.
 const across = 1.25, ahead = posing ? -0.25 : 0.55;
-      companion.seatSpot = { x: player.position.x + Math.cos(gaze) * across + Math.sin(gaze) * ahead, z: player.position.z - Math.sin(gaze) * across + Math.cos(gaze) * ahead, look: gaze };
+      if (this.gameplay.progress.intro !== 'reveil') companion.seatSpot = { x: player.position.x + Math.cos(side) * across + Math.sin(side) * ahead, z: player.position.z - Math.sin(side) * across + Math.cos(side) * ahead, look: gaze };
     } else {
       companion.seatSpot = null;
       if (this.rest < 0.05) {

@@ -15,9 +15,9 @@ const SEAT = 0.36;
  * Coins de la voile : x, hauteur au-dessus du campement, z. Un coin haut vers l'épaule du géant,
  * un autre vers le pylône, le dernier plus bas, tiré au sol par une corde.
  */
-const CORNERS: readonly [number, number, number][] = [[-1.35, 3.75, -8.5], [4.7, 3.35, -9.7], [2.5, 2.05, -4.75]];
+const CORNERS: readonly [number, number, number][] = [[-6.9, 3.75, -2.6], [-12, 3.35, -2.7], [-11.2, 2.15, 1.3]];
 /** Piquet qui retient le coin bas. */
-const PEG: readonly [number, number] = [3.15, -3.35];
+const PEG: readonly [number, number] = [-12, 2.7];
 
 /** Le camp au pied du géant : la trappe de son ventre et la voile tendue à côté. */
 export class Camp {
@@ -50,8 +50,8 @@ export class Camp {
 
     this.corners = CORNERS.map(([cx, cy, cz]) => new THREE.Vector3(cx, this.tentAt.y + cy, cz));
     const [toGiant, toPylon, low] = this.corners;
-    const shoulder = world.sleeper.group.localToWorld(new THREE.Vector3(2.75, 4.75, 0.35));
-    const pylon = new THREE.Vector3(CLEARING.pylons[0][0] - 0.35, this.tentAt.y + 3.6, CLEARING.pylons[0][1]);
+    const shoulder = world.sleeper.group.localToWorld(new THREE.Vector3(-2.75, 4.75, 0.35));
+    const pylon = new THREE.Vector3(CLEARING.pylons[0][0] + 0.35, this.tentAt.y + 3.6, CLEARING.pylons[0][1]);
     const peg = new THREE.Vector3(PEG[0], world.groundAt(PEG[0], PEG[1]), PEG[1]);
     const rope = (b: MeshBuilder, from: THREE.Vector3, to: THREE.Vector3, slack: number, r = 0.022) =>
       b.tube([from.toArray(), from.clone().lerp(to, 0.5).setY((from.y + to.y) / 2 - slack).toArray(), to.toArray()], r, ROPE, 8, 4);

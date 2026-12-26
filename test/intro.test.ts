@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CIRCLE, SHEETS, campTopics, keepCroquis, keepInside, picturesOf } from '../src/gameplay/intro';
+import { OLD_TREE } from '../src/gameplay/eco';
 import { newProgress, upgradeProgress } from '../src/gameplay/progress';
 
 describe('début', () => {
@@ -10,9 +11,9 @@ describe('début', () => {
     expect(keepInside({ x: CIRCLE.x, z: CIRCLE.z + 1 })).toBe(false);
   });
 
-  it('la fleur, l\'arbre et les buttes sont dans le cercle', () => {
+  it('les fleurs et les buttes sont dans le cercle', () => {
     const { eco, beds } = newProgress();
-    for (const at of [...eco.plants.filter((w) => !w.dead), ...beds]) expect(keepInside({ x: at.x, z: at.z })).toBe(false);
+    for (const at of [...eco.plants.filter((w) => !w.dead && w.kind !== 'tolier'), ...beds]) expect(keepInside({ x: at.x, z: at.z })).toBe(false);
   });
 
   it('une ancienne partie ne revoit pas le réveil', () => {
@@ -20,6 +21,15 @@ describe('début', () => {
     const p = upgradeProgress(old);
     expect(p.intro).toBe('libre');
     expect(p.croquis).toEqual([]);
+  });
+});
+
+describe('vieil arbre', () => {
+  it("suit sa nouvelle place dans une partie déjà commencée", () => {
+    const p = newProgress(), tree = p.eco.plants.find((w) => w.kind === 'tolier' && !w.dead)!;
+    Object.assign(tree, { x: -6.2, z: 1.7, wood: 0.5 });
+    const after = upgradeProgress(p).eco.plants.find((w) => w.id === tree.id)!;
+    expect([after.x, after.z, after.wood]).toEqual([OLD_TREE.x, OLD_TREE.z, 0.5]);
   });
 });
 

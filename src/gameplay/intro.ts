@@ -1,4 +1,5 @@
-import type { Species } from './species';
+import { SPECIES, Species } from './species';
+import { TREES, Tree, isTree } from './trees';
 import type { Progress } from './progress';
 import { CAMP } from './voix';
 import { PLACES } from '../world/beacons';
@@ -42,8 +43,15 @@ export interface Croquis {
   id: string;
   day: number;
   /** Plante dessinée d'après nature ; absente pour un dessin libre. */
-  subject?: Species;
+  subject?: Species | Tree;
+  /** Le géant l'a vu. */
+  shown?: boolean;
 }
+
+/** « Diodelle », « Tôlier »… */
+export const nameOf = (kind: Species | Tree) => (isTree(kind) ? TREES[kind].name : SPECIES[kind].name);
+/** « une diodelle », « un tôlier »… */
+export const oneOf = (kind: Species | Tree) => `${isTree(kind) ? 'un' : 'une'} ${nameOf(kind).toLowerCase()}`;
 
 /** Feuilles réservées aux dessins libres. */
 export const SHEETS = 24;

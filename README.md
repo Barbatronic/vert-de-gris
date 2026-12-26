@@ -48,6 +48,8 @@ Chaque envoi sur `main` lance les tests, construit le site et le met en ligne. �
 | Les objets et la malle | `src/gameplay/inventory.ts`, bulle dans `src/bubble.ts`, son dessin dans `bubble-art.ts` |
 | Le jeu à la souris | `src/gameplay/mouse-play.ts` |
 | L'interface en carnet de croquis | `src/sketchbook.ts` |
+| Les paroles du géant et de la malle | `src/gameplay/voix.ts` |
+| Le réveil, le choix « Qui dessine ? », les croquis | règles dans `src/gameplay/intro.ts`, page à dessin dans `src/drawing-desk.ts` et `src/paint-box.ts` |
 | Tes propres dessins d'objets | à déposer dans `carnet/` |
 | La météo | `src/render/weather.ts` |
 | Le saut et l'animation du personnage | `src/actors/player.ts` |

@@ -296,8 +296,19 @@ body::before, body::after { content: ''; position: fixed; left: 0; right: 0; hei
 body::before { top: 0; translate: 0 -101%; }
 body::after { bottom: 0; translate: 0 101%; }
 body.cinema::before, body.cinema::after { translate: 0 0; }
+/* Départ : une page blanche et le titre. « Se réveiller » fait tomber une tache d'encre, et la scène apparaît dedans. */
+#wake { position: fixed; inset: 0; z-index: 3; visibility: hidden; }
+.waking #wake { visibility: visible; }
+#wake-ink { position: absolute; inset: 0; width: 100%; height: 100%; }
+#wake-up { position: absolute; left: 50%; top: calc(50% + 74px); translate: -50% 0; min-height: 56px; padding: 0 18px; font-size: 32px; transition: opacity .3s; }
+.inking #wake-up { opacity: 0; pointer-events: none; }
+.waking #title { z-index: 4; left: 50%; bottom: auto; top: calc(50% - 190px); translate: -50% 0; transition: opacity .5s; }
 .waking #title p { visibility: hidden; }
-.waking #title { translate: 0 118px; clip-path: inset(-20px -20px 118px -20px); }
+.waking #title-art { filter: none; }
+.waking #title { mix-blend-mode: multiply; }
+.palm:not(.waking) #title { opacity: 0; }
+.inking #title { opacity: 0; }
+.waking #open-menu { visibility: hidden; }
 .cinema #open-menu, .cinema #title, .cinema #seat { visibility: hidden; }
 #dialogue { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 12px calc(4vh + env(safe-area-inset-bottom)); visibility: hidden; opacity: 0; transition: opacity .4s, visibility .4s; user-select: none; -webkit-user-select: none; cursor: pointer; }
 #dialogue.on { visibility: visible; opacity: 1; }
@@ -364,3 +375,14 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
   #draw-own { grid-area: 4 / 1; font-size: 19px; padding: 0 4px; }
   [data-section=croquis] #tear { margin-left: 128px; font-size: 19px; padding: 0 4px; }
 }
+
+#dialogue-choice { position: absolute; left: -4px; bottom: -12px; min-height: 44px; font-size: 23px; }
+#dialogue-choice[hidden] { display: none; }
+
+/* Qui dessine ? */
+#ask { position: fixed; inset: 0; z-index: 1; display: grid; place-items: end center; padding: 0 12px calc(9vh + env(safe-area-inset-bottom)); visibility: hidden; opacity: 0; transition: opacity .25s, visibility .25s; }
+#ask.on { visibility: visible; opacity: 1; }
+#ask section { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; max-width: 100%; padding: 4px 12px 8px; border: 20px solid transparent; border-image: var(--ink-tag) 34 fill / 26px; }
+#ask strong { flex-basis: 100%; text-align: center; font-size: 32px; line-height: 1; }
+#ask button { font-size: 26px; }
+#ask button:focus { color: var(--red); }

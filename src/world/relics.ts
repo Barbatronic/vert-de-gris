@@ -30,8 +30,8 @@ export class Sleeper {
   /** Il parle ; il attend qu'on l'écoute. */
   speaking = false;
   waiting = false;
-  /** Dernière syllabe prononcée : ses lampes la suivent. */
-  voice = 0;
+  /** Élan au début d'une bulle : ses lampes montent, puis retombent. */
+  surge = 0;
   private awake = 0;
   private lookAt = 0;
 
@@ -106,7 +106,8 @@ export class Sleeper {
         });
       }
       hands.box(0.34, 0.3, 0.9, IRON, { at: [-0.95, 0.12, 0.05], rot: [-0.3, -0.9, 0] });
-      hands.ball(0.62, '#54432c', { at: [0, 0.2, 0], scale: [1, 0.45, 1] });
+      // Un peu de terre au creux de la main, bien plate : on s'y assoit sans s'y enfoncer.
+      hands.cylinder(0.66, 0.78, 0.09, 9, '#54432c', { at: [0, 0.235, 0] });
     });
     hands.group({ at: [-4.3, 0.2, 1.1], rot: [0.5, 0.2, 0.08] }, () => {
       hands.box(1.7, 1.0, 1.0, RUST);
@@ -180,12 +181,12 @@ export class Sleeper {
     this.group.rotation.y = turn;
     this.group.updateMatrixWorld(true);
     this.head.getWorldPosition(this.face);
-    this.obstacles = ([[0, 0, 2.3], [2.15, 0.7, 0.95, 1.36], [2.2, 2.0, 0.9, 1.06], [2.35, 3.3, 0.9, 1.06], [-2.15, 0.7, 0.95, 1.36], [-2.2, 2.0, 0.9, 1.06], [-2.35, 3.3, 0.9, 1.06], [3.5, 3.4, 0.7], [3.15, 5.2, 1.2, 0.66], [-4.3, 1.0, 1.15]] as [number, number, number, number?][])
+    this.obstacles = ([[0, 0, 2.3], [2.15, 0.7, 0.95, 1.36], [2.2, 2.0, 0.9, 1.06], [2.35, 3.3, 0.9, 1.06], [-2.15, 0.7, 0.95, 1.36], [-2.2, 2.0, 0.9, 1.06], [-2.35, 3.3, 0.9, 1.06], [3.5, 3.4, 0.7], [3.15, 5.2, 1.2, 0.62], [-4.3, 1.0, 1.15]] as [number, number, number, number?][])
       .map(([ox, oz, r, top]) => {
         const p = this.group.localToWorld(new THREE.Vector3(ox, 0, oz));
         return { x: p.x, z: p.z, r, top: top === undefined ? undefined : this.group.position.y + top };
       });
-    this.palm.copy(this.group.localToWorld(new THREE.Vector3(3.15, 0.66, 5.2)));
+    this.palm.copy(this.group.localToWorld(new THREE.Vector3(3.15, 0.62, 5.1)));
   }
 
   /** S'éveille un instant, même si personne n'est près de lui. */
@@ -198,7 +199,7 @@ export class Sleeper {
     const lively = this.speaking || this.waiting;
     this.attention = damp(this.attention, near > 0.35 || this.stirred > 0 || lively ? 1 : 0, 0.9, dt);
     this.awake = damp(this.awake, this.speaking ? 1 : this.waiting ? 0.7 : 0, 1.6, dt);
-    this.voice = Math.max(0, this.voice - dt * 5);
+    this.surge = Math.max(0, this.surge - dt * 0.6);
     this.stirred = Math.max(0, this.stirred - dt);
     const night = atmosphere.uNight.value;
     // Au repos : une seule lampe, qui respire lentement. À l'approche, les trois s'éveillent.
@@ -206,7 +207,7 @@ export class Sleeper {
     this.lamps.forEach((lamp, i) => {
       const flicker = Math.sin(time * 31 + i * 9) > -0.9 + (1 - this.attention) * 0.4 ? 1 : 0.35;
       const rest = i === 1 ? 0.3 + breath * 0.9 : 0;
-      const power = Math.max(rest, this.attention * (i === 1 ? 3.2 : 2.4) * flicker * (1 + this.voice * 0.9 - (this.speaking ? 0.35 : 0)));
+      const power = Math.max(rest, this.attention * (i === 1 ? 3.2 : 2.4) * flicker * (1 + this.surge * 0.9 - (this.speaking ? 0.35 : 0)));
       lamp.color.setRGB(0.05 + power * 1.25, 0.04 + power * 0.72, 0.03 + power * 0.28);
     });
     this.glow.intensity = (0.4 + night * 1.6) * (breath * 2 + this.attention * 16);
@@ -217,7 +218,7 @@ export class Sleeper {
       this.lookAt = damp(this.lookAt, Math.max(-0.55, Math.min(0.55, Math.atan2(to.x, to.z - 1.4))) * awake, 1.1, dt);
     }
     this.head.rotation.set(
-      0.42 - this.attention * 0.16 + Math.sin(time * 0.7) * 0.012 + awake * (0.1 + slow * 0.045) - this.voice * 0.03,
+      0.42 - this.attention * 0.16 + Math.sin(time * 0.7) * 0.012 + awake * (0.1 + slow * 0.045) - this.surge * 0.05,
       0.06 + this.lookAt + awake * Math.sin(time * 0.41) * 0.05,
       -0.09 + awake * Math.sin(time * 0.33 + 2) * 0.07);
     this.torso.rotation.set(0.17 + awake * Math.sin(time * 0.5) * 0.012, awake * Math.sin(time * 0.29) * 0.018, 0.07 + awake * Math.sin(time * 0.37) * 0.01);

@@ -6,7 +6,7 @@ import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
 import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, useOne } from './inventory';
 import { createRng } from '@shared/rng';
-import { HAVEN, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, ripe, uproot } from './eco';
+import { HAVEN, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
 import type { Animal } from './fauna';
 import type { Link, Survey, Topic } from './field-notes';
 import { Page } from './album';
@@ -356,6 +356,9 @@ export function upgradeProgress(old: unknown): Progress {
     if (p.bag.seeds) add(bag, 'graine', p.bag.seeds);
   }
   const fresh = newProgress();
+  // Le vieil arbre a changé de place deux fois pendant l'alpha : il suit, avec ce qu'on lui a pris.
+  const veteran = p.eco?.plants.find((w) => w.kind === 'tolier' && [[-8.2, 0.6], [-6.2, 1.7]].some(([x, z]) => Math.hypot(w.x - x, w.z - z) < 0.01));
+  if (veteran) Object.assign(veteran, OLD_TREE);
   // La seule plante d'avant était la lueur.
   const beds = (p.beds ?? fresh.beds).map((b, i) => ({ ...b, x: b.x ?? -5.2 + ((i % 3) - 1) * 1.55, z: b.z ?? 9.2 + (i < 3 ? -0.8 : 0.8), species: b.species ?? (b.growth !== null ? ('lueur' as const) : null) }));
   const herbier = { ...fresh.herbier, ...p.herbier };
