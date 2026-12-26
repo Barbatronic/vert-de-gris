@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { between, createRng } from '@shared/rng';
 import { ATMOSPHERE_GLSL, atmosphere } from '../render/atmosphere';
-import { CLEARING } from './clearing';
+import { CLEARING, PONDS } from './clearing';
 import { TERRAIN_GLSL, Terrain, terrainUniforms } from './terrain';
 
 /** Étang : reflets du ciel et du soleil, découpés en petits carreaux rétro. */
-export function createWater(terrain: Terrain): THREE.Mesh {
+export function createWater(terrain: Terrain): THREE.Mesh[] {
   const material = new THREE.ShaderMaterial({
     uniforms: { ...atmosphere, ...terrainUniforms(terrain) },
     vertexShader: /* glsl */ `
@@ -18,7 +18,8 @@ export function createWater(terrain: Terrain): THREE.Mesh {
       varying vec3 vW;
       void main() {
         vec2 p = floor(vW.xz * 7.0) / 7.0;
-        float depth = ${CLEARING.waterY.toFixed(2)} - texture2D(uData, terrainUv(vW.xz)).r;
+        // Le niveau est celui de la nappe elle-même : une mare qui se remplit monte peu à peu.
+        float depth = vW.y - texture2D(uData, terrainUv(vW.xz)).r;
         float a = texture2D(uNoise, p * 0.07 + uTime * vec2(0.012, 0.007)).r;
         float b = texture2D(uNoise, p * 0.11 - uTime * vec2(0.009, 0.013)).g;
         vec3 n = normalize(vec3((a - 0.5) * 0.9, 1.0, (b - 0.5) * 0.9));
@@ -44,9 +45,11 @@ export function createWater(terrain: Terrain): THREE.Mesh {
     `,
     transparent: true,
   });
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(17, 32).rotateX(-Math.PI / 2), material);
-  mesh.position.set(CLEARING.pond.x, CLEARING.waterY, CLEARING.pond.z);
-  return mesh;
+  return PONDS.map(({ id, x, z, r }) => {
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(id === 'maison' ? 17 : r + 6, 32).rotateX(-Math.PI / 2), material);
+    mesh.position.set(x, CLEARING.waterY, z);
+    return mesh;
+  });
 }
 
 /** Rayons de lumière qui percent entre les arbres. */

@@ -31,16 +31,19 @@ export interface GameData {
   hour: number;
   player: { x: number; z: number };
   progress: Progress;
-  settings: { quality: QualityName; sound: boolean; timeFlows: boolean; sky: SkyChoice };
+  settings: { quality: QualityName; sound: boolean; timeFlows: boolean; sky: SkyChoice; /** Allège l'image tout seul si le jeu rame. */ adapt?: boolean; /** Volumes, de 0 à 1. */ ambience?: number; tune?: number };
 }
 
 // Nom de code d'origine : le changer ferait perdre les parties déjà enregistrées.
 /** Aquarelles du carnet : une image par page, hors de la partie. */
 export const pictures = new FileStore('regain');
 
+/** Trois chiffres suffisent pour la vie du sol : la partie enregistrée reste légère. */
+export const slim = (progress: Progress): Progress => ({ ...progress, eco: { ...progress.eco, life: progress.eco.life.map((l) => Math.round(l * 1000) / 1000) } });
+
 export const saves = new SaveStore<GameData>({
   game: 'regain',
-  version: 15,
+  version: 16,
   migrate: (data) => {
     const old = data as Partial<GameData>;
     return old.progress ? { ...old, progress: upgradeProgress(old.progress) } : old;

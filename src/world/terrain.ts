@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '@shared/math';
 import { createNoise, fbm } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
-import { CLEARING } from './clearing';
+import { CLEARING, GIANTS, pondAt, toRoad } from './clearing';
 
-export const WORLD_SIZE = 168;
-export const WALK_RADIUS = 46;
-const CELLS = 210;
+export const WORLD_SIZE = 300;
+export const WALK_RADIUS = 100;
+const CELLS = 300;
+/** Le sol est découpé en carrés : seuls ceux qu'on voit sont dessinés. */
+const TILES = 10;
 const N = CELLS + 1;
 
 /**
@@ -14,7 +16,7 @@ const N = CELLS + 1;
  * C'est le principe prévu pour tout le jeu : terrain généré, lieux importants fixes.
  */
 export class Terrain {
-  readonly mesh: THREE.Mesh;
+  readonly mesh = new THREE.Group();
   /** Pour l'herbe : R = hauteur, G = densité, B = humidité. */
   readonly dataMap: THREE.DataTexture;
   readonly colorMap: THREE.DataTexture;
@@ -27,6 +29,7 @@ export class Terrain {
     const data = new Uint16Array(N * N * 4);
     const tones = new Uint8Array(N * N * 4);
     const vertexColors = new Float32Array(N * N * 3);
+    const meadows = GIANTS.map((g) => new THREE.Color(g.meadow));
 
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = j * N + i;
@@ -34,20 +37,23 @@ export class Terrain {
       const r = Math.hypot(x, z);
       const rough = fbm(noise, x * 0.045 + 90, z * 0.045 + 40);
       const wild = smoothstep(16, 34, r);
-      const rim = smoothstep(36, 78, r + (rough - 0.5) * 26);
+      const rim = smoothstep(90, 136, r + (rough - 0.5) * 26);
 
       let h = (rough - 0.5) * lerp(1.3, 5.5, wild) + rim * 13;
-      const sleeper = Math.hypot(x - CLEARING.sleeper.x, z - CLEARING.sleeper.z);
+      const away = GIANTS.map((g) => Math.hypot(x - g.x, z - g.z)), sleeper = Math.min(...away);
       h = lerp(h, 0.75, (1 - smoothstep(4, 14, sleeper)) * 0.9);
       const garden = Math.hypot(x - CLEARING.garden.x, (z - CLEARING.garden.z) * 1.25);
       h = lerp(h, 0.1, 1 - smoothstep(3, 7, garden));
-      const shore = Math.hypot((x - CLEARING.pond.x) * 0.82, z - CLEARING.pond.z) + (noise(x * 0.3, z * 0.3) - 0.5) * 3.2;
-      const pond = 1 - smoothstep(CLEARING.pond.r * 0.35, CLEARING.pond.r + 4.5, shore);
+      const basin = pondAt(x, z), home = basin.id === 'maison';
+      const shore = Math.hypot((x - basin.x) * 0.82, z - basin.z) + (noise(x * 0.3, z * 0.3) - 0.5) * (home ? 3.2 : 1.8);
+      const pond = 1 - smoothstep(basin.r * 0.35, basin.r + (home ? 4.5 : 3.4), shore);
       h = lerp(h, -2.3, pond);
+      // Ailleurs, pas de creux sous le niveau de l'eau : on y resterait coincé.
+      if (pond <= 0) h = Math.max(h, CLEARING.waterY + 0.2);
       this.heights[k] = h;
 
-      const trail = distanceToPath(x, z) + (noise(x * 0.6 + 5, z * 0.6) - 0.5) * 1.3;
-      const path = (1 - smoothstep(0.5, 1.7, trail)) * (1 - smoothstep(22, 40, r));
+      const trail = toRoad(x, z) + (noise(x * 0.6 + 5, z * 0.6) - 0.5) * 1.3;
+      const path = 1 - smoothstep(0.5, 1.7, trail);
       const wet = smoothstep(CLEARING.waterY + 0.75, CLEARING.waterY + 0.05, h);
       const patch = fbm(noise, x * 0.11 + 300, z * 0.11, 3);
       const crate = Math.min(...CLEARING.crates.map(([cx, cz]) => Math.hypot(x - cx, z - cz)));
@@ -58,17 +64,20 @@ export class Terrain {
       // Couleurs du sol, reprises à la base de chaque brin d'herbe.
       color.set('#59662a').lerp(tmp.set('#747a34'), smoothstep(0.35, 0.7, patch));
       color.lerp(tmp.set('#3f5a2b'), smoothstep(0.52, 0.3, rough) * 0.7);
+      // Chaque biome a son herbe : dorée au sud, pâle à l'ouest, sombre à l'est.
+      const biome = away.indexOf(sleeper), tint = biome ? smoothstep(46, 28, sleeper + (rough - 0.5) * 14) : 0;
+      if (tint) color.lerp(meadows[biome], tint * 0.75);
       color.lerp(tmp.set('#75624a'), path * 0.92);
       color.lerp(tmp.set('#4c4330'), wet * 0.85);
       color.toArray(vertexColors, k * 3);
       tones[k * 4] = color.r * 255 * 1.6;
       tones[k * 4 + 1] = color.g * 255 * 1.6;
       tones[k * 4 + 2] = color.b * 255 * 1.6;
-      tones[k * 4 + 3] = 255;
+      tones[k * 4 + 3] = 255 * tint;
       data[k * 4] = THREE.DataUtils.toHalfFloat(h);
       data[k * 4 + 1] = THREE.DataUtils.toHalfFloat(density);
       data[k * 4 + 2] = THREE.DataUtils.toHalfFloat(patch);
-      data[k * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+      data[k * 4 + 3] = THREE.DataUtils.toHalfFloat(path);
     }
 
     this.dataMap = sampled(new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType));
@@ -79,8 +88,26 @@ export class Terrain {
     for (let k = 0; k < N * N; k++) position.setY(k, this.heights[k]);
     geometry.setAttribute('color', new THREE.BufferAttribute(vertexColors, 3));
     geometry.computeVertexNormals();
-    this.mesh = new THREE.Mesh(geometry, styledMaterial({ grain: 0.2, flat: false, ground: true }));
-    this.mesh.receiveShadow = true;
+    const material = styledMaterial({ grain: 0.2, flat: false, ground: true, uniforms: { uData: { value: this.dataMap } } });
+    const index = geometry.index!, side = CELLS / TILES;
+    for (let tj = 0; tj < TILES; tj++) for (let ti = 0; ti < TILES; ti++) {
+      const tile = new THREE.BufferGeometry(), faces: number[] = [], box = new THREE.Box3(), p = new THREE.Vector3();
+      tile.attributes = geometry.attributes;
+      for (let j = tj * side; j < (tj + 1) * side; j++) for (let i = ti * side; i < (ti + 1) * side; i++) {
+        const at = (j * CELLS + i) * 6;
+        for (let n = 0; n < 6; n++) {
+          const v = index.getX(at + n);
+          faces.push(v);
+          box.expandByPoint(p.fromBufferAttribute(position, v));
+        }
+      }
+      tile.setIndex(faces);
+      tile.boundingBox = box;
+      tile.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(tile, material);
+      mesh.receiveShadow = true;
+      this.mesh.add(mesh);
+    }
   }
 
   heightAt(x: number, z: number) {
@@ -117,16 +144,4 @@ function sampled(texture: THREE.DataTexture) {
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
-}
-
-function distanceToPath(x: number, z: number) {
-  let best = Infinity;
-  const path = CLEARING.path;
-  for (let i = 0; i < path.length - 1; i++) {
-    const [ax, az] = path[i], [bx, bz] = path[i + 1];
-    const dx = bx - ax, dz = bz - az;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz));
-    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
-  }
-  return best;
 }

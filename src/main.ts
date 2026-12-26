@@ -55,6 +55,7 @@ async function start() {
 
   let last = performance.now();
   const frame = (now: number) => {
+    game.pace(now - last, !ui.paused);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     // Options ouvertes : le monde continue de vivre derrière, pour juger la lumière.

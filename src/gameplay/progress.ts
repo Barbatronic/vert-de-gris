@@ -6,12 +6,13 @@ import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
 import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
-import { HABITS, HAVEN, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
-import type { Animal } from './fauna';
+import { AWAY_HAVEN, HABITS, HAVEN, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
+import { ANIMALS, type Animal } from './bestiary';
 import type { Link, Survey, Topic } from './field-notes';
+import { GIANTS, PYLONS, Giant } from '../world/clearing';
 import { Page } from './album';
 import type { Clue } from './clues';
-import type { Tree } from './trees';
+import { TREES, Tree, isTree, treeOfFruit } from './trees';
 import { PLACES } from '../world/beacons';
 import { SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
 
@@ -59,6 +60,10 @@ export interface Progress {
   asleep: boolean;
   /** Lieux réveillés, une fois la terre revenue autour. */
   places: string[];
+  /** Mares où l'eau est revenue. */
+  ponds: string[];
+  /** Biomes repris : leur géant l'a dit. */
+  healed: string[];
   /** Les vieilles machines ont leur place dans la partie : la prairie est assez vivante. */
   machines: boolean;
   beds: Bed[];
@@ -97,7 +102,7 @@ export interface Progress {
   learned: number;
 }
 
-export interface Shelter { kind: Placeable; x: number; z: number; food: { species: Species; count: number } | null }
+export interface Shelter { kind: Placeable; x: number; z: number; food: { species: Species | Tree; count: number } | null }
 
 const REST_SECONDS = 100;
 /** Réserve à partir de laquelle il se réveille. */
@@ -105,6 +110,8 @@ const WAKE = 0.25;
 const each = <T>(value: T) => Object.fromEntries(SPECIES_NAMES.map((s) => [s, value])) as Record<Species, T>;
 
 const newBed = (x: number, z: number): Bed => ({ x, z, species: null, growth: null, soil: 1, water: 0 });
+
+const noAnimals = () => Object.fromEntries(ANIMALS.map((a) => [a, 0])) as Record<Animal, 0 | 1 | 2>;
 
 export const newProgress = (): Progress => ({
   bag: newBag(),
@@ -117,10 +124,12 @@ export const newProgress = (): Progress => ({
   asleep: false,
   machines: false,
   places: [],
+  ponds: ['maison'],
+  healed: [],
   beds: OLD_BEDS.map(([x, z]) => newBed(x, z)),
   herbier: each<Knowledge>(0),
   arbres: [],
-  bestiaire: { papillon: 0, oiseau: 0 },
+  bestiaire: noAnimals(),
   survey: null,
   album: [],
   links: [],
@@ -262,6 +271,7 @@ export function dryness(p: Progress, x: number, z: number): number {
   // Au refuge et autour de chaque butte, le coffre ne craint jamais rien.
   if (underLight(p, x, z)) return 0;
   if (Math.hypot(x - HAVEN.x, z - HAVEN.z) < HAVEN.r + 3.5 || p.beds.some((b) => Math.hypot(x - b.x, z - b.z) < 5)) return 0;
+  if (GIANTS.some((g) => p.eco.woken?.includes(g.id) && Math.hypot(x - g.x, z - g.z) < AWAY_HAVEN + 3.5)) return 0;
   let best = lifeAt(p.eco, x, z);
   for (const r of [2.5, 5]) for (let i = 0; i < 8; i++) best = Math.max(best, lifeAt(p.eco, x + Math.cos(i * 0.785) * r, z + Math.sin(i * 0.785) * r) * (r > 3 ? 0.8 : 1));
   return clamp((0.2 - best) / 0.12);
@@ -277,11 +287,60 @@ export const readiness = (p: Progress, { x, z }: { x: number; z: number }) =>
 export const underLight = (p: Progress, x: number, z: number) =>
   PLACES.some((place) => place.kind === 'pylone' && p.places.includes(place.id) && Math.hypot(place.x - x, place.z - z) < 10);
 
+// --- Pylônes et géants ---
+
+/** Ce qu'il faut pour remettre un pylône en marche. */
+export const REPAIR: readonly Item[] = ['cable', 'fusible'];
+export type PylonState = 'allume' | 'sans-courant' | 'a-reparer';
+
+export function pylonState(p: Progress, id: string): PylonState {
+  if (p.places.includes(id)) return 'allume';
+  const prev = PYLONS.find((q) => q.id === id)?.prev;
+  return prev && !p.places.includes(prev) ? 'sans-courant' : 'a-reparer';
+}
+
+export const missingFor = (p: Progress): Item[] => REPAIR.filter((item) => !countOf(p.bag, item));
+
+/** Répare un pylône avec les pièces de la malle. Le jeu l'ajoute ensuite aux lieux réveillés. */
+export function repairPylon(p: Progress, id: string): boolean {
+  if (pylonState(p, id) !== 'a-reparer' || missingFor(p).length) return false;
+  for (const item of REPAIR) useOne(p.bag, item);
+  return true;
+}
+
+/** Le géant que ce pylône réveille, s'il dort encore. */
+export const wokenBy = (p: Progress, pylon: string): Giant | null =>
+  GIANTS.find((g) => g.pylon === pylon && !p.eco.woken?.includes(g.id)) ?? null;
+
+export const wake = (p: Progress, giant: Giant) => void (p.eco.woken ??= []).push(giant.id);
+
+/** Part de vert autour d'un géant, de 0 à 1 : son biome a-t-il repris ? */
+export function careOf(p: Progress, { x, z }: { x: number; z: number }, reach = 22): number {
+  let alive = 0, all = 0;
+  for (let dx = -reach; dx <= reach; dx += 2) for (let dz = -reach; dz <= reach; dz += 2) {
+    if (Math.hypot(dx, dz) > reach) continue;
+    all++;
+    if (lifeAt(p.eco, x + dx, z + dz) > 0.2) alive++;
+  }
+  return alive / all;
+}
+
+// --- Arbres et fruits ---
+
+/** Cueille les fruits mûrs d'un arbre : deux, qu'on peut planter ou offrir aux oiseaux. */
+export function pickFruit(p: Progress, plant: Plant): Item | null {
+  if (!isTreeKind(plant.kind) || plant.dead || (plant.fruit ?? 0) < 1) return null;
+  const item = TREES[plant.kind].fruit;
+  if (add(p.bag, item, 2) === 2) return null;
+  plant.fruit = 0;
+  return item;
+}
+
 // --- Mangeoires et gîtes ---
 
 /** Verse les graines tenues en main dans une mangeoire. */
 export function fillFeeder(p: Progress, index: number): boolean {
-  const feeder = p.placed[index], species = seedInHand(p), hand = p.bag[HAND];
+  const feeder = p.placed[index], species = kindInHand(p), hand = p.bag[HAND];
   if (feeder?.kind !== 'mangeoire' || !species || !hand) return false;
   if (feeder.food && feeder.food.species !== species) return false;
   const have = feeder.food?.count ?? 0, moved = Math.min(hand.count, 9 - have);
@@ -293,7 +352,7 @@ export function fillFeeder(p: Progress, index: number): boolean {
 }
 
 /** Un oiseau mange une graine. Parfois il en emporte une plus loin : c'est l'espèce qu'il faut alors ressemer. */
-export function eatSeed(p: Progress, index: number, luck: number): Species | null {
+export function eatSeed(p: Progress, index: number, luck: number): Species | Tree | null {
   const feeder = p.placed[index];
   if (!feeder?.food) return null;
   const { species } = feeder.food;
@@ -330,6 +389,10 @@ export function fitPart(p: Progress): Part | null {
 
 // --- Champ ---
 
+/** Ce qu'on planterait en pleine terre : une graine, ou le fruit d'un arbre. */
+export const kindInHand = (p: Progress): Species | Tree | null => seedInHand(p) ?? treeOfFruit(p.bag[HAND]?.item);
+/** La graine ou le fruit d'une espèce. */
+export const seedOf = (kind: Species | Tree): Item => (isTree(kind) ? TREES[kind].fruit : SPECIES[kind].seed);
 export const seedInHand = (p: Progress): Species | null => speciesOfSeed(p.bag[HAND]?.item);
 export const seedsInBag = (p: Progress): Item | null => p.bag.find((s, i) => i !== HAND && speciesOfSeed(s?.item))?.item ?? null;
 
@@ -403,12 +466,20 @@ export function upgradeProgress(old: unknown): Progress {
   const herbier = { ...fresh.herbier, ...p.herbier };
   if (!p.herbier && (p.taken?.some((t) => t.startsWith('lueur')) || countOf(bag, 'graine'))) herbier.lueur = 2;
   // Avant l'écosystème, les plantes étaient de simples emplacements : on ne garde que les pièces prises.
-  const taken = (p.taken ?? []).filter((id) => !/-\d+$/.test(id));
+  const taken = (p.taken ?? []).filter((id) => !/-\d+$/.test(id) || /^(cable|fusible)-/.test(id));
   // Avant l'album, le carnet ne gardait qu'une aquarelle, enregistrée avec l'observation.
   const { survey } = p as { survey?: (Survey & Partial<Page>) | null };
   const album = p.album ?? (survey?.image
     ? [{ id: 'ancienne', day: survey.day ?? 1, hour: survey.hour ?? 12, sky: survey.sky ?? '', notes: survey.notes ?? [], image: survey.image }]
     : []);
   const kept = survey?.reach ? { counts: survey.counts, reach: survey.reach, trees: survey.trees } : null;
-  return { ...fresh, ...p, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
+  // Le monde s'est agrandi : la terre se replace au centre, la plaine et ses arbres morts s'ajoutent.
+  if (p.eco) widen(p.eco, createRng(11));
+  // Les pylônes se rallumaient tout seuls : leurs pièces ne sont plus à chercher.
+  for (const id of p.places ?? []) if (id.startsWith('pylone')) taken.push(...REPAIR.map((item) => `${item}-${id}`).filter((t) => !taken.includes(t)));
+  const bestiaire = { ...fresh.bestiaire, ...p.bestiaire };
+  // Un pylône rallumé sans celui d'avant : le courant arrive quand même.
+  const places = [...(p.places ?? [])];
+  for (const q of PYLONS) if (q.prev && places.includes(q.id) && !places.includes(q.prev)) places.push(q.prev);
+  return { ...fresh, ...p, bestiaire, places, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
 }

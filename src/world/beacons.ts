@@ -1,23 +1,24 @@
 import * as THREE from 'three';
 import { atmosphere } from '../render/atmosphere';
-import { CLEARING } from './clearing';
+import { CLEARING, PYLONS } from './clearing';
 import type { World } from './world';
 
 export type PlaceKind = 'pylone' | 'roue' | 'caisse' | 'tete';
-export interface Place { id: string; kind: PlaceKind; x: number; z: number; /** Hauteur de la petite lumière. */ y: number }
+export interface Place { id: string; kind: PlaceKind; x: number; z: number; /** Hauteur de la petite lumière. */ y: number; /** Pylône à rallumer avant celui-ci. */ prev?: string }
 
-const [camp, east, west] = CLEARING.pylons, [garden, pond] = CLEARING.crates;
+const [garden, pond] = CLEARING.crates;
 
-/** Lieux endormis : chacun se réveille quand la terre revit autour de lui. */
+/** Lieux endormis. Les pylônes se réparent ; les autres se réveillent quand la terre revit autour. */
 export const PLACES: readonly Place[] = [
-  { id: 'pylone-camp', kind: 'pylone', x: camp[0], z: camp[1], y: 4.9 },
   { id: 'roue', kind: 'roue', x: 8.6, z: 6.2, y: 0.9 },
   { id: 'caisse-potager', kind: 'caisse', x: garden[0], z: garden[1], y: 0.9 },
   { id: 'caisse-etang', kind: 'caisse', x: pond[0], z: pond[1], y: 0.9 },
-  { id: 'pylone-est', kind: 'pylone', x: east[0], z: east[1], y: 4.3 },
-  { id: 'pylone-ouest', kind: 'pylone', x: west[0], z: west[1], y: 3.7 },
   { id: 'tete-ouest', kind: 'tete', x: CLEARING.farHead.x, z: CLEARING.farHead.z, y: 1.9 },
+  ...PYLONS.map(({ id, x, z, h, prev }) => ({ id, kind: 'pylone' as const, x, z, y: h * 0.86 + 0.4, prev })),
 ];
+
+/** On ne voit que ce qui a un sens : un pylône n'apparaît que lorsque le courant peut l'atteindre. La route se découvre pas à pas. */
+export const isKnown = (place: Place, restored: readonly string[]) => !place.prev || restored.includes(place.id) || restored.includes(place.prev);
 
 const ASLEEP = new THREE.Color(2.6, 1.05, 0.28), AWAKE = new THREE.Color(3.2, 2.3, 1.1);
 
@@ -52,7 +53,7 @@ export class Beacons {
       const on = restored.includes(view.place.id);
       view.awake += ((on ? 1 : 0) - view.awake) * Math.min(1, dt * 1.2);
       view.spent += ((isSpent(view.place, restored, taken) ? 1 : 0) - view.spent) * Math.min(1, dt * 0.7);
-      view.core.visible = view.halo.visible = view.spent < 0.98;
+      view.core.visible = view.halo.visible = view.spent < 0.98 && isKnown(view.place, restored);
       view.core.scale.setScalar(1 - view.spent);
       // Endormi : une braise qui respire lentement, et manque parfois de s'éteindre.
       const breath = Math.max(0, Math.sin(time * 0.9 + i * 2.1)) * (Math.sin(time * 7.3 + i) > -0.8 ? 1 : 0.3);

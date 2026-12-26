@@ -1,5 +1,6 @@
 import { Debug } from './debug';
 import { Lab } from './lab';
+import { Scope } from './scope';
 import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
 import { journal } from './journal';
@@ -40,7 +41,7 @@ export class Ui {
   private ring = $('ring');
   private lab = new Lab($<HTMLDialogElement>('lab'));
   private debug: Debug;
-  private lens = $('spyglass');
+  private scope: Scope;
   private tip = $('tip');
   private still = 0;
   private aim = { x: 0, y: 0, label: '' };
@@ -52,6 +53,7 @@ export class Ui {
     this.notebook = new Notebook(game);
     this.desk = new DrawingDesk(game);
     this.debug = new Debug(game);
+    this.scope = new Scope(game);
     this.pencil = new Pencil(game);
     this.dialogue = new Dialogue(game);
     // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
@@ -121,6 +123,26 @@ export class Ui {
     sound.onchange = () => {
       settings.sound = game.audio.enabled = sound.checked;
       game.audio.start();
+    };
+
+    const adapt = $<HTMLInputElement>('adapt');
+    adapt.checked = settings.adapt !== false;
+    adapt.onchange = () => (settings.adapt = adapt.checked);
+
+    for (const id of ['ambience', 'tune'] as const) {
+      const slider = $<HTMLInputElement>(id), show = () => ($(`${id}-text`).textContent = `${Math.round(Number(slider.value) * 100)} %`);
+      slider.value = String(game.audio[id]);
+      show();
+      slider.oninput = () => {
+        settings[id] = game.audio[id] = Number(slider.value);
+        game.audio.start();
+        show();
+      };
+    }
+    $('play-tune').onclick = () => {
+      game.audio.start();
+      if (!game.audio.tune) return this.say('Monte d\'abord le volume de la musique.');
+      game.audio.music?.begin();
     };
 
     const quality = $<HTMLSelectElement>('quality');
@@ -221,7 +243,7 @@ export class Ui {
     this.notebook.update(dt);
     this.showSpeech();
     this.showRing();
-    this.lens.style.opacity = String(Math.min(1, this.game.spyglass * 1.6));
+    this.scope.update();
     this.showTip(dt);
     this.showSeat(dt);
     if (this.game.input.take('menu')) this.toggle();
@@ -286,7 +308,8 @@ export class Ui {
 
   /** L'anneau qui se remplit au curseur pendant un appui maintenu. */
   private showRing() {
-    const { pointer } = this.game.input, held = pointer.held > 0.25 && this.game.holdable ? pointer.held : 0;
+    const { wreckage } = this.game.gameplay;
+    const { pointer } = this.game.input, held = wreckage !== null ? 0.25 + wreckage * 0.75 : pointer.held > 0.25 && this.game.holdable ? pointer.held : 0;
     this.ring.style.opacity = held ? '1' : '0';
     if (!held) return;
     this.ring.style.setProperty('--full', String((held - 0.25) / 0.75));

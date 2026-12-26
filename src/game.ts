@@ -1,5 +1,6 @@
 import { cursorOf } from './cursors';
 import * as THREE from 'three';
+import { STEPS, Steady } from './render/steady';
 import { Input } from '@shared/input';
 import { clamp, damp, lerp, smoothstep } from '@shared/math';
 import { RetroPipeline } from '@shared/retro-pipeline';
@@ -8,7 +9,7 @@ import { Companion } from './actors/companion';
 import { Player } from './actors/player';
 import { Audio } from './audio';
 import { paintScene } from '@shared/sketch';
-import type { Animal } from './gameplay/fauna';
+import type { Animal } from './gameplay/bestiary';
 import type { Species } from './gameplay/species';
 import { Gameplay } from './gameplay/gameplay';
 import { MousePlay } from './gameplay/mouse-play';
@@ -18,7 +19,7 @@ import { Tree, isTree } from './gameplay/trees';
 import { Subject, isAnimal } from './gameplay/intro';
 import { drawAnimal, drawPlant, drawTree, photographItems } from './render/icons';
 import { SKIES, Weather } from './render/weather';
-import { GameData, QUALITIES } from './settings';
+import { GameData, QUALITIES, slim } from './settings';
 import { World } from './world/world';
 
 /** Durée réelle d'une journée complète, en secondes. */
@@ -44,6 +45,7 @@ export class Game {
   private companion: Companion;
   readonly gameplay: Gameplay;
   readonly weather: Weather;
+  readonly steady = new Steady();
   readonly icons: ReturnType<typeof photographItems>;
   private mouse: MousePlay;
   private floor = 0;
@@ -59,6 +61,9 @@ export class Game {
   private around = 0;
   private stepBack = 0;
   private spy = 0;
+  private prying = 0;
+  /** Dernier regard dans un verre : la caméra s'en éloigne doucement quand on le range. */
+  private glass = { eye: new THREE.Vector3(), to: new THREE.Vector3(), fov: 24 };
   /** Cadrage du géant, de 0 à 1. */
   private cine = 0;
   /** Gros plan sur une plante, de 0 à 1. */
@@ -69,7 +74,6 @@ export class Game {
   /** Première fois debout : la caméra fait le tour et découvre le géant. */
   private unveil = false;
   private swing = 0;
-  private spied = new THREE.Vector3();
   private eye = new THREE.Vector3();
   private gazeAt = new THREE.Vector3();
   private animals = new Map<Animal, string>();
@@ -81,6 +85,7 @@ export class Game {
     const quality = QUALITIES[data.settings.quality] ?? QUALITIES.normale;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.icons = photographItems(this.renderer);
     this.pipeline = new RetroPipeline(this.renderer);
@@ -107,10 +112,26 @@ export class Game {
     if (this.gameplay.progress.intro === 'reveil') this.wakeInPalm();
     this.orbit.focus.copy(this.player.position);
     this.audio.enabled = data.settings.sound;
+    this.audio.ambience = data.settings.ambience ?? 1;
+    this.audio.tune = data.settings.tune ?? 0.6;
     (this.world.motes.material as THREE.ShaderMaterial).uniforms.uPixel.value = quality.height / 480;
 
     this.resize();
     addEventListener('resize', () => this.resize());
+  }
+
+  /** Verre à l'œil : glisser vise, la molette zoome, et la caméra du jeu ne bouge pas. */
+  private aimScope(dt: number) {
+    const { scope } = this.gameplay, { look, move } = this.input;
+    if (!scope) return;
+    const fine = scope.tool === 'loupe' ? 1 : lerp(0.75, 0.12, scope.zoom);
+    if (!this.gameplay.reading) {
+      scope.zoom = clamp(scope.zoom - look.zoom * 0.55);
+      scope.yaw += look.turn * fine - move.x * dt * 1.1 * fine;
+      const [low, high] = scope.tool === 'loupe' ? [-1.25, 0.1] : [-0.8, 0.7];
+      scope.pitch = clamp(scope.pitch - (look.tilt * this.input.tiltSense * -1.6 + move.y * dt * 0.8) * fine, low, high);
+    }
+    Object.assign(look, { turn: 0, tilt: 0, zoom: 0, rise: 0 });
   }
 
   /** Une partie commence assis dans la main du géant, la malle au pied. */
@@ -128,10 +149,18 @@ export class Game {
     player.perch = palm.clone();
   }
 
+  /** Mesure le temps des images, et allège le rendu si la machine peine. */
+  pace(ms: number, active: boolean) {
+    if (!this.steady.measure(ms, active && this.data.settings.adapt !== false)) return;
+    const step = STEPS[this.steady.level];
+    this.world.thinGrass(step.grass);
+    this.resize();
+  }
+
   resize() {
     const width = this.canvas.clientWidth || innerWidth, height = this.canvas.clientHeight || innerHeight;
     // Téléphone debout : plus de lignes, sinon l'image n'a presque plus de colonnes.
-    this.pipeline.innerHeight = Math.round(this.rows * (width < height ? 1.9 : 1));
+    this.pipeline.innerHeight = Math.round(this.rows * (width < height ? 1.9 : 1) * STEPS[this.steady.level].rows);
     this.pipeline.resize(width, height);
     this.camera.aspect = width / Math.max(1, height);
     // Fenêtre étroite : on élargit le champ pour garder la scène lisible.
@@ -151,6 +180,7 @@ export class Game {
     }
 
     const { orbit, player, companion, input } = this;
+    this.aimScope(dt);
     const drift = player.sitting ? this.homing * (1 - Math.exp(-1.6 * dt)) : this.homing;
     this.homing -= drift;
     if (player.sitting) orbit.turn += drift;
@@ -174,7 +204,7 @@ export class Game {
     const sin = Math.sin(orbit.turn), cos = Math.cos(orbit.turn);
     const { x, y } = input.move;
     // Malle ouverte : les commandes servent à ranger, le personnage attend.
-    const sorting = this.gameplay.reading || !this.gameplay.awake;
+    const { scope } = this.gameplay, sorting = this.gameplay.reading || !this.gameplay.awake || !!scope;
     this.mouse.update(dt, input);
     const { hover, walk } = this.mouse;
     this.gameplay.hovered = this.mouse.pursued ?? (hover?.kind === 'target' ? hover.target.at : null);
@@ -188,13 +218,23 @@ export class Game {
     });
     this.moved += Math.hypot(player.velocity.x, player.velocity.z) * dt;
 
-    const face = this.world.sleeper.face;
-    const near = 1 - smoothstep(5.5, 9.5, Math.hypot(player.position.x - face.x, player.position.z - face.z));
+    const { face } = this.world.sleeper, nearTo = (at: THREE.Vector3) => 1 - smoothstep(5.5, 9.5, Math.hypot(player.position.x - at.x, player.position.z - at.z));
+    const near = nearTo(face);
     this.world.sleeper.waiting = this.gameplay.calling;
-    this.world.sleeper.speaking = !!this.gameplay.talk?.giant;
-    this.world.sleeper.update(this.time, dt, near, player.position);
+    for (const giant of this.world.giants) {
+      giant.speaking = !!this.gameplay.talk?.giant && giant === this.world.speaker;
+      // Trop loin pour être vu : il ne bouge plus.
+      if (giant === this.world.sleeper || giant.face.distanceToSquared(player.position) < 3600) giant.update(this.time, dt, nearTo(giant.face), player.position);
+    }
     this.weather.update(dt);
     this.gameplay.update(dt, this.time, this.hour);
+    // E gardé appuyé : démonter ce qu'on a posé, jamais par mégarde.
+    this.prying = !sorting && input.isHeld('act') ? this.prying + dt : 0;
+    if (this.prying > 0.7 && this.prying - dt <= 0.7) this.gameplay.pry();
+    if (scope && !this.gameplay.reading) {
+      if (input.take('act')) this.gameplay.act();
+      if (input.take('sit') || input.take('menu') || input.take('bag')) this.gameplay.closeScope();
+    }
     if (!sorting) {
       if (input.take('act')) this.gameplay.act();
       if (input.take('bag')) this.gameplay.openBag();
@@ -233,6 +273,7 @@ export class Game {
     this.stage(dt);
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.gazeAt);
+    this.world.flora.refresh(this.gameplay.progress.eco, this.camera, orbit.focus);
 
     this.veil(dt, hover?.kind === 'target' && hover.target.unknown ? hover.target.at : null);
     atmosphere.uTime.value = this.time;
@@ -245,16 +286,17 @@ export class Game {
     this.pipeline.outline.power = this.gameplay.outlined;
     this.pipeline.exposure = mood.exposure;
     this.pipeline.bloom = mood.bloom;
+    this.audio.calm = !this.gameplay.frozen;
     this.audio.update(dt, this.time, mood.night, this.world.sleeper.attention, { rain: this.weather.now.rain, wind: this.weather.now.wind + atmosphere.uDust.value * 1.9 });
   }
 
   /** Brouille à l'écran la plante inconnue qu'on regarde ; dessiner lève le voile peu à peu. */
   private veil(dt: number, pointed: THREE.Vector3 | null) {
     const { study, target } = this.gameplay;
-    const at = study?.at ?? pointed ?? (target?.unknown ? target.at : null);
+    const at = this.gameplay.scope ? null : study?.at ?? pointed ?? (target?.unknown ? target.at : null);
     const { veil } = this.pipeline;
     this.pipeline.time = this.time;
-    veil.power = damp(veil.power, at ? (study ? 1 - study.clarity : 1) : 0, study ? 12 : 6, dt);
+    veil.power = damp(veil.power, at ? (study ? 1 - study.clarity : 1) : 0, study || this.gameplay.scope ? 12 : 6, dt);
     if (at) this.veiled.copy(at);
     if (veil.power < 0.004) return;
     this.camera.updateMatrixWorld();
@@ -307,7 +349,7 @@ export class Game {
   /** Quand le géant parle : la caméra passe derrière le personnage et lève les yeux vers lui. */
   private stage(dt: number) {
     this.closeUp(dt);
-    const { cinema } = this.gameplay, p = this.player.position, { face } = this.world.sleeper;
+    const { cinema } = this.gameplay, p = this.player.position, { face } = this.world.speaker;
     this.cine = damp(this.cine, cinema ? 1 : 0, cinema ? 1.5 : 1.9, dt);
     const k = smoothstep(0, 1, this.cine);
     if (k < 0.002) return;
@@ -332,7 +374,7 @@ export class Game {
   /** Une nouvelle bulle : il remue lourdement, et ses lampes montent. */
   giantStirs() {
     this.audio.heave();
-    this.world.sleeper.surge = 1;
+    this.world.speaker.surge = 1;
   }
 
   /** Va jusqu'au géant pour lui parler. */
@@ -355,7 +397,7 @@ export class Game {
    * dès qu'il peint, il garde la pose et la caméra tourne librement autour de lui.
    */
   private contemplate(dt: number) {
-    const { player, companion, orbit, input } = this, sitting = player.sitting && !this.gameplay.cinema, { spying } = this.gameplay;
+    const { player, companion, orbit, input } = this, sitting = player.sitting && !this.gameplay.cinema, { scope } = this.gameplay;
     this.rest = damp(this.rest, sitting ? 1 : 0, sitting ? 1.7 : 2.6, dt);
     const { seated } = this.gameplay, posing = seated === 'peint' || seated === 'fini' || seated === 'bricole';
     if (posing && !this.posing) {
@@ -398,19 +440,34 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
       this.eye.lerp(seat, k);
       this.gazeAt.lerp(new THREE.Vector3(seat.x + fx * 20, seat.y + Math.tan(this.lift) * 20 + breath * 8, seat.z + fz * 20), k);
     }
-    // Longue-vue : l'œil du personnage, très resserré sur l'animal.
-    this.spy = damp(this.spy, spying ? 1 : 0, spying ? 3.4 : 5, dt);
-    if (spying) this.spied.copy(spying);
-    if (this.spy > 0.002) {
-      // Près de l'animal, sur la ligne de regard : rien ne le cache, comme si l'on avait trouvé l'ouverture.
-      const near = this.spied.clone().sub(p).setY(0).normalize().multiplyScalar(-2.3);
-      const head = this.spied.clone().add(near).setY(this.spied.y + 0.32);
-      this.eye.lerp(head, Math.min(1, this.spy * 1.6));
-      const sway = new THREE.Vector3(Math.sin(this.time * 1.3), Math.sin(this.time * 1.7), 0).multiplyScalar(0.025);
-      this.gazeAt.lerp(this.spied.clone().add(sway).setY(this.spied.y + 0.16 + sway.y), Math.min(1, this.spy * 1.6));
+    // Un verre devant l'œil : longue-vue pour le lointain, loupe pour le tout petit.
+    this.spy = damp(this.spy, scope ? 1 : 0, scope ? 4.5 : 6, dt);
+    if (scope) {
+      const { glass } = this, look = new THREE.Vector3(Math.sin(scope.yaw) * Math.cos(scope.pitch), Math.sin(scope.pitch), Math.cos(scope.yaw) * Math.cos(scope.pitch));
+      const shake = 1 - scope.zoom * 0.55;
+      if (scope.tool === 'loupe') {
+        const near = lerp(1.5, 0.68, scope.zoom);
+        glass.to.copy(scope.subject && scope.zoom > 0.45 ? scope.subject.position : scope.at);
+        glass.eye.copy(glass.to).addScaledVector(look, -near);
+        glass.eye.y = Math.max(glass.eye.y, this.world.groundAt(glass.eye.x, glass.eye.z) + 0.12);
+        glass.fov = lerp(30, 19, scope.zoom);
+      } else {
+        // Le bras n'est jamais tout à fait immobile.
+        glass.eye.copy(p).setY(p.y + 1.45);
+        look.x += Math.sin(this.time * 1.3) * 0.0035 * shake;
+        look.y += Math.sin(this.time * 1.7) * 0.003 * shake;
+        glass.to.copy(glass.eye).addScaledVector(look, 20);
+        glass.fov = lerp(26, 3.6, Math.pow(scope.zoom, 0.7));
+      }
     }
+    if (this.spy > 0.002) {
+      const s = Math.min(1, this.spy * 1.6);
+      this.eye.lerp(this.glass.eye, s);
+      this.gazeAt.lerp(this.glass.to, s);
+    }
+    this.pipeline.lens.set(Math.min(1, this.spy * 1.4), 0.42 * Math.min(1, this.camera.aspect), scope?.tool === 'loupe' ? 0.34 : 0.14);
     const base = this.camera.aspect < 1 ? 46 : 32;
-    const fov = lerp(lerp(base, this.camera.aspect < 1 ? 66 : 52, k), 24, this.spy);
+    const fov = lerp(lerp(base, this.camera.aspect < 1 ? 66 : 52, k), this.glass.fov, this.spy);
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -451,6 +508,7 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     camera.updateProjectionMatrix();
     atmosphere.uCam.value.copy(camera.position);
     player.group.visible = companion.group.visible = false;
+    this.world.flora.refresh(this.gameplay.progress.eco, camera, player.position, true);
     this.pipeline.outline.power = 0;
     this.pipeline.render(this.scene, camera);
     const from = this.canvas, scale = Math.max(w / from.width, h / from.height);
@@ -467,6 +525,7 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     camera.fov = keep.fov;
     camera.updateProjectionMatrix();
     atmosphere.uCam.value.copy(camera.position);
+    this.world.flora.refresh(this.gameplay.progress.eco, camera, player.position, true);
     this.pipeline.render(this.scene, camera);
 
     const hour = this.hour, sky = SKIES[this.weather.current].label;
@@ -502,7 +561,11 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     return plate;
   }
 
+  private frame = 0;
+
   render() {
+    // L'ombre portée est le second plus gros travail de la carte graphique : on peut la refaire moins souvent.
+    this.renderer.shadowMap.needsUpdate = this.frame++ % STEPS[this.steady.level].shadows === 0;
     this.pipeline.render(this.scene, this.camera);
     // Juste après le rendu, l'image est encore lisible dans le canvas.
     if (this.gameplay.wantsPainting) this.paintLandscape();
@@ -530,7 +593,7 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
   /** Photographie de l'état actuel, prête à être sauvegardée. */
   snapshot(): GameData {
     const { x, z } = this.player.position;
-    return { ...this.data, hour: this.hour, player: { x, z }, progress: this.gameplay.progress };
+    return { ...this.data, hour: this.hour, player: { x, z }, progress: slim(this.gameplay.progress) };
   }
 
   /** Dessus de la malle à l'écran, de 0 à 1. */

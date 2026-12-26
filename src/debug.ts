@@ -48,7 +48,7 @@ export class Debug {
 
   private world() {
     const { game } = this, { gameplay } = game;
-    return [`jour ${gameplay.progress.day}, ${game.hour.toFixed(1)} h, ${game.weather.current}`, ...inspectWorld(gameplay.progress, game.player.position, gameplay.site)];
+    return [`jour ${gameplay.progress.day}, ${game.hour.toFixed(1)} h, ${game.weather.current}, ${Math.round(game.steady.fps)} images/s${game.steady.level ? `, allégé ${game.steady.level}/3` : ''}`, ...inspectWorld(gameplay.progress, game.player.position, gameplay.site)];
   }
 
   /** L'objet le plus proche du curseur à l'écran, même quand on ne peut rien en faire. */

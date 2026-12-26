@@ -210,7 +210,7 @@ export class Input {
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
-  isHeld(button: 'run' | 'jump'): boolean {
+  isHeld(button: 'run' | 'jump' | 'act'): boolean {
     return this.any(button) || !!this.pad()?.buttons.some((b, i) => b.pressed && (PAD[button] as readonly number[]).includes(i));
   }
 

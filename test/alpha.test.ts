@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { findClue, mark, seen } from '../src/gameplay/clues';
-import { OPEN_SITE, bandCells, breakBranch, branchesLeft, falls, inBand, thirstOf } from '../src/gameplay/eco';
-import { countOf } from '../src/gameplay/inventory';
-import { gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
+import { OPEN_SITE, bandCells, breakBranch, branchesLeft, falls, inBand, lifeAt, stepEco, thirstOf } from '../src/gameplay/eco';
+import { HAND, add, countOf, move } from '../src/gameplay/inventory';
+import { createRng } from '@shared/rng';
+import { Steady } from '../src/render/steady';
+import { GIANTS, PYLONS } from '../src/world/clearing';
+import { dryness, kindInHand, pickFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
 describe('vent sec', () => {
@@ -95,4 +98,92 @@ it("éteint la lumière d'un lieu qui n'a plus rien à donner", () => {
   expect(isSpent(of('caisse-etang'), ['caisse-etang'], ['caisse-etang'])).toBe(true);
   expect(isSpent(of('roue'), ['roue'], [])).toBe(true);
   expect(isSpent(of('pylone-est'), ['pylone-est'], [])).toBe(false);
+});
+
+describe('pylônes et géants', () => {
+  it('se réparent avec un câble et un fusible, dans l\'ordre de la route', () => {
+    const p = newProgress();
+    expect(pylonState(p, 'pylone-sud-2')).toBe('sans-courant');
+    expect(repairPylon(p, 'pylone-sud-1')).toBe(false);
+    add(p.bag, 'cable');
+    add(p.bag, 'fusible');
+    expect(repairPylon(p, 'pylone-sud-1')).toBe(true);
+    expect(countOf(p.bag, 'cable') + countOf(p.bag, 'fusible')).toBe(0);
+    p.places.push('pylone-sud-1');
+    expect(pylonState(p, 'pylone-sud-2')).toBe('a-reparer');
+  });
+
+  it('chaque route est complète, sans trou infranchissable', () => {
+    for (const g of GIANTS.slice(1)) {
+      const last = PYLONS.find((q) => q.id === g.pylon)!;
+      expect(Math.hypot(last.x - g.x, last.z - g.z)).toBeLessThan(17);
+      for (let q = last; q.prev; q = PYLONS.find((o) => o.id === q.prev)!) {
+        const prev = PYLONS.find((o) => o.id === q.prev)!;
+        expect(Math.hypot(q.x - prev.x, q.z - prev.z)).toBeLessThan(21);
+      }
+      expect(Math.hypot(g.x, g.z)).toBeLessThan(86);
+    }
+  });
+
+  it('un géant réveillé rend un refuge à sa terre, et son biome a son arbre et sa fleur', () => {
+    const p = newProgress(), sud = GIANTS[1];
+    p.eco.life.fill(0);
+    expect(dryness(p, sud.x, sud.z)).toBe(1);
+    expect(wokenBy(p, sud.pylon!)).toBe(sud);
+    wake(p, sud);
+    expect(wokenBy(p, sud.pylon!)).toBeNull();
+    for (let i = 0; i < 40; i++) stepEco(p.eco, 0.1, p.rules, createRng(i));
+    expect(lifeAt(p.eco, sud.x, sud.z)).toBeGreaterThan(0.25);
+    expect(dryness(p, sud.x, sud.z)).toBe(0);
+    expect(inBand('tournevisol', sud.x + 5, sud.z)).toBe(true);
+    expect(inBand('tournevisol', 0, 0)).toBe(false);
+    expect(inBand('ambrier', 0, 0)).toBe(false);
+  });
+});
+
+it('un fruit mûr se cueille, et se plante', () => {
+  const p = newProgress(), tree = p.eco.plants.find((w) => w.kind === 'tolier' && !w.dead)!;
+  expect(pickFruit(p, tree)).toBeNull();
+  for (let i = 0; i < 40; i++) stepEco(p.eco, 0.05, p.rules, () => 0.99);
+  expect(tree.fruit).toBe(1);
+  expect(pickFruit(p, tree)).toBe('billotte');
+  expect(countOf(p.bag, 'billotte')).toBe(2);
+  move(p.bag, p.bag.findIndex((s) => s?.item === 'billotte'), HAND);
+  expect(kindInHand(p)).toBe('tolier');
+});
+
+it('grenrouilles et carpistons suivent les insectes, et en mangent', () => {
+  const run = (ponds: number) => {
+    const p = newProgress(), rng = createRng(4);
+    p.eco.life.fill(0.8);
+    for (let i = 0; i < 40; i++) p.eco.plants.push({ id: 800 + i, kind: 'candeline', x: 12 + (i % 8) * 1.5, z: 8 + Math.floor(i / 8) * 1.5, g: 1, age: 0 });
+    for (let i = 0; i < 60; i++) stepEco(p.eco, 0.1, { ...p.rules, seeds: 0 }, rng, undefined, { gites: 0, feeders: 0, beds: 0, ponds });
+    return p.eco;
+  };
+  const alone = run(0), pond = run(1);
+  expect(pond.frogs).toBeGreaterThan(1);
+  expect(pond.insects).toBeLessThan(alone.insects);
+  expect(pond.insects).toBeGreaterThan(alone.insects * 0.6);
+});
+
+it('une ancienne partie garde sa prairie au même endroit dans le monde agrandi', () => {
+  const old = newProgress(), small = new Array(48 * 48).fill(0);
+  // Case (x, z) = (-1, 1) dans la petite grille.
+  small[Math.floor((1 + 48) / 2) * 48 + Math.floor((-1 + 48) / 2)] = 0.7;
+  const p = upgradeProgress({ ...old, eco: { ...old.eco, life: small }, places: ['pylone-ouest'], bestiaire: { papillon: 2, oiseau: 1 } });
+  expect(p.eco.life).toHaveLength(96 * 96);
+  expect(lifeAt(p.eco, -1, 1)).toBe(0.7);
+  expect(p.places).toContain('pylone-camp');
+  expect(p.taken).toContain('cable-pylone-ouest');
+  expect(p.bestiaire.papillon).toBe(2);
+  expect(p.bestiaire.poisson).toBe(0);
+});
+
+it('le jeu ne s\'allège que si la lenteur dure', () => {
+  const s = new Steady();
+  const run = (ms: number, n: number) => Array.from({ length: n }, () => s.measure(ms, true)).some(Boolean);
+  expect(run(16, 1200)).toBe(false);
+  expect(run(40, 130)).toBe(false);
+  expect(run(40, 240)).toBe(true);
+  expect(s.level).toBe(1);
 });

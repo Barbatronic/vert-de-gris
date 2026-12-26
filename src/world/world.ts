@@ -3,11 +3,11 @@ import { CLIMB, FREE, PathGrid, WALL } from '@shared/path-grid';
 import { Quality } from '../settings';
 import { Eco, HABITS, Site } from '../gameplay/eco';
 import { createMotes, createShafts, createWater } from './air';
-import { CLEARING, Obstacle } from './clearing';
+import { CLEARING, GIANTS, Obstacle, PONDS, Pond, pondAt } from './clearing';
 import { createGrass } from './grass';
 import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
-import { Sleeper, createRuins } from './relics';
+import { PowerLine, Sleeper, createRuins } from './relics';
 import { createSky } from './sky';
 import { createVapour } from './vapour';
 import { Terrain, WALK_RADIUS } from './terrain';
@@ -17,27 +17,46 @@ export class World {
   readonly group = new THREE.Group();
   readonly terrain: Terrain;
   readonly sleeper: Sleeper;
+  /** Tous les géants ; le premier est celui de la maison. */
+  readonly giants: Sleeper[];
+  /** Celui qui parle, ou à qui l'on parle. */
+  speaker: Sleeper;
+  readonly power: PowerLine;
   readonly motes: THREE.Points;
   readonly flora: Flora;
+  private grass: THREE.Mesh;
+  private blades: number;
+  private water: THREE.Mesh[];
+  /** Mares remplies. */
+  private wet: readonly string[] = ['maison'];
   private lifeMap = new LifeMap();
   /** Ce qui ne bouge pas, puis les troncs, qui poussent et disparaissent. */
   private fixed: Obstacle[];
   private obstacles: Obstacle[];
   private trunks = '';
   private grid: PathGrid | null = null;
+  private ground: PathGrid | null = null;
 
   constructor(seed: number, quality: Quality) {
     this.terrain = new Terrain(seed);
-    this.sleeper = new Sleeper(this.terrain);
+    this.giants = GIANTS.map((g) => new Sleeper(this.terrain, g));
+    this.sleeper = this.speaker = this.giants[0];
+    this.power = new PowerLine(this.terrain, this.sleeper.group.localToWorld(new THREE.Vector3(1.1, 6.5, -1.3)));
+    this.blades = quality.grass;
     this.motes = createMotes(quality.motes);
     const rocks = createRocks(this.terrain, seed);
     this.flora = new Flora(this.terrain, quality.leaves);
     const ruins = createRuins(this.terrain);
-    this.obstacles = this.fixed = [...rocks.obstacles, ...ruins.obstacles, ...this.sleeper.obstacles];
+    this.obstacles = this.fixed = [...rocks.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
     this.group.add(
-      createSky(), createVapour(quality.vapour), this.terrain.mesh, createGrass(this.terrain, quality.grass), rocks.group, this.flora.group, ruins.mesh,
-      this.sleeper.group, createWater(this.terrain), createShafts(quality.shafts), this.motes,
+      createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = createGrass(this.terrain, quality.grass)), rocks.group, this.flora.group, ruins.mesh,
+      ...this.giants.map((g) => g.group), this.power.group, ...(this.water = createWater(this.terrain)), createShafts(quality.shafts), this.motes,
     );
+  }
+
+  /** Part des brins d'herbe à dessiner, de 0 à 1. */
+  thinGrass(share: number) {
+    (this.grass.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(this.blades * share);
   }
 
   groundAt(x: number, z: number) {
@@ -47,8 +66,9 @@ export class World {
   /** Carte des passages, préparée au premier clic. */
   get paths(): PathGrid {
     if (!this.grid) {
-      this.grid = new PathGrid(WALK_RADIUS);
-      this.grid.fill((x, z) => (Math.hypot(x, z) > WALK_RADIUS - 0.5 || this.groundAt(x, z) < CLEARING.waterY - 0.4 ? WALL : FREE));
+      // Le relief ne change jamais : on ne le mesure qu'une fois.
+      if (!this.ground) (this.ground = new PathGrid(WALK_RADIUS)).fill((x, z) => (Math.hypot(x, z) > WALK_RADIUS - 0.5 || this.groundAt(x, z) < CLEARING.waterY - 0.4 ? WALL : FREE));
+      this.grid = this.ground.copy();
       for (const o of this.obstacles) {
         // Un rebord bas se franchit sans sauter.
         const step = o.top !== undefined && o.top - this.groundAt(o.x, o.z) < 0.3;
@@ -73,13 +93,23 @@ export class World {
 
   /** Met le décor en accord avec l'écosystème. */
   grow(eco: Eco) {
-    this.flora.sync(eco);
+    this.flora.touch();
     const trunks = eco.plants.filter((p) => HABITS[p.kind].tree && p.g > 0.3);
     const sign = trunks.map((p) => `${p.id}:${p.g.toFixed(1)}`).join();
     if (sign === this.trunks) return;
     this.trunks = sign;
     this.obstacles = [...this.fixed, ...trunks.map((p) => ({ x: p.x, z: p.z, r: 0.42 * Math.min(1.1, p.g) }))];
     this.grid = null;
+  }
+
+  /** Fait monter l'eau dans les creux dont la terre a reverdi. */
+  fill(dt: number, wet: readonly string[]) {
+    this.wet = wet;
+    this.water.forEach((mesh, i) => {
+      const goal = wet.includes(PONDS[i].id) ? CLEARING.waterY : -2.7;
+      mesh.position.y = dt ? mesh.position.y + Math.sign(goal - mesh.position.y) * Math.min(Math.abs(goal - mesh.position.y), dt * 0.16) : goal;
+      mesh.visible = mesh.position.y > -2.5;
+    });
   }
 
   showLife(eco: Eco, dt: number) {
@@ -96,7 +126,7 @@ export class World {
     },
     shore: (x, z) => {
       const h = this.groundAt(x, z) - CLEARING.waterY;
-      return h > -0.3 && h < 0.6 && Math.hypot(x - CLEARING.pond.x, z - CLEARING.pond.z) < 14;
+      return h > -0.3 && h < 0.6 && near(pondAt(x, z), x, z) && this.wet.includes(pondAt(x, z).id);
     },
   };
 
@@ -120,7 +150,7 @@ export class World {
       }
     }
     if (this.groundAt(p.x, p.z) < CLEARING.waterY - 0.45) {
-      const dx = p.x - CLEARING.pond.x, dz = p.z - CLEARING.pond.z, d = Math.hypot(dx, dz) || 1;
+      const pond = pondAt(p.x, p.z), dx = p.x - pond.x, dz = p.z - pond.z, d = Math.hypot(dx, dz) || 1;
       for (let i = 0; i < 12 && this.groundAt(p.x, p.z) < CLEARING.waterY - 0.45; i++) {
         p.x += (dx / d) * 0.05;
         p.z += (dz / d) * 0.05;
@@ -133,3 +163,5 @@ export class World {
     }
   }
 }
+
+const near = (pond: Pond, x: number, z: number) => Math.hypot(x - pond.x, z - pond.z) < pond.r + 8;

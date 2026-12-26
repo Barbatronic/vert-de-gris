@@ -7,7 +7,7 @@ import { Progress, readiness } from './progress';
 import { TREES } from './trees';
 import { SPECIES, Species } from './species';
 import { ASLEEP, REMARQUES } from './voix';
-import { PLACES } from '../world/beacons';
+import { PLACES, isKnown } from '../world/beacons';
 
 export type ClueKind = 'derniere' | 'soif' | 'arrivee' | 'bordure' | 'lieu';
 
@@ -49,7 +49,7 @@ export function findClue(p: Progress, eyes: Eyes, site: Site, luck: number): Clu
   const dry = pick(flowers.filter((w) => thirstOf(eco, w) > 0.3));
   if (dry) list.push({ kind: 'soif', x: dry.x, z: dry.z, ...REMARQUES.soif(named(dry.kind as Species)) });
 
-  const next = expected(eco);
+  const next = expected(eco, eyes);
   if (next) {
     const { ready, dry: beyond } = bandCells(eco, next, rules, site);
     const spot = ready.length ? pick(ready) : null;
@@ -63,8 +63,8 @@ export function findClue(p: Progress, eyes: Eyes, site: Site, luck: number): Clu
       list.push({ kind: 'bordure', x: goal.x, z: goal.z, ...REMARQUES.bordure });
     }
   }
-  const place = pick(PLACES.filter((q) => !p.places.includes(q.id)));
-  if (place) list.push({ kind: 'lieu', x: place.x, z: place.z, note: readiness(p, place) > 0.3 ? REMARQUES.presque : ASLEEP[place.kind].note, sign: ASLEEP[place.kind].sign });
+  const place = pick(PLACES.filter((q) => !p.places.includes(q.id) && isKnown(q, p.places)));
+  if (place) list.push({ kind: 'lieu', x: place.x, z: place.z, note: place.kind !== 'pylone' && readiness(p, place) > 0.3 ? REMARQUES.presque : ASLEEP[place.kind].note, sign: ASLEEP[place.kind].sign });
 
   if (!list.length) return null;
   // Ce qui se perd passe avant tout ; pour le reste, jamais deux fois de suite le même sujet.
@@ -77,7 +77,7 @@ export function findClue(p: Progress, eyes: Eyes, site: Site, luck: number): Clu
 /** Il marque l'endroit. Une plante attendue y viendra plus tôt, et de préférence là. */
 export function mark(p: Progress, clue: Clue | null) {
   p.clue = clue;
-  const next = expected(p.eco);
+  const next = clue && expected(p.eco, clue);
   if (clue?.kind === 'arrivee' && next) p.eco.wish = { kind: next, x: clue.x, z: clue.z };
 }
 

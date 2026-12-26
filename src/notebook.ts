@@ -1,6 +1,6 @@
 import { personalDrawings } from './drawings';
 import { Game } from './game';
-import { ANIMALS, Animal, FAUNA } from './gameplay/fauna';
+import { ANIMALS, Animal, FAUNA } from './gameplay/bestiary';
 import { SHEETS, isAnimal, nameOf } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
@@ -379,14 +379,15 @@ export class Notebook {
       return;
     }
     const animals = ANIMALS.filter((a) => links.some((l) => l.startsWith(a)));
-    const plants = SPECIES_NAMES.filter((s) => links.some((l) => l.endsWith(`>${s}`)));
+    const plants = HERBARIUM.filter((s) => links.some((l) => l.endsWith(`>${s}`)));
+    this.web.classList.toggle('crowded', animals.length > 5 || plants.length > 5);
     const place = (i: number, n: number) => ((i + 0.5) / n) * 100;
     const svg = document.createElementNS(SVG, 'svg');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.setAttribute('preserveAspectRatio', 'none');
     this.web.append(svg);
     for (const link of links) {
-      const [animal, plant] = link.split('>') as [Animal, Species];
+      const [animal, plant] = link.split('>') as [Animal, Species | Tree];
       const x1 = place(animals.indexOf(animal), animals.length), x2 = place(plants.indexOf(plant), plants.length);
       const broken = gameplay.wildLeft(plant) === 0;
       // Fil repassé deux fois au crayon, rompu en son milieu si la plante a disparu.
@@ -400,9 +401,9 @@ export class Notebook {
     }
     animals.forEach((a, i) => this.web.append(this.node(this.own[a] ?? this.game.drawAnimal(a), gameplay.progress.bestiaire[a] === 2 ? FAUNA[a].name : FAUNA[a].unknown, place(i, animals.length), 18, gameplay.progress.bestiaire[a] === 2 ? '' : 'glimpse')));
     plants.forEach((s, i) => {
-      const lost = gameplay.wildLeft(s) === 0, seen = gameplay.progress.herbier[s];
+      const lost = gameplay.wildLeft(s) === 0, seen = isTree(s) ? (gameplay.progress.arbres.includes(s) ? 2 : 0) : gameplay.progress.herbier[s];
       const image = this.own[s] ?? this.game.drawPlant(s)[seen >= 2 && !lost ? 'color' : 'pencil'];
-      this.web.append(this.node(image, seen ? SPECIES[s].name : '?', place(i, plants.length), 83, lost ? 'lost' : seen ? '' : 'glimpse'));
+      this.web.append(this.node(image, seen ? (isTree(s) ? TREES[s].name : SPECIES[s].name) : '?', place(i, plants.length), 83, lost ? 'lost' : seen ? '' : 'glimpse'));
     });
   }
 

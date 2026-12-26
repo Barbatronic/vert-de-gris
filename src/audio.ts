@@ -1,8 +1,16 @@
 import { clamp, damp } from '@shared/math';
+import { Music } from './music';
 
 /** Ambiance sonore entièrement synthétisée : vent, oiseaux, grillons, pas, métal et bois. */
 export class Audio {
   enabled = true;
+  /** Volume de l'ambiance, de 0 à 1. */
+  ambience = 1;
+  /** Volume de la musique, de 0 à 1 : elle a sa propre sortie. */
+  tune = 0.6;
+  music?: Music;
+  /** La partie a commencé pour de bon : une musique peut passer. */
+  calm = false;
   private ctx?: AudioContext;
   private master?: GainNode;
   private wind?: GainNode;
@@ -38,6 +46,7 @@ export class Audio {
       this.grit = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const grit = this.grit.getChannelData(0);
       for (let i = 0; i < grit.length; i++) grit[i] = Math.random() * 2 - 1;
+      this.music = new Music(ctx, this.grit);
       noise.loop = true;
       const band = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 420, Q: 0.6 });
       this.wind = gain(ctx, 0, this.master);
@@ -75,7 +84,11 @@ export class Audio {
     this.level.wind = damp(this.level.wind, (0.12 + gust * 0.22) * (0.4 + sky.wind * 0.7), 1, dt);
     this.level.crickets = damp(this.level.crickets, night * 0.011 * (1 - sky.rain), 0.5, dt);
     this.level.hum = damp(this.level.hum, attention * 0.05, 1, dt);
-    this.master.gain.value = damp(this.master.gain.value, this.enabled ? 0.8 : 0, 4, dt);
+    this.master.gain.value = damp(this.master.gain.value, this.enabled ? 0.8 * this.ambience : 0, 4, dt);
+    if (this.music) {
+      this.music.volume = this.tune;
+      this.music.update(dt, this.calm && sky.rain < 0.8, this.enabled);
+    }
     this.wind!.gain.value = this.level.wind;
     this.crickets!.gain.value = this.level.crickets;
     this.rain!.gain.value = sky.rain * 0.075;
@@ -155,6 +168,17 @@ export class Audio {
   }
 
   /** Envol : quelques battements d'ailes. */
+  /** Une grenrouille, au loin. */
+  croak() {
+    const base = 150 + Math.random() * 60;
+    for (let i = 0; i < 3; i++) this.note(base, i * 0.09, 0.06, 0.012, 1.25, 'sawtooth');
+  }
+
+  plop(big: boolean) {
+    this.note(big ? 260 : 340, 0, 0.12, 0.05, 0.4, 'sine');
+    this.note(big ? 520 : 700, 0.05, 0.08, 0.02, 0.5, 'sine');
+  }
+
   wings() {
     for (let i = 0; i < 6; i++) setTimeout(() => this.step(0.28 - i * 0.03), i * 55);
   }

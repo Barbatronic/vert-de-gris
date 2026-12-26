@@ -3,7 +3,7 @@ import { damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { createRng } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
-import { CLEARING } from './clearing';
+import { CLEARING, PYLONS } from './clearing';
 import { LeafCloud } from './leaf-cloud';
 import type { World } from './world';
 
@@ -15,9 +15,9 @@ const SEAT = 0.36;
  * Coins de la voile : x, hauteur au-dessus du campement, z. Un coin haut vers l'épaule du géant,
  * un autre vers le pylône, le dernier plus bas, tiré au sol par une corde.
  */
-const CORNERS: readonly [number, number, number][] = [[-6.9, 3.75, -2.6], [-12, 3.35, -2.7], [-11.2, 2.15, 1.3]];
+const CORNERS: readonly [number, number, number][] = [[-8.35, 3.55, -4.05], [-12.35, 3.3, -3], [-9.3, 2.2, 1.6]];
 /** Piquet qui retient le coin bas. */
-const PEG: readonly [number, number] = [-12, 2.7];
+const PEG: readonly [number, number] = [-8.95, 3.75];
 
 /** Le camp au pied du géant : la trappe de son ventre et la voile tendue à côté. */
 export class Camp {
@@ -50,16 +50,27 @@ export class Camp {
 
     this.corners = CORNERS.map(([cx, cy, cz]) => new THREE.Vector3(cx, this.tentAt.y + cy, cz));
     const [toGiant, toPylon, low] = this.corners;
-    const shoulder = world.sleeper.group.localToWorld(new THREE.Vector3(-2.75, 4.75, 0.35));
-    const pylon = new THREE.Vector3(CLEARING.pylons[0][0] + 0.35, this.tentAt.y + 3.6, CLEARING.pylons[0][1]);
+    // Chaque attache est dans l'axe où le coin tire, et touche vraiment ce qui la retient : c'est ce qui tend la voile.
+    const joint = world.sleeper.group.localToWorld(new THREE.Vector3(-2.67, 3.85, 0.27));
+    const shoulder = joint.clone().add(toGiant.clone().sub(joint).normalize().multiplyScalar(0.84));
+    const post = PYLONS[0], up = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(post.lean * 0.4, post.turn, post.lean));
+    const foot = new THREE.Vector3(post.x, world.groundAt(post.x, post.z) - 0.3, post.z);
+    const axis = foot.clone().addScaledVector(up, (toPylon.y + 0.55 - foot.y) / up.y);
+    const pylon = axis.clone().add(toPylon.clone().sub(axis).setY(0).normalize().multiplyScalar(0.23));
     const peg = new THREE.Vector3(PEG[0], world.groundAt(PEG[0], PEG[1]), PEG[1]);
     const rope = (b: MeshBuilder, from: THREE.Vector3, to: THREE.Vector3, slack: number, r = 0.022) =>
       b.tube([from.toArray(), from.clone().lerp(to, 0.5).setY((from.y + to.y) / 2 - slack).toArray(), to.toArray()], r, ROPE, 8, 4);
-    const stake = (b: MeshBuilder) => b.cylinder(0.045, 0.065, 0.6, 5, WOOD, { at: [peg.x, peg.y + 0.18, peg.z], rot: [0.35, 0, -0.15] });
+    const stake = (b: MeshBuilder) => b.cylinder(0.045, 0.065, 0.6, 5, WOOD, { at: [peg.x, peg.y + 0.18, peg.z], rot: [0.42, 0, 0.1] });
+    // Quelques tours de corde autour du pylône.
+    const coil = (b: MeshBuilder) => {
+      const turn = new THREE.Euler(post.lean * 0.4, post.turn, post.lean);
+      for (let i = 0; i < 3; i++) b.group({ at: axis.clone().addScaledVector(up, (i - 1) * 0.05).toArray(), rot: [turn.x, turn.y, turn.z] }, () => b.add(new THREE.TorusGeometry(0.26, 0.028, 4, 10).rotateX(Math.PI / 2), ROPE));
+    };
 
     // Avant la voile : un piquet et deux bouts de corde qui pendent, laissés par d'autres.
     const remains = new MeshBuilder();
     stake(remains);
+    coil(remains);
     for (const [from, x2, z2, drop] of [[shoulder, 0.25, 0.1, 1.7], [pylon, -0.2, 0.15, 1.3]] as const) {
       rope(remains, from, from.clone().add(new THREE.Vector3(x2, -drop, z2)), 0.05);
     }
@@ -68,9 +79,11 @@ export class Camp {
     // Cordes et anneaux. Le banc rouillé, lui, attend là depuis longtemps.
     const rig = new MeshBuilder();
     stake(rig);
-    rope(rig, toGiant, shoulder, 0.02);
-    rope(rig, toPylon, pylon, 0.12);
-    rope(rig, low, peg.clone().setY(peg.y + 0.38), 0);
+    coil(rig);
+    rope(rig, toGiant, shoulder, 0, 0.028);
+    rope(rig, toPylon, pylon, 0, 0.028);
+    rope(rig, low, peg.clone().setY(peg.y + 0.36), 0, 0.028);
+    rig.add(new THREE.TorusGeometry(0.1, 0.03, 4, 8), IRON, { at: shoulder.toArray(), rot: [0.6, 0.4, 0] });
     for (const c of this.corners) rig.add(new THREE.TorusGeometry(0.085, 0.024, 4, 8), IRON, { at: c.toArray(), rot: [1.1, 0.4, 0] });
     solid(rig, this.sail);
     const rug = new MeshBuilder(), { x: rx, y: ry, z: rz } = this.tentAt;

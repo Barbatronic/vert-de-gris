@@ -53,9 +53,9 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
     float n = texture2D(uNoise, uv).r * 0.7 + texture2D(uNoise, uv * 2.7).g * 0.3;
     return mix(mix(0.42, 1.0, smoothstep(0.36, 0.56, n)), 1.0, uCover);
   }
-  // Vie du sol : 0 terre sèche, 1 prairie. Grille de 48 cases de 2 m.
+  // Vie du sol : 0 terre sèche, 1 prairie. Grille de 96 cases de 2 m.
   float soilLife(vec2 p) {
-    vec2 uv = p / 96.0 + 0.5;
+    vec2 uv = p / 192.0 + 0.5;
     vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
     return texture2D(uLife, uv).r * inside.x * inside.y;
   }
@@ -163,7 +163,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
         varying vec3 vW; varying vec3 vL;
         ${options.thin ? 'varying float vThin;' : ''}
         ${ATMOSPHERE_GLSL}
-        ${options.ground ? CRACKS : ''}`)
+        ${options.ground ? `uniform sampler2D uData;\n${CRACKS}` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${seeThrough ? SEE_THROUGH : ''}
         ${options.thin ? 'if (hash31(floor(vL * 1.9 + 0.31)) > vThin) discard;' : ''}
@@ -261,6 +261,9 @@ const GROUND = /* glsl */ `
     vec3 dust = mix(vec3(0.30, 0.215, 0.135), vec3(0.42, 0.32, 0.205), n) * (0.86 + fine * 0.28);
     float line = 1.0 - smoothstep(0.02, 0.10, cracks(vW.xz * 0.95 + (fine - 0.5) * 0.5));
     dust *= 1.0 - line * 0.42 * smoothstep(0.35, 0.6, texture2D(uNoise, vW.xz * 0.017).b);
+    // Le sentier reste lisible sur la terre morte : plus clair, tassé, sans craquelures.
+    float trail = texture2D(uData, (vW.xz / 300.0 + 0.5) * (300.0 / 301.0) + 0.5 / 301.0).a;
+    dust = mix(dust, vec3(0.56, 0.45, 0.30) * (0.9 + fine * 0.2), trail * 0.95);
     // La terre mouillée, sous l'étang, garde sa couleur.
     float wetland = 1.0 - smoothstep(-1.25, -0.55, vW.y);
     diffuseColor.rgb = mix(dust, diffuseColor.rgb, max(alive, wetland * 0.8));

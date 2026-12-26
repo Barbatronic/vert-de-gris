@@ -66,7 +66,7 @@ export class MousePlay {
 
   update(dt: number, input: Input) {
     const { pointer } = input;
-    if (this.gameplay.reading || !this.gameplay.awake) {
+    if (this.gameplay.reading || !this.gameplay.awake || this.gameplay.scope) {
       this.hover = null;
       input.take('click');
       input.take('hold');
@@ -146,6 +146,7 @@ export class MousePlay {
   private click(x: number, y: number) {
     this.stop();
     const hover = this.hover;
+    if (hover?.kind === 'self' && this.gameplay.hasSpyglass && !this.player.sitting) return this.gameplay.openScope('longuevue', null, undefined, Math.atan2(this.player.position.x - this.camera.position.x, this.player.position.z - this.camera.position.z));
     if (hover?.kind === 'self') return this.gameplay.sit(Math.atan2(this.player.position.x - this.camera.position.x, this.player.position.z - this.camera.position.z));
     if (hover?.kind === 'giant') return this.approachGiant();
     if (this.player.sitting) {
@@ -273,7 +274,7 @@ export class MousePlay {
   get label(): string {
     if (this.hover?.kind === 'giant') return 'Écouter le géant';
     if (this.hover?.kind === 'companion') return this.gameplay.asleep ? 'Elle dort. Il lui faut une diodelle, ou le jour' : 'Ouvrir la malle';
-    if (this.hover?.kind === 'self') return "S'asseoir et regarder";
+    if (this.hover?.kind === 'self') return this.gameplay.hasSpyglass && !this.player.sitting ? 'Regarder dans la longue-vue' : "S'asseoir et regarder";
     if (this.hover?.kind === 'target') return `${this.hover.target.takes ? 'Maintenir : ' : ''}${this.hover.target.label}`;
     const { placeable, sowing, digging } = this.gameplay;
     if (this.route.length || !this.overScene || this.soil === null) return '';

@@ -1,7 +1,7 @@
 import { SPECIES, Species } from './species';
 import { TREES, Tree, isTree } from './trees';
 import type { Progress } from './progress';
-import { Animal, FAUNA } from './fauna';
+import { Animal, FAUNA, animalInfo } from './bestiary';
 import { BANDS, HABITS, balanceOf } from './eco';
 import { CAMP } from './voix';
 import { PLACES } from '../world/beacons';
@@ -36,6 +36,7 @@ export function campTopics(p: Progress): CampTopic[] {
   if (p.eco.insects < 1.6) list.push('insectes');
   else if (p.eco.birds < 1 && !p.placed.some((s) => s.kind === 'mangeoire')) list.push('oiseaux');
   if (p.eco.insects >= 1.6 && BANDS.some(([kind]) => !p.eco.met?.includes(kind))) list.push('bordure');
+  if (!p.eco.woken?.length && balanceOf(p.eco, p.rules).total > 0.7) list.push('route');
   if (!p.album.some((page) => page.day === p.day)) list.push('peindre');
   if (p.places.length < PLACES.length) list.push('lumieres');
   return [...list, 'calme'];
@@ -57,7 +58,7 @@ export interface Croquis {
 export type Subject = Species | Tree | Animal;
 export const isAnimal = (kind: Subject): kind is Animal => kind in FAUNA;
 /** « le » ou « la » : seules les plantes de l'herbier sont féminines. */
-export const isMale = (kind: Subject) => isAnimal(kind) || isTree(kind);
+export const isMale = (kind: Subject) => (isAnimal(kind) ? !animalInfo(kind).female : false) || isTree(kind);
 /** « Diodelle », « Tôlier », « Voltillon »… */
 export const nameOf = (kind: Subject) => (isAnimal(kind) ? FAUNA[kind].name : isTree(kind) ? TREES[kind].name : SPECIES[kind].name);
 /** « une diodelle », « un tôlier »… */

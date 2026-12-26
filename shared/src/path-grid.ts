@@ -13,6 +13,12 @@ export class PathGrid {
     this.cells = new Uint8Array(this.side * this.side);
   }
 
+  copy(): PathGrid {
+    const twin = new PathGrid(this.radius, this.cell);
+    twin.cells.set(this.cells);
+    return twin;
+  }
+
   /** Marque un disque ; le plus gênant l'emporte. */
   mark(x: number, z: number, r: number, kind: number) {
     const reach = Math.ceil(r / this.cell) + 1, ci = this.index(x), cj = this.index(z);

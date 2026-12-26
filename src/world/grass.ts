@@ -52,7 +52,8 @@ export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
       vec2 spot = aOffset + floor((middle - aOffset) / ${PATCH.toFixed(1)} + 0.5) * ${PATCH.toFixed(1)};
       vec2 tuv = terrainUv(spot);
       vec4 land = texture2D(uData, tuv);
-      vec3 tone = texture2D(uTones, tuv).rgb / 1.6;
+      vec4 toned = texture2D(uTones, tuv);
+      vec3 tone = toned.rgb / 1.6;
 
       // Le tapis d'herbe n'est que le reflet de la vie du sol.
       float alive = soilLife(spot);
@@ -91,6 +92,7 @@ export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
       vec3 dry = mix(vec3(0.42, 0.36, 0.10), vec3(0.62, 0.47, 0.16), aDice.w);
       vec3 fresh = mix(vec3(0.12, 0.25, 0.05), vec3(0.22, 0.34, 0.07), aDice.y);
       vec3 tipTone = mix(fresh, dry, smoothstep(0.5, 0.86, land.b + (aDice.w - 0.5) * 0.35));
+      tipTone = mix(tipTone, tone * mix(1.15, 1.75, aDice.y), toned.a * 0.6);
       tipTone = mix(vec3(0.46, 0.36, 0.15), tipTone, smoothstep(0.2, 0.7, alive));
       tipTone *= 1.0 + gust * 0.35;
       // Sol épuisé : l'herbe pâlit et se couche autour du champ.

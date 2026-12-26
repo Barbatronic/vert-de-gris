@@ -3,7 +3,7 @@ import { damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
-import { CLEARING, Obstacle } from './clearing';
+import { GIANTS, Giant, Obstacle, PYLONS } from './clearing';
 import { LeafCloud } from './leaf-cloud';
 import { Terrain } from './terrain';
 
@@ -22,7 +22,10 @@ export class Sleeper {
   /** 0 = endormi, 1 = il t'a remarqué. */
   attention = 0;
   private lamps: THREE.MeshBasicMaterial[] = [];
-  private glow = new THREE.PointLight('#ffb35c', 0, 11, 1.7);
+  /** Une seule vraie lumière, celle de la maison : chaque lumière coûte à toute l'image. */
+  private glow: THREE.PointLight | null = null;
+  /** Éteint tant que le courant n'arrive pas jusqu'à lui. */
+  dormant = false;
   private head = new THREE.Group();
   private torso = new THREE.Group();
   /** Visière au-dessus des lampes : elle fait office de paupière. */
@@ -35,9 +38,10 @@ export class Sleeper {
   private awake = 0;
   private lookAt = 0;
 
-  constructor(terrain: Terrain) {
-    const { x, z, turn } = CLEARING.sleeper;
-    const metal = styledMaterial({ moss: 1, grain: 0.22 });
+  constructor(terrain: Terrain, readonly giant: Giant = GIANTS[0]) {
+    const { x, z, turn } = giant;
+    const metal = styledMaterial({ moss: giant.id === 'maison' ? 1 : 0.8, grain: 0.22 });
+    metal.color.set(giant.paint);
     const solid = (b: MeshBuilder, parent: THREE.Object3D) => {
       const mesh = new THREE.Mesh(b.build(), metal);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -135,8 +139,11 @@ export class Sleeper {
       this.lamps.push(material);
       this.head.add(lamp);
     });
-    this.glow.position.set(0, -0.2, 2.2);
-    this.head.add(this.glow);
+    if (giant.id === 'maison') {
+      this.glow = new THREE.PointLight('#ffb35c', 0, 11, 1.7);
+      this.glow.position.set(0, -0.2, 2.2);
+      this.head.add(this.glow);
+    }
     this.head.position.set(0, 2.75, 1.55);
     this.head.rotation.set(0.42, 0.06, -0.09);
     this.torso.add(this.head);
@@ -197,20 +204,20 @@ export class Sleeper {
   /** `near` : 0 à 1 selon la proximité du joueur. */
   update(time: number, dt: number, near: number, player?: THREE.Vector3) {
     const lively = this.speaking || this.waiting;
-    this.attention = damp(this.attention, near > 0.35 || this.stirred > 0 || lively ? 1 : 0, 0.9, dt);
+    this.attention = damp(this.attention, !this.dormant && (near > 0.35 || this.stirred > 0 || lively) ? 1 : 0, 0.9, dt);
     this.awake = damp(this.awake, this.speaking ? 1 : this.waiting ? 0.7 : 0, 1.6, dt);
     this.surge = Math.max(0, this.surge - dt * 0.6);
     this.stirred = Math.max(0, this.stirred - dt);
     const night = atmosphere.uNight.value;
     // Au repos : une seule lampe, qui respire lentement. À l'approche, les trois s'éveillent.
-    const breath = Math.pow(Math.max(0, Math.sin(time * 0.7)), 3);
+    const breath = this.dormant ? 0 : Math.pow(Math.max(0, Math.sin(time * 0.7)), 3);
     this.lamps.forEach((lamp, i) => {
       const flicker = Math.sin(time * 31 + i * 9) > -0.9 + (1 - this.attention) * 0.4 ? 1 : 0.35;
-      const rest = i === 1 ? 0.3 + breath * 0.9 : 0;
+      const rest = i === 1 && !this.dormant ? 0.3 + breath * 0.9 : 0;
       const power = Math.max(rest, this.attention * (i === 1 ? 3.2 : 2.4) * flicker * (1 + this.surge * 0.9 - (this.speaking ? 0.35 : 0)));
       lamp.color.setRGB(0.05 + power * 1.25, 0.04 + power * 0.72, 0.03 + power * 0.28);
     });
-    this.glow.intensity = (0.4 + night * 1.6) * (breath * 2 + this.attention * 16);
+    if (this.glow) this.glow.intensity = (0.4 + night * 1.6) * (breath * 2 + this.attention * 16);
     // Réveillé, il bouge comme un très vieil arbre : lentement, avec de petites reprises.
     const { awake } = this, slow = Math.sin(time * 0.55) + Math.sin(time * 0.93 + 1.3) * 0.6;
     if (player) {
@@ -234,9 +241,8 @@ export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Ob
   const b = new MeshBuilder();
   const obstacles: Obstacle[] = [];
   const tops: [number, number, number][] = [];
-  CLEARING.pylons.forEach(([x, z, turn], i) => {
+  PYLONS.forEach(({ x, z, turn, lean, h }) => {
     const y = terrain.heightAt(x, z);
-    const lean = [0.12, -0.2, 0.3][i], h = [5.2, 4.2, 3.4][i];
     b.group({ at: [x, y - 0.3, z], rot: [lean * 0.4, turn, lean] }, () => {
       b.cylinder(0.75, 0.95, 0.7, 8, '#8d8674', { at: [0, 0.3, 0] });
       b.cylinder(0.2, 0.32, h, 6, IRON, { at: [0, h / 2 + 0.4, 0] });
@@ -269,4 +275,34 @@ export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Ob
   const mesh = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.9, grain: 0.22 }));
   mesh.castShadow = mesh.receiveShadow = true;
   return { mesh, obstacles };
+}
+
+/** Câbles tendus de pylône en pylône. Chacun n'apparaît que quand son pylône est réparé : la route s'allume derrière soi. */
+export class PowerLine {
+  readonly group = new THREE.Group();
+  private spans: { id: string; mesh: THREE.Mesh }[];
+  private glow = new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false });
+
+  constructor(terrain: Terrain, home: THREE.Vector3) {
+    const top = new Map(PYLONS.map(({ id, x, z, turn, lean, h }) => {
+      const arm = new THREE.Vector3(0, h * 0.86, 0).applyEuler(new THREE.Euler(lean * 0.4, turn, lean));
+      return [id, new THREE.Vector3(x + arm.x, terrain.heightAt(x, z) + arm.y + 0.1, z + arm.z)];
+    }));
+    this.spans = PYLONS.map(({ id, prev }) => {
+      const a = prev ? top.get(prev)! : home, b = top.get(id)!, middle = a.clone().lerp(b, 0.5);
+      middle.y -= 0.5 + a.distanceTo(b) * 0.045;
+      const curve = new THREE.QuadraticBezierCurve3(a, middle, b), geometry = new THREE.TubeGeometry(curve, 14, 0.035, 4);
+      const mesh = new THREE.Mesh(geometry, this.glow);
+      mesh.visible = false;
+      this.group.add(mesh);
+      return { id, mesh };
+    });
+  }
+
+  update(time: number, restored: readonly string[]) {
+    // Le jour, un simple fil cuivré ; la nuit, il luit, et le courant respire.
+    const night = atmosphere.uNight.value, pulse = 0.85 + Math.sin(time * 1.7) * 0.15;
+    this.glow.color.setRGB(0.34 + night * 1.1 * pulse, 0.2 + night * 0.66 * pulse, 0.1 + night * 0.24 * pulse);
+    for (const { id, mesh } of this.spans) mesh.visible = restored.includes(id);
+  }
 }

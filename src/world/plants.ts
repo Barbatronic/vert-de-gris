@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { Rng, between, createNoise, createRng } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
-import { CLEARING, Obstacle } from './clearing';
+import { CLEARING, GIANTS, PONDS, PYLONS, Obstacle, toRoad } from './clearing';
 import type { Tree } from '../gameplay/trees';
 import { LeafCloud } from './leaf-cloud';
 import { Terrain } from './terrain';
@@ -124,13 +124,39 @@ export function createRocks(terrain: Terrain, seed: number): { group: THREE.Grou
     for (let tries = 0; tries < 400 && spots.length < 34; tries++) {
       const a = rng() * 6.28, r = between(rng, 8, 48), x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (Math.hypot(x - CLEARING.sleeper.x, z - CLEARING.sleeper.z) < 7.5 || inGarden(x, z)) continue;
-      if (CLEARING.path.some(([px, pz]) => Math.hypot(px - x, pz - z) < 3.4)) continue;
+      if (CLEARING.roads[0].slice(0, 6).some(([px, pz]) => Math.hypot(px - x, pz - z) < 3.4)) continue;
       const size = Math.pow(rng(), 2.2) * 1.5 + 0.22;
       spots.push({ x, z, turn: rng() * 6.28, size, tilt: between(rng, -0.25, 0.25) });
+      if (size > 0.5) obstacles.push({ x, z, r: size * 0.95, top: terrain.heightAt(x, z) + size * 0.5 });
+    }
+    // Au-delà de la clairière, avec ses propres dés : les anciens rochers ne bougent pas.
+    const far = createRng((seed ^ 0x2b17) + kind);
+    for (let tries = 0; tries < 900 && spots.length < 34 + 62; tries++) {
+      const a = far() * 6.28, r = Math.sqrt(between(far, 48 * 48, 91 * 91)), x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (toRoad(x, z) < 3 || GIANTS.some((g) => Math.hypot(x - g.x, z - g.z) < 8) || PONDS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 3) || PYLONS.some((p) => Math.hypot(x - p.x, z - p.z) < 3)) continue;
+      const size = Math.pow(far(), 1.9) * 2 + 0.25;
+      spots.push({ x, z, turn: far() * 6.28, size, tilt: between(far, -0.25, 0.25) });
       if (size > 0.5) obstacles.push({ x, z, r: size * 0.95, top: terrain.heightAt(x, z) + size * 0.5 });
     }
     group.add(scatter(rock, rockMaterial, spots, terrain, 0.22));
   }
 
   return { group, obstacles };
+}
+
+/** Version lointaine d'un feuillage : une feuille sur trois, plus grande. De loin, on ne voit pas la différence. */
+export function thinOut(leaves: THREE.BufferGeometry, keep = 3, grow = 1.62): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), count = leaves.attributes.position.count / 6;
+  for (const name of ['position', 'normal', 'color']) {
+    const from = leaves.attributes[name] as THREE.BufferAttribute, to: number[] = [], c = [0, 0, 0];
+    for (let n = 0; n < count; n += keep) {
+      if (name === 'position') for (let k = 0; k < 3; k++) c[k] = (from.array[(n * 6) * 3 + k] + from.array[(n * 6 + 2) * 3 + k]) / 2;
+      for (let v = n * 6; v < n * 6 + 6; v++) for (let k = 0; k < 3; k++) {
+        const value = from.array[v * 3 + k];
+        to.push(name === 'position' ? c[k] + (value - c[k]) * grow : value);
+      }
+    }
+    g.setAttribute(name, new THREE.Float32BufferAttribute(to, 3));
+  }
+  return g;
 }

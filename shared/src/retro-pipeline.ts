@@ -35,15 +35,28 @@ const FINAL = /* glsl */ `
   uniform vec3 uShadowTint, uLightTint, uVeil;
   uniform float uVeilPower, uTime;
   uniform sampler2D tMask; uniform float uOutline;
+  /** Verre devant l'œil : force, rayon (en part de la hauteur), bombé. */
+  uniform vec3 uLens;
   varying vec2 vUv;
 
   vec3 filmic(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
   void main() {
     // Agrandissement net : chaque pixel d'origine garde un bord franc mais régulier.
-    vec2 p = vUv * uInner;
+    vec2 at = vUv, round = (vUv - 0.5) * vec2(uOuter.x / uOuter.y, 1.0) / max(uLens.y, 0.01);
+    float rim = dot(round, round) * uLens.x;
+    // Le verre bombe l'image, de plus en plus vers le bord.
+    at = 0.5 + (vUv - 0.5) * (1.0 - uLens.z * uLens.x * (1.0 - rim) * 0.5);
+    vec2 p = at * uInner;
     vec2 snapped = (floor(p) + 0.5 + clamp((fract(p) - 0.5) * uOuter / uInner, -0.5, 0.5)) / uInner;
     vec3 c = texture2D(tScene, snapped).rgb;
+    if (uLens.x > 0.01) {
+      // Vieux verre : les couleurs se séparent sur les bords, et la netteté s'y perd.
+      vec2 split = (vUv - 0.5) * rim * 0.014;
+      c.r = mix(c.r, texture2D(tScene, snapped + split).r, uLens.x);
+      c.b = mix(c.b, texture2D(tScene, snapped - split).b, uLens.x);
+      c = mix(c, texture2D(tSoft, at).rgb, smoothstep(0.3, 1.0, rim) * 0.85);
+    }
 
     // Voile sur ce qu'on ne comprend pas encore : un halo flou qui ondule.
     if (uVeilPower > 0.004) {
@@ -105,6 +118,8 @@ export class RetroPipeline {
   /** Zone voilée : x, y et rayon en fraction de l'écran (y vers le haut), puis force de 0 à 1. */
   readonly veil = { x: 0.5, y: 0.5, radius: 0.1, power: 0 };
   time = 0;
+  /** Longue-vue ou loupe devant l'œil : force, rayon, bombé. */
+  readonly lens = new THREE.Vector3(0, 0.42, 0.1);
   /** Silhouettes à cerner, dessinées en blanc sur noir, et force du trait. */
   readonly outline: { scene: THREE.Scene | null; power: number } = { scene: null, power: 0 };
   /** Hauteur, en pixels, de l'image de base. */
@@ -123,7 +138,7 @@ export class RetroPipeline {
   private final = pass(FINAL, {
     tScene: null, tSoft: null, tGlow: null, tWide: null, tMask: null, uOutline: 0,
     uInner: new THREE.Vector2(), uOuter: new THREE.Vector2(),
-    uVeil: new THREE.Vector3(), uVeilPower: 0, uTime: 0,
+    uVeil: new THREE.Vector3(), uVeilPower: 0, uTime: 0, uLens: new THREE.Vector3(0, 0.42, 0.1),
     uExposure: 1, uTilt: 0, uBloom: 1, uShadowTint: this.shadowTint, uLightTint: this.lightTint,
   });
 
@@ -176,6 +191,7 @@ export class RetroPipeline {
     u.uVeil.value.set(this.veil.x, this.veil.y, this.veil.radius);
     u.uVeilPower.value = this.veil.power;
     u.uTime.value = this.time;
+    u.uLens.value.copy(this.lens);
     u.tMask.value = this.mask.texture;
     u.uOutline.value = traced ? outline.power : 0;
     u.uTilt.value = this.tilt;

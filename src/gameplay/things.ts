@@ -43,6 +43,8 @@ export function createItem(item: Item): THREE.Mesh {
   metal ??= styledMaterial({ grain: 0.18 });
   const seeds: Partial<Record<Item, [string, number, number]>> = {
     candeline: ['#efe2bd', 1.15, 0.8], braisette: ['#a8501e', 0.85, 1.0], songe: ['#7d79c4', 0.75, 1.1],
+    tournevisol: ['#5b4a30', 0.7, 1.35], coqueliclic: ['#3a3430', 0.75, 0.75], edelvis: ['#d9dcd2', 0.95, 0.9],
+    billotte: ['#c8642e', 1.6, 1.6], huilette: ['#f0c23a', 1.35, 2.1], boitelle: ['#a9dbe2', 1.75, 1.3], ecaillon: ['#8a5a86', 1.45, 2],
     quenouille: ['#b99a6a', 0.55, 1.6], crosse: ['#6b5232', 1, 0.75], ronce: ['#8a5a86', 1, 1.05],
   };
   const seed = seeds[item];
@@ -70,6 +72,14 @@ function buildTool(b: MeshBuilder, item: Item) {
         b.tube([[Math.cos(a) * r * 1.8, -0.22, Math.sin(a) * r * 1.8], [Math.cos(a) * r * 0.5, 0, Math.sin(a) * r * 0.5], [Math.cos(a) * r * 2.4, 0.24, Math.sin(a) * r * 2.4]], 0.011, i % 2 ? '#cdb06a' : '#b9964c', 5, 3);
       }
       knot(0, 0, 0, 0.038);
+      break;
+    case 'cable':
+      for (let i = 0; i < 3; i++) b.add(new THREE.TorusGeometry(0.17 - i * 0.012, 0.026, 5, 14), i % 2 ? '#a8653a' : '#c07a45', { at: [0, 0, (i - 1) * 0.045], rot: [0.08 * i, 0.06 * i, 0] });
+      b.tube([[0.15, -0.06, 0.05], [0.24, -0.14, 0.02], [0.28, -0.2, 0.08]], 0.022, '#c07a45', 5, 5).box(0.07, 0.1, 0.17, '#3b352e', { at: [-0.165, 0, 0] });
+      break;
+    case 'fusible':
+      b.cylinder(0.07, 0.07, 0.22, 8, '#cfe6e4', { rot: [0, 0, 0.5] }).cylinder(0.012, 0.012, 0.24, 4, '#e0913a', { rot: [0, 0, 0.5] });
+      for (const s of [-1, 1]) b.cylinder(0.084, 0.084, 0.085, 8, '#b98a4a', { at: [-Math.sin(0.5) * 0.14 * s, Math.cos(0.5) * 0.14 * s, 0], rot: [0, 0, 0.5] });
       break;
     case 'lentille':
       b.add(new THREE.TorusGeometry(0.17, 0.035, 6, 14), '#5b5752').ball(0.16, '#a9cfd4', { scale: [1, 1, 0.28] });
@@ -145,7 +155,7 @@ export interface Aura {
   glint?: boolean;
 }
 
-const AURAS = 96, GRAINS = 6;
+const AURAS = 150, GRAINS = 6;
 
 /** Fines particules qui montent en spirale autour de tout ce qu'on peut prendre ou manipuler. */
 export class Auras {

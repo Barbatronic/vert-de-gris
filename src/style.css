@@ -191,7 +191,13 @@ dd { margin: 0; }
 
 /* Vapeur : l'air s'épaissit sur les bords, puis tout blanchit si la lanterne s'éteint. */
 #spyglass { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
-#spyglass { background: radial-gradient(circle at center, transparent 0 calc(min(42vh, 42vw) - 3px), #1c1610 min(42vh, 42vw)); }
+#glass { display: block; width: 100%; height: 100%; }
+#scope-bar { position: fixed; left: 50%; bottom: 18px; translate: -50% 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; max-width: calc(100vw - 20px); opacity: 0; transition: opacity .3s; }
+#scope-bar.on { opacity: 1; }
+#scope-bar button { min-height: 48px; padding: 0 8px; border-image-source: var(--ink-tag); font-size: 24px; }
+#scope-bar button[hidden] { display: none; }
+#scope-bar button:hover { color: var(--red); }
+#scope-name { padding: 0 10px; color: #f3e6c4; font-size: 26px; text-shadow: 0 1px 4px #000; }
 
 #seat { position: fixed; left: 50%; bottom: 22px; translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: max-content; max-width: calc(100vw - 20px); opacity: 0; transition: opacity .7s; }
 #seat.done { left: 72%; }
@@ -419,3 +425,15 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 [data-section=herbier] #notes p { margin-bottom: 9px; }
 [data-section=herbier] #notes :is(.use, .todo) { font-size: .88em; }
 @media (max-width: 640px) { #book[data-section=herbier] { grid-template-rows: 3.2fr 6.8fr 70px 56px; } }
+
+/* Bestiaire et liens : bien plus de monde qu'avant. */
+[data-section=bestiaire] #pages button { width: 38px; height: 38px; font-size: 22px; }
+#web.crowded figure { width: 64px; font-size: 16px; }
+#web.crowded figure img { width: 50px; height: 50px; }
+[data-section=herbier] #pages button { width: 35px; height: 35px; font-size: 21px; }
+@media (max-width: 640px) {
+  #pages button, [data-section=herbier] #pages button { width: 28px; height: 28px; font-size: 18px; }
+  [data-section=bestiaire] #pages button { width: 29px; height: 29px; font-size: 18px; }
+  #book[data-section=bestiaire] { grid-template-rows: 4fr 6fr 70px 56px; }
+}
+#open-carnet { position: relative; z-index: 1; }

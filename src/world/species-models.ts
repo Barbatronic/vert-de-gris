@@ -26,6 +26,50 @@ export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean):
       if (full) rosette(b, 6, 0.2, 0.05);
       break;
     }
+    case 'tournevisol': {
+      // Une tête large et dorée, inclinée vers le soleil, avec un cœur rainuré.
+      for (const [x, h, z, r] of full ? [[0, 0.92, 0, 0.2], [0.2, 0.62, 0.1, 0.14]] : [[0, 0.85, 0, 0.19]]) {
+        b.tube([[0, 0, 0], [x * 0.5, h * 0.5, z * 0.5], [x, h, z]], 0.024, STEM, 5, 4);
+        b.group({ at: [x, h, z], rot: [0.75, 0.2, 0] }, () => {
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * 6.283;
+            b.box(r * 0.62, 0.014, r * 0.34, i % 2 ? '#f2bd35' : '#e2a11f', { at: [Math.cos(a) * r, 0.01, Math.sin(a) * r], rot: [0, -a, 0.12] });
+          }
+          b.cylinder(r * 0.62, r * 0.66, 0.05, 9, '#6b4524', { at: [0, 0.02, 0] }).box(r * 0.95, 0.03, r * 0.16, '#3f2a18', { at: [0, 0.045, 0] });
+        });
+        for (const s of [-1, 1]) b.box(0.2, 0.014, 0.11, LEAF, { at: [x * 0.5 + s * 0.1, h * 0.42, z * 0.5], rot: [0, s * 0.4, s * 0.35] });
+      }
+      break;
+    }
+    case 'coqueliclic': {
+      // Quatre pétales rouges froissés, et des capsules qui claquent.
+      for (const [x, h, z] of full ? [[0, 0.56, 0], [0.17, 0.42, 0.08], [-0.13, 0.46, 0.12]] : [[0, 0.52, 0]]) {
+        b.tube([[0, 0, 0], [x * 0.4, h * 0.6, z * 0.4], [x, h, z]], 0.011, STEM, 4, 3);
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * 6.283 + x * 4;
+          b.box(0.13, 0.016, 0.14, i % 2 ? '#d8352a' : '#e5492f', { at: [x + Math.cos(a) * 0.07, h + 0.03, z + Math.sin(a) * 0.07], rot: [0, -a, 0.62] });
+        }
+        b.ball(0.035, '#26211c', { at: [x, h + 0.03, z] }, 0);
+      }
+      if (full) {
+        b.tube([[0, 0, 0], [-0.1, 0.25, -0.1], [-0.16, 0.4, -0.14]], 0.01, STEM, 4, 3).cylinder(0.045, 0.03, 0.08, 6, '#8f8a4e', { at: [-0.16, 0.44, -0.14] });
+        rosette(b, 6, 0.17, 0.04);
+      }
+      break;
+    }
+    case 'edelvis': {
+      // Étoile de feutre pâle, au ras du sol, avec une petite tête fendue au milieu.
+      for (const [x, h, z, r] of full ? [[0, 0.24, 0, 0.15], [0.2, 0.17, 0.12, 0.11], [-0.17, 0.19, 0.13, 0.11]] : [[0, 0.22, 0, 0.15]]) {
+        b.cylinder(0.014, 0.02, h, 4, '#7c8a78', { at: [x, h / 2, z] });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * 6.283, long = i % 2 ? 1 : 0.72;
+          b.box(r * long, 0.022, r * 0.36, i % 2 ? '#e9ebe2' : '#cfd6d2', { at: [x + Math.cos(a) * r * long * 0.55, h + (i % 2) * 0.014, z + Math.sin(a) * r * long * 0.55], rot: [0, -a, 0.16] });
+        }
+        b.cylinder(r * 0.3, r * 0.3, 0.05, 6, '#d9b85c', { at: [x, h + 0.035, z] }).box(r * 0.5, 0.02, r * 0.1, '#6d5a35', { at: [x, h + 0.062, z] });
+      }
+      if (full) rosette(b, 7, 0.18, 0.03);
+      break;
+    }
     case 'braisette': {
       // Un gros capitule double, orange, sur une tige épaisse.
       const h = full ? 0.6 : 0.48;
@@ -118,14 +162,14 @@ export function buildTuft(): THREE.BufferGeometry {
   // Des feuilles basses : on voit que c'est vivant, même coupé court.
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * 6.28 + rng() * 0.4, x = Math.cos(a), z = Math.sin(a), h = 0.16 + rng() * 0.12;
-    b.tube([[x * 0.04, -0.03, z * 0.04], [x * 0.13, h, z * 0.13], [x * 0.25, h * 0.75, z * 0.25]], 0.02, greens[i % 4], 4, 3);
+    b.tube([[x * 0.04, -0.03, z * 0.04], [x * 0.13, h, z * 0.13], [x * 0.25, h * 0.75, z * 0.25]], 0.02, greens[i % 4], 2, 3);
   }
   for (let i = 0; i < 15; i++) {
     const a = rng() * 6.28, d = rng() * 0.09, lean = 0.1 + rng() * 0.34, h = 0.38 + rng() * 0.34, x = Math.cos(a), z = Math.sin(a);
     const at = (t: number): [number, number, number] => [x * (d + lean * h * t * t), h * t - 0.03, z * (d + lean * h * t * t)];
-    b.tube([at(0), at(0.3), at(0.58)], 0.014, greens[i % 4], 4, 3);
-    b.tube([at(0.56), at(0.8), at(1)], 0.011, golds[i % 3], 4, 3);
-    if (i % 2 === 0) b.ball(0.026, '#ecd98c', { at: at(1.04), scale: [0.75, 2.3, 0.75] }, 0);
+    b.tube([at(0), at(0.3), at(0.58)], 0.014, greens[i % 4], 2, 3);
+    b.tube([at(0.56), at(0.8), at(1)], 0.011, golds[i % 3], 1, 3);
+    if (i % 2 === 0) b.cylinder(0.004, 0.022, 0.12, 3, '#ecd98c', { at: at(1.05) });
   }
   return b.build();
 }

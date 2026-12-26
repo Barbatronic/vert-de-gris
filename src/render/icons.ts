@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { sketchImage } from '@shared/sketch';
 import { ITEMS, Item } from '../gameplay/inventory';
-import { Animal, createBird, createButterfly } from '../gameplay/fauna';
+import { createBird, createHedgehog, createInsect } from '../gameplay/fauna';
+import { createFish, createFrog, createSkater } from '../gameplay/pond-life';
+import { Animal, FAUNA } from '../gameplay/bestiary';
+import { treeOfFruit } from '../gameplay/trees';
 import { Species, speciesOfSeed } from '../gameplay/species';
 import type { Tree } from '../gameplay/trees';
 import { createTree } from '../world/plants';
@@ -14,7 +17,7 @@ export function photographItems(renderer: THREE.WebGLRenderer): Record<Item, str
   const icons = {} as Record<Item, string>;
   for (const item of Object.keys(ITEMS) as Item[]) {
     const mesh = createItem(item);
-    const seed = !!speciesOfSeed(item);
+    const seed = !!speciesOfSeed(item) || !!treeOfFruit(item);
     if (item === 'graine') mesh.material = glowing();
     mesh.rotation.set(0.35, -0.6, 0.12);
     icons[item] = toDrawing(photograph(renderer, mesh, SIZE, seed ? 1.15 : 0.84), SIZE, item.length * 7 + 3, true);
@@ -41,14 +44,21 @@ export function drawTree(renderer: THREE.WebGLRenderer, tree: Tree): { pencil: s
 /** Animal à l'aquarelle : la page le montre flou tant qu'on ne l'a pas vu de près. */
 export function drawAnimal(renderer: THREE.WebGLRenderer, animal: Animal): string {
   const group = new THREE.Group();
-  if (animal === 'papillon') {
-    const { group: insect, wings } = createButterfly('#e8d9a8');
-    wings[0].rotation.z = -0.5;
-    wings[1].rotation.z = 0.5;
+  const { family } = FAUNA[animal];
+  if (family === 'insecte') {
+    const { group: insect, wings } = createInsect(animal);
+    // Vu de dessus et de trois quarts, les ailes ouvertes.
+    wings[0].rotation.z = -0.4;
+    wings[1].rotation.z = 0.4;
     insect.rotation.set(0.95, 0.5, 0);
     group.add(insect);
+  } else if (family === 'bete') {
+    const beast = animal === 'grenouille' ? createFrog().group : animal === 'poisson' ? createFish().group : animal === 'gerris' ? createSkater() : createHedgehog().group;
+    beast.rotation.set(animal === 'gerris' ? 0.7 : animal === 'poisson' ? 0.12 : 0.2, animal === 'poisson' ? 1.25 : 0.9, 0);
+    if (animal === 'herisson') beast.children[1].removeFromParent();
+    group.add(beast);
   } else {
-    const { group: bird, wings } = createBird();
+    const { group: bird, wings } = createBird(animal);
     wings.forEach((w, k) => w.rotation.set(0, (k ? 1 : -1) * 1.35, (k ? -1 : 1) * 0.35));
     bird.rotation.y = 0.95;
     group.add(bird);

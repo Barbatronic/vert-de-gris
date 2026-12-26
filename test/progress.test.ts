@@ -244,7 +244,7 @@ it('la malle endormie, une lueur cueillie reste en main', () => {
   expect(p.asleep).toBe(false);
 });
 
-it("un lieu se réveille quand la terre revit autour, et un pylône allumé protège", () => {
+it('un lieu se réveille quand la terre revit autour', () => {
   const p = newProgress(), pylon = PLACES.find((q) => q.id === 'pylone-est')!;
   expect(readiness(p, pylon)).toBe(0);
   p.eco.life.fill(0.5);
