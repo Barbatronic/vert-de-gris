@@ -19,7 +19,7 @@ const KEYS = {
 // Numéros de boutons de la « Standard Gamepad ».
 const PAD = { run: [7, 5], jump: [0], act: [2], bag: [3], book: [8], sit: [1], menu: [9] } as const;
 
-export type Button = 'run' | 'jump' | 'act' | 'bag' | 'menu' | 'book' | 'sit' | 'click' | 'hold';
+export type Button = 'run' | 'jump' | 'act' | 'bag' | 'menu' | 'book' | 'sit' | 'click' | 'hold' | 'aside';
 
 /** Déplacement, en pixels, à partir duquel un clic devient un glissement. */
 /** Durée d'un appui maintenu, en secondes. */
@@ -142,6 +142,8 @@ export class Input {
       }
       locate(e);
       if (start?.left && !this.pointer.turning && !this.consumed) this.pressed.add('click');
+      // Clic droit bref, sans glisser.
+      if (start && !start.left && !this.pointer.turning && !this.usingTouch) this.pressed.add('aside');
       this.pressing = false;
       start = null;
       this.pointer.turning = false;

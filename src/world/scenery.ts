@@ -8,6 +8,9 @@ import type { Terrain } from './terrain';
 
 const IRON = '#4b4a48', RUST = '#8a4b2c', BARK = '#4d4238', PALE = '#c8cdc8', STRAW = '#c79a45', STRAW_DARK = '#a67c33';
 
+/** Au-delà, la brume et l'horizon cachent tout. */
+const SIGHT = 24;
+
 /** Dessus plat d'un tronc cassé : la nuit, quelqu'un s'y pose. */
 export interface Snag { x: number; y: number; z: number }
 
@@ -19,7 +22,11 @@ export class Scenery {
   readonly group = new THREE.Group();
   readonly obstacles: Obstacle[] = [];
   readonly snags: Snag[] = [];
+  /** Un groupe par biome : on ne dessine que celui où l'on est. */
+  private lands = new Map<string, THREE.Group>();
   private rotors: { mesh: THREE.Object3D; speed: number }[] = [];
+
+  private land = new THREE.Group();
 
   constructor(private terrain: Terrain) {
     const taken: { x: number; z: number; r: number }[] = [];
@@ -36,13 +43,16 @@ export class Scenery {
       }
       return list;
     };
-    this.forest(spots);
-    this.meadow(spots);
-    this.moor(spots);
+    for (const [id, build] of [['est', this.forest], ['sud', this.meadow], ['ouest', this.moor]] as const) {
+      const land = new THREE.Group();
+      this.lands.set(id, land);
+      this.group.add((this.land = land));
+      build.call(this, spots);
+    }
   }
 
   private put(geometry: THREE.BufferGeometry, places: { x: number; z: number; turn: number; size: number }[], moss: number, sink = 0) {
-    this.group.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true }), places, this.terrain, sink));
+    this.land.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true }), places, this.terrain, sink));
   }
 
   private forest(spots: (rng: Rng, biome: string, count: number, room: number, near?: number, far?: number) => { x: number; z: number }[]) {
@@ -124,13 +134,18 @@ export class Scenery {
       // Face au vent, à peu près.
       one.rotation.y = -1.05 + between(rng, -0.25, 0.25);
       one.scale.setScalar(size);
-      this.group.add(one);
+      this.land.add(one);
       this.rotors.push({ mesh: wheel, speed: between(rng, 0.7, 1.25) });
       this.obstacles.push({ x, z, r: 0.5 * size });
     }
   }
 
-  update(dt: number) {
+  update(dt: number, at: { x: number; z: number }) {
+    for (const g of GIANTS) {
+      const land = this.lands.get(g.id);
+      if (land) land.visible = Math.hypot(g.x - at.x, g.z - at.z) < 42 + SIGHT;
+    }
+    if (!this.lands.get('ouest')!.visible) return;
     for (const { mesh, speed } of this.rotors) mesh.rotation.z -= dt * speed * Math.min(3.4, atmosphere.uWind.value) * 0.85;
   }
 }

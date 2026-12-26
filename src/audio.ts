@@ -18,6 +18,9 @@ export class Audio {
   private hum?: GainNode;
   private rain?: GainNode;
   private haze?: GainNode;
+  private brook?: GainNode;
+  /** Eau qui coule tout près, de 0 à 1. */
+  stream = 0;
   private level = { wind: 0, crickets: 0, hum: 0 };
   private nextBird = 2;
   /** Dernier mouvement du géant : il s'efface si le suivant commence. */
@@ -66,6 +69,15 @@ export class Audio {
       shower.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2600, Q: 0.35 })).connect(this.rain);
       shower.start();
 
+      // Filet d'eau : deux bandes étroites qui ondulent l'une contre l'autre.
+      this.brook = gain(ctx, 0, this.master);
+      for (const [pitch, wave, rate] of [[720, 3.1, 0.8], [1500, 4.7, 1.1]]) {
+        const drip = new AudioBufferSourceNode(ctx, { buffer: this.grit, loop: true, playbackRate: rate }), band2 = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: pitch, Q: 3.2 });
+        oscillator(ctx, 'sine', wave).connect(gain(ctx, pitch * 0.22, band2.frequency));
+        drip.connect(band2).connect(this.brook);
+        drip.start();
+      }
+
       this.haze = gain(ctx, 0, this.master);
       const breath = new AudioBufferSourceNode(ctx, { buffer: this.grit, loop: true, playbackRate: 0.5 });
       breath.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 190, Q: 4 })).connect(this.haze);
@@ -93,6 +105,7 @@ export class Audio {
     this.crickets!.gain.value = this.level.crickets;
     this.rain!.gain.value = sky.rain * 0.075;
     this.hum!.gain.value = this.level.hum;
+    this.brook!.gain.value = damp(this.brook!.gain.value, this.stream * 0.085, 2, dt);
     if (time > this.nextBird) {
       this.nextBird = time + 2.5 + Math.random() * 7;
       if (night < 0.4 && sky.rain < 0.1) this.bird();

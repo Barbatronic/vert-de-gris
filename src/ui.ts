@@ -125,6 +125,14 @@ export class Ui {
       game.audio.start();
     };
 
+    const split = $<HTMLSelectElement>('split');
+    split.value = settings.split ? 'deux' : 'un';
+    document.body.classList.toggle('split', !!settings.split);
+    split.onchange = () => {
+      game.splitClicks = settings.split = split.value === 'deux';
+      document.body.classList.toggle('split', settings.split);
+    };
+
     const adapt = $<HTMLInputElement>('adapt');
     adapt.checked = settings.adapt !== false;
     adapt.onchange = () => (settings.adapt = adapt.checked);

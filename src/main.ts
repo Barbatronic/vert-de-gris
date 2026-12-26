@@ -55,16 +55,20 @@ async function start() {
 
   let last = performance.now();
   const frame = (now: number) => {
-    game.pace(now - last, !ui.paused);
+    const since = now - last;
+    game.pace(since, !ui.paused);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     // Options ouvertes : le monde continue de vivre derrière, pour juger la lumière.
     // Demandée d'abord : une erreur gâche une image, jamais toute la partie.
     requestAnimationFrame(frame);
     try {
+      const begun = performance.now();
       game.update(dt);
       ui.update(dt);
+      const ready = performance.now();
       game.render();
+      game.measure(since, ready - begun, performance.now() - ready);
     } catch (error) {
       journal.note(error, game.summary());
     }

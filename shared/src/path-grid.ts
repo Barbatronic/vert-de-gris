@@ -8,6 +8,9 @@ export class PathGrid {
   private readonly side: number;
   private readonly cells: Uint8Array;
 
+  /** Tableaux de travail, gardés d'une recherche à l'autre : `run` dit de laquelle date chaque case. */
+  private work: { cost: Float32Array; parent: Int32Array; closed: Uint32Array; seen: Uint32Array; run: number } | null = null;
+
   constructor(private readonly radius: number, private readonly cell = 0.5) {
     this.side = Math.ceil((radius * 2) / cell) + 1;
     this.cells = new Uint8Array(this.side * this.side);
@@ -37,38 +40,44 @@ export class PathGrid {
     }
   }
 
-  /** Chemin vers le but, ou vers le point accessible le plus proche. Le départ n'est pas inclus. */
-  find(from: Point, to: Point): Point[] {
+  /**
+   * Chemin vers le but, ou vers le point accessible le plus proche. Le départ n'est pas inclus.
+   * `limit` : cases explorées au plus. Sans elle, un but inaccessible ferait fouiller tout le monde.
+   */
+  find(from: Point, to: Point, limit = Infinity): Point[] {
     const { side, cells } = this;
-    const start = this.key(from), goal = this.key(to);
+    const start = this.key(from), aimed = this.key(to), goal = this.beside(aimed);
     const gi = goal % side, gj = Math.floor(goal / side);
     const guess = (k: number) => Math.hypot((k % side) - gi, Math.floor(k / side) - gj);
-    const cost = new Float32Array(cells.length).fill(Infinity);
-    const parent = new Int32Array(cells.length).fill(-1);
-    const closed = new Uint8Array(cells.length);
+    const work = (this.work ??= { cost: new Float32Array(cells.length), parent: new Int32Array(cells.length), closed: new Uint32Array(cells.length), seen: new Uint32Array(cells.length), run: 0 });
+    const { cost, parent, closed, seen } = work, run = ++work.run;
     const heap = new Heap();
+    let left = limit;
     cost[start] = 0;
+    parent[start] = -1;
+    seen[start] = run;
     heap.push(start, guess(start));
     let nearest = start, nearestGuess = guess(start);
 
     while (heap.size) {
       const k = heap.pop();
-      if (closed[k]) continue;
-      closed[k] = 1;
-      const left = guess(k);
-      if (left < nearestGuess) {
+      if (closed[k] === run) continue;
+      closed[k] = run;
+      const far = guess(k);
+      if (far < nearestGuess) {
         nearest = k;
-        nearestGuess = left;
+        nearestGuess = far;
       }
-      if (k === goal) break;
+      if (k === goal || --left <= 0) break;
       const i = k % side, j = Math.floor(k / side);
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if ((!di && !dj) || !this.has(i + di, j + dj)) continue;
         const n = (j + dj) * side + i + di;
-        if (closed[n] || cells[n] === WALL) continue;
+        if (closed[n] === run || cells[n] === WALL) continue;
         if (di && dj && (cells[j * side + i + di] === WALL || cells[(j + dj) * side + i] === WALL)) continue;
         const next = cost[k] + Math.hypot(di, dj) + (cells[n] === CLIMB ? CLIMB_COST : 0);
-        if (next >= cost[n]) continue;
+        if (seen[n] === run && next >= cost[n]) continue;
+        seen[n] = run;
         cost[n] = next;
         parent[n] = k;
         heap.push(n, next + guess(n));
@@ -77,11 +86,26 @@ export class PathGrid {
 
     const route: Point[] = [];
     for (let k = nearest; k !== start && k >= 0; k = parent[k]) route.unshift({ x: this.at(k % side), z: this.at(Math.floor(k / side)) });
-    if (nearest === goal) {
+    if (nearest === aimed) {
       route.pop();
       route.push({ x: to.x, z: to.z });
     }
     return this.straighten(from, route);
+  }
+
+  /** Le but est dans un mur : on vise la case libre la plus proche, à trois mètres au plus. */
+  private beside(goal: number): number {
+    if (this.cells[goal] !== WALL) return goal;
+    const { side } = this, ci = goal % side, cj = Math.floor(goal / side), reach = Math.ceil(3 / this.cell);
+    let best = goal, least = Infinity;
+    for (let j = cj - reach; j <= cj + reach; j++) for (let i = ci - reach; i <= ci + reach; i++) {
+      const d = Math.hypot(i - ci, j - cj);
+      if (d < least && this.has(i, j) && this.cells[j * side + i] !== WALL) {
+        least = d;
+        best = j * side + i;
+      }
+    }
+    return best;
   }
 
   /** Vrai si l'on peut aller tout droit sans rien croiser. */

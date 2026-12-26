@@ -22,6 +22,21 @@ export const CLEARING = {
   ] as [number, number][][],
 };
 
+/** Roue à eau, entre la mare et le potager. L'eau y monte par `INLET` et redescend par `RILL`, le long des vieilles buttes. */
+export const WHEEL = { x: 8.6, z: 6.2, turn: 0.12 };
+export const INLET: readonly (readonly [number, number])[] = [[9.5, 2.6], [9.2, 4], [9.35, 5.4], [9.5, 6.2]];
+export const RILL: readonly (readonly [number, number])[] = [[7.6, 6.2], [6.2, 6], [4.4, 6.15], [2.6, 6], [0.6, 6.3], [-1.6, 6.45], [-3.6, 6.2], [-5.2, 5.4]];
+/** Distance à la rigole. */
+export function toRill(x: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i < RILL.length - 1; i++) {
+    const [ax, az] = RILL[i], dx = RILL[i + 1][0] - ax, dz = RILL[i + 1][1] - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+
 /** Un vieux pylône. `prev` : celui qui doit être rallumé avant, sinon aucun courant n'arrive. */
 export interface Pylon { id: string; x: number; z: number; turn: number; lean: number; h: number; prev?: string }
 export const PYLONS: readonly Pylon[] = [

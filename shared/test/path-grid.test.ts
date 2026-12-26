@@ -35,3 +35,21 @@ describe('déplacement au clic', () => {
     expect(grid.find(from, { x: 0, z: 0 }).at(-1)).toEqual({ x: 0, z: 0 });
   });
 });
+
+it('un but au milieu d’un obstacle mène juste à côté, sans fouiller tout le monde', () => {
+  const grid = new PathGrid(100);
+  grid.mark(10, 0, 1.2, WALL);
+  const begun = performance.now();
+  let end = { x: 0, z: 0 };
+  for (let i = 0; i < 60; i++) end = grid.find({ x: 0, z: 0 }, { x: 10, z: 0 }).at(-1)!;
+  expect(Math.hypot(end.x - 10, end.z)).toBeLessThan(2);
+  // Avant : 30 ms par recherche, soit près de deux secondes ici.
+  expect(performance.now() - begun).toBeLessThan(400);
+});
+
+it('une recherche bornée s’arrête, et s’approche quand même', () => {
+  const grid = new PathGrid(100);
+  for (let z = -90; z <= 90; z += 0.5) grid.mark(20, z, 0.8, WALL);
+  const route = grid.find({ x: 0, z: 0 }, { x: 40, z: 0 }, 2000);
+  expect(route.at(-1)!.x).toBeGreaterThan(15);
+});

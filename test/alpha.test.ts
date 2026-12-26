@@ -7,7 +7,7 @@ import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
 import { cellOf, checkSow, hedgeAt } from '../src/gameplay/eco';
 import { isMushroom } from '../src/gameplay/species';
-import { completeProgress, openHoard, pickBerries, sow } from '../src/gameplay/progress';
+import { completeProgress, repairWheel, tick, openHoard, pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
@@ -268,4 +268,19 @@ it('une partie à qui il manque des champs récents se charge quand même', () =
   expect(Object.keys(p).sort()).toEqual(Object.keys(newProgress()).sort());
   expect(p.herbier.aimanite).toBe(0);
   expect(p.bestiaire.cerf).toBe(0);
+});
+
+it('la roue se répare avec une aube, puis sa rigole abreuve les buttes voisines', () => {
+  const p = newProgress();
+  p.beds.push({ ...p.beds[0], x: 14, z: 16 });
+  const near = p.beds[1], far = p.beds[p.beds.length - 1];
+  expect(repairWheel(p)).toBe(false);
+  add(p.bag, 'aube');
+  expect(repairWheel(p)).toBe(true);
+  expect(countOf(p.bag, 'aube')).toBe(0);
+  p.places.push('roue');
+  for (let i = 0; i < 300; i++) tick(p, 0.1, 0);
+  expect(near.water).toBeGreaterThan(0.5);
+  expect(needsWater({ ...near, growth: 0.5 })).toBe(false);
+  expect(far.water).toBe(0);
 });

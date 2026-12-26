@@ -48,7 +48,8 @@ export class Debug {
 
   private world() {
     const { game } = this, { gameplay } = game;
-    return [`jour ${gameplay.progress.day}, ${game.hour.toFixed(1)} h, ${game.weather.current}, ${Math.round(game.steady.fps)} images/s${game.steady.level ? `, allégé ${game.steady.level}/3` : ''}`, ...inspectWorld(gameplay.progress, game.player.position, gameplay.site)];
+    return [`jour ${gameplay.progress.day}, ${game.hour.toFixed(1)} h, ${game.weather.current}`,
+      `${Math.round(game.meter.now.fps)} images/s${game.steady.level ? `, allégé ${game.steady.level}/3` : ''}, jeu ${game.meter.now.rules.toFixed(1)} ms, rendu ${game.meter.now.draw.toFixed(1)} ms, ${Math.round(game.meter.load.triangles / 1000)} k triangles, ${game.meter.load.calls} appels`, ...inspectWorld(gameplay.progress, game.player.position, gameplay.site)];
   }
 
   /** L'objet le plus proche du curseur à l'écran, même quand on ne peut rien en faire. */
@@ -73,7 +74,7 @@ export class Debug {
   }
 
   private async copy() {
-    const text = [journal.text(), '--- État', ...this.world(), '--- Objet visé', ...this.thing(), '--- Journal', ...chronicle.lines].join('\n');
+    const text = [journal.text(), this.game.card, `écran ${innerWidth} x ${innerHeight}, zoom ${devicePixelRatio}`, '--- État', ...this.world(), '--- Objet visé', ...this.thing(), '--- Journal', ...chronicle.lines].join('\n');
     const button = $('debug-copy');
     try {
       await navigator.clipboard.writeText(text);

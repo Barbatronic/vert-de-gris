@@ -64,7 +64,7 @@ export function findClue(p: Progress, eyes: Eyes, site: Site, luck: number): Clu
     }
   }
   const place = pick(PLACES.filter((q) => !p.places.includes(q.id) && isKnown(q, p.places)));
-  if (place) list.push({ kind: 'lieu', x: place.x, z: place.z, note: place.kind !== 'pylone' && readiness(p, place) > 0.3 ? REMARQUES.presque : ASLEEP[place.kind].note, sign: ASLEEP[place.kind].sign });
+  if (place) list.push({ kind: 'lieu', x: place.x, z: place.z, note: place.kind !== 'pylone' && place.kind !== 'roue' && readiness(p, place) > 0.3 ? REMARQUES.presque : ASLEEP[place.kind].note, sign: ASLEEP[place.kind].sign });
 
   if (!list.length) return null;
   // Ce qui se perd passe avant tout ; pour le reste, jamais deux fois de suite le même sujet.

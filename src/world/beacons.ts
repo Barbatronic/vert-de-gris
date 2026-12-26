@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { atmosphere } from '../render/atmosphere';
-import { CLEARING, PYLONS } from './clearing';
+import { CLEARING, PYLONS, WHEEL } from './clearing';
 import type { World } from './world';
 
 export type PlaceKind = 'pylone' | 'roue' | 'caisse' | 'tete';
@@ -8,9 +8,9 @@ export interface Place { id: string; kind: PlaceKind; x: number; z: number; /** 
 
 const [garden, pond] = CLEARING.crates;
 
-/** Lieux endormis. Les pylônes se réparent ; les autres se réveillent quand la terre revit autour. */
+/** Lieux endormis. Les pylônes et la roue se réparent ; les autres se réveillent quand la terre revit autour. */
 export const PLACES: readonly Place[] = [
-  { id: 'roue', kind: 'roue', x: 8.6, z: 6.2, y: 0.9 },
+  { id: 'roue', kind: 'roue', x: WHEEL.x, z: WHEEL.z, y: 1.46 },
   { id: 'caisse-potager', kind: 'caisse', x: garden[0], z: garden[1], y: 0.9 },
   { id: 'caisse-etang', kind: 'caisse', x: pond[0], z: pond[1], y: 0.9 },
   { id: 'tete-ouest', kind: 'tete', x: CLEARING.farHead.x, z: CLEARING.farHead.z, y: 1.9 },

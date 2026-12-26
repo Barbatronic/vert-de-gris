@@ -3,7 +3,7 @@ import { damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
-import { GIANTS, Giant, Obstacle, PYLONS } from './clearing';
+import { GIANTS, Giant, Obstacle, PYLONS, WHEEL } from './clearing';
 import { LeafCloud } from './leaf-cloud';
 import { Terrain } from './terrain';
 
@@ -236,7 +236,7 @@ export class Sleeper {
   }
 }
 
-/** Pylônes tombés, câbles et roue dentée : traces de ceux d'avant. */
+/** Pylônes tombés et câbles : traces de ceux d'avant. */
 export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Obstacle[] } {
   const b = new MeshBuilder();
   const obstacles: Obstacle[] = [];
@@ -259,18 +259,8 @@ export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Ob
   const gx = cx - 5.4, gz = cz - 1.6;
   b.tube([[cx - 1, cy + 0.2, cz], [cx - 2.4, cy - 2.3, cz - 0.5], [gx + 1, terrain.heightAt(gx + 1, gz) + 0.4, gz], [gx, terrain.heightAt(gx, gz) - 0.1, gz]], 0.05, DARK, 20, 4);
 
-  // Grande roue dentée, à demi enterrée.
-  const wx = 8.6, wz = 6.2, wy = terrain.heightAt(wx, wz);
-  b.group({ at: [wx, wy + 0.35, wz], rot: [0.12, 0.75, 0.22] }, () => {
-    b.add(new THREE.TorusGeometry(1.35, 0.2, 5, 16), RUST);
-    b.cylinder(0.34, 0.34, 0.45, 8, IRON, { rot: [Math.PI / 2, 0, 0] });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      b.box(0.36, 0.32, 0.34, RUST, { at: [Math.cos(a) * 1.6, Math.sin(a) * 1.6, 0], rot: [0, 0, a] });
-      if (i % 3 === 0) b.box(1.25, 0.18, 0.16, COPPER, { at: [Math.cos(a) * 0.75, Math.sin(a) * 0.75, 0], rot: [0, 0, a] });
-    }
-  });
-  obstacles.push({ x: wx, z: wz, r: 0.9 }, { x: wx + 0.95, z: wz - 0.9, r: 0.7 }, { x: wx - 0.95, z: wz + 0.9, r: 0.7 });
+  // La roue à eau a son propre modèle ; ici, seulement la place qu'elle prend.
+  for (const s of [-0.95, 0, 0.95]) obstacles.push({ x: WHEEL.x + s, z: WHEEL.z, r: 0.72 });
 
   const mesh = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.9, grain: 0.22 }));
   mesh.castShadow = mesh.receiveShadow = true;

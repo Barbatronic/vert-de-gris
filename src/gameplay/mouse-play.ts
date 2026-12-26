@@ -31,6 +31,8 @@ type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind
  */
 export class MousePlay {
   hover: Hover = null;
+  /** Commandes au clic droit : le gauche agit tout de suite, le droit déplace. */
+  split = false;
   private overScene = false;
   /** Direction et saut voulus pour cette image. */
   readonly walk = { x: 0, z: 0, run: false, jump: false };
@@ -40,6 +42,7 @@ export class MousePlay {
   private placing = false;
   /** Réponse du sol sous le curseur, quand on tient de quoi agir dessus. */
   private soil: Soil | null = null;
+  private direct = false;
   private stuck = 0;
   private reach = 1;
   private last = new THREE.Vector3();
@@ -71,6 +74,7 @@ export class MousePlay {
       this.hover = null;
       input.take('click');
       input.take('hold');
+      input.take('aside');
       this.stop();
       return;
     }
@@ -91,6 +95,9 @@ export class MousePlay {
       this.hover = this.find(pointer.x, pointer.y);
       this.hold(pointer.x, pointer.y);
     }
+    if (input.take('aside') && this.split) this.stroll(pointer.x, pointer.y);
+    // Le doigt n'a pas de clic droit : au toucher, rien ne change.
+    this.direct = this.split && !input.usingTouch;
     this.gameplay.pressure = pointer.held;
     this.gameplay.byMouse = input.usingMouse;
     this.survey(pointer.x, pointer.y);
@@ -144,6 +151,22 @@ export class MousePlay {
     return this.gameplay.placeable !== null || this.gameplay.sowing !== null || this.gameplay.digging;
   }
 
+  /** Clic droit : on y va, sans rien faire en arrivant. */
+  private stroll(x: number, y: number) {
+    this.stop();
+    if (this.player.sitting) {
+      if (this.gameplay.seated !== 'peint' && this.gameplay.seated !== 'bricole' && this.gameplay.seated !== 'repose') this.player.sitting = false;
+      return;
+    }
+    if (this.hover?.kind === 'target') this.goTo(this.hover.target.at, null);
+    else this.walkTo(x, y);
+  }
+
+  /** Ce geste-là demande quand même d'appuyer : démonter, ou nourrir la lanterne au lieu d'ouvrir la malle. */
+  private guarded(target: Target) {
+    return !this.direct || !!target.slow || target.key === 'nourrir';
+  }
+
   private click(x: number, y: number) {
     this.stop();
     const hover = this.hover;
@@ -160,9 +183,11 @@ export class MousePlay {
       else this.gameplay.openBag();
     }
     // Un simple clic s'approche ; prélever demande d'appuyer.
-    else if (hover?.target.takes) this.goTo(hover.target.at, null);
+    else if (hover?.target.takes && this.guarded(hover.target)) this.goTo(hover.target.at, null);
     else if (hover) this.goTo(hover.target.at, hover.target.key);
-    else this.walkTo(x, y);
+    // Au clic gauche, le sol ne reçoit que ce qu'on tient : graine, houe ou objet à poser.
+    else if (!this.direct) this.walkTo(x, y);
+    else if (this.armed && this.soil === 'ok') this.walkTo(x, y, true);
   }
 
   private walkTo(x: number, y: number, placing = false) {
@@ -276,12 +301,15 @@ export class MousePlay {
     if (this.hover?.kind === 'giant') return 'Écouter le géant';
     if (this.hover?.kind === 'companion') return this.gameplay.asleep ? 'Elle dort. Il lui faut une diodelle, ou le jour' : 'Ouvrir la malle';
     if (this.hover?.kind === 'self') return this.gameplay.hasSpyglass && !this.player.sitting ? 'Regarder dans la longue-vue' : "S'asseoir et regarder";
-    if (this.hover?.kind === 'target') return `${this.hover.target.takes ? 'Maintenir : ' : ''}${this.hover.target.label}`;
+    if (this.hover?.kind === 'target') {
+      const { target } = this.hover, { label } = target;
+      return !target.takes ? label : this.guarded(target) ? `Maintenir : ${label}` : label[0].toUpperCase() + label.slice(1);
+    }
     const { placeable, sowing, digging } = this.gameplay;
     if (this.route.length || !this.overScene || this.soil === null) return '';
     if (this.soil !== 'ok') return REFUSED[this.soil];
-    if (sowing) return `Maintenir : semer ${sowing} ici`;
-    return digging ? 'Maintenir : creuser une butte ici' : `Maintenir : poser ${ITEMS[placeable!].name.toLowerCase()} ici`;
+    const what = sowing ? `semer ${sowing} ici` : digging ? 'creuser une butte ici' : `poser ${ITEMS[placeable!].name.toLowerCase()} ici`;
+    return this.direct ? what[0].toUpperCase() + what.slice(1) : `Maintenir : ${what}`;
   }
 
   /** Point du terrain sous le curseur. */

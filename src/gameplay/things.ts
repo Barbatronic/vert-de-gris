@@ -103,6 +103,10 @@ function buildTool(b: MeshBuilder, item: Item) {
       knot(0, -0.27, 0, 0.045);
       knot(0, -0.24, 0, 0.045);
       break;
+    case 'aube':
+      b.box(0.5, 0.07, 0.3, '#8a5a3a', { rot: [0, 0, 0.12] }).box(0.08, 0.17, 0.32, '#74503a', { at: [0.25, 0.07, 0], rot: [0, 0, 0.12] });
+      for (const z of [-0.09, 0.09]) b.cylinder(0.022, 0.022, 0.05, 6, '#4b4a48', { at: [-0.16, 0.03, z] });
+      break;
     case 'loupe':
       b.add(new THREE.TorusGeometry(0.15, 0.03, 6, 14), WOOD, { at: [0, 0.17, 0] }).ball(0.14, '#a9cfd4', { at: [0, 0.17, 0], scale: [1, 1, 0.24] });
       b.cylinder(0.024, 0.03, 0.34, 5, BARK, { at: [0, -0.16, 0] });

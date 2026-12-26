@@ -18,6 +18,9 @@ import { DayCycle } from './render/day-cycle';
 import { Tree, isTree } from './gameplay/trees';
 import { Subject, isAnimal } from './gameplay/intro';
 import { drawAnimal, drawPlant, drawTree, photographItems } from './render/icons';
+import { chronicle } from './chronicle';
+import { Meter } from './render/meter';
+import { giantAt } from './world/clearing';
 import { Climate } from './world/climate';
 import { SKIES, Weather } from './render/weather';
 import { GameData, QUALITIES, slim } from './settings';
@@ -47,6 +50,7 @@ export class Game {
   readonly gameplay: Gameplay;
   readonly weather: Weather;
   private climate = new Climate();
+  readonly meter = new Meter();
   readonly steady = new Steady();
   readonly icons: ReturnType<typeof photographItems>;
   private mouse: MousePlay;
@@ -86,6 +90,9 @@ export class Game {
   constructor(private canvas: HTMLCanvasElement, readonly data: GameData) {
     const quality = QUALITIES[data.settings.quality] ?? QUALITIES.normale;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // Toutes les passes d'une image comptent ensemble.
+    this.renderer.info.autoReset = false;
+    this.meter.onReport = (line) => chronicle.add(line);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -102,6 +109,7 @@ export class Game {
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
     this.scene.add(this.world.group, this.player.group, this.companion.group, this.gameplay.group);
     this.mouse = new MousePlay(this.world, this.player, this.companion, this.gameplay, this.camera);
+    this.splitClicks = !!data.settings.split;
     // Les parties d'avant la météo n'ont pas ce réglage.
     data.settings.sky ??= 'auto';
     this.weather = new Weather(data.settings.sky, quality.drops);
@@ -156,7 +164,20 @@ export class Game {
     if (!this.steady.measure(ms, active && this.data.settings.adapt !== false)) return;
     const step = STEPS[this.steady.level];
     this.world.thinGrass(step.grass);
+    chronicle.add(`Image allégée, cran ${this.steady.level}/3 (${Math.round(this.steady.fps)} images/s)`);
     this.resize();
+  }
+
+  /** Mesure une image : durée totale, part des règles, part du rendu. */
+  measure(ms: number, rules: number, draw: number) {
+    const { x, z } = this.player.position;
+    this.meter.frame(ms, rules, draw, () => `${this.pipeline.innerHeight} lignes, ${this.data.settings.quality}, ${giantAt(x, z).id}, ${this.gameplay.progress.eco.plants.length} plantes`);
+  }
+
+  /** La carte graphique, telle que le navigateur la nomme. */
+  get card(): string {
+    const gl = this.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   }
 
   resize() {
@@ -285,7 +306,7 @@ export class Game {
     atmosphere.uCam.value.copy(this.camera.position);
     const mood = this.cycle.update(this.hour, orbit.focus, { ...this.weather.now, flash: this.weather.flash });
     this.climate.update(dt, player.position, this.cycle.light);
-    this.world.animate(dt);
+    this.world.animate(dt, player.position);
     this.pipeline.outline.scene = this.world.flora.silhouette;
     this.pipeline.outline.power = this.gameplay.outlined;
     this.pipeline.exposure = mood.exposure;
@@ -570,7 +591,10 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
   render() {
     // L'ombre portée est le second plus gros travail de la carte graphique : on peut la refaire moins souvent.
     this.renderer.shadowMap.needsUpdate = this.frame++ % STEPS[this.steady.level].shadows === 0;
+    this.renderer.info.reset();
     this.pipeline.render(this.scene, this.camera);
+    const { triangles, calls } = this.renderer.info.render;
+    this.meter.load = { triangles, calls };
     // Juste après le rendu, l'image est encore lisible dans le canvas.
     if (this.gameplay.wantsPainting) this.paintLandscape();
   }
@@ -592,6 +616,11 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
   summary() {
     const { gameplay } = this, { x, z } = this.player.position;
     return `jour ${gameplay.progress.day}, ${this.hour.toFixed(1)} h, (${x.toFixed(1)}, ${z.toFixed(1)}), ${gameplay.progress.intro}, ${gameplay.seated}, buttes ${gameplay.progress.beds.length}, cible ${gameplay.pointed?.key ?? gameplay.target?.key ?? 'aucune'}`;
+  }
+
+  /** Clic gauche pour agir, clic droit pour marcher. */
+  set splitClicks(on: boolean) {
+    this.mouse.split = on;
   }
 
   /** Photographie de l'état actuel, prête à être sauvegardée. */

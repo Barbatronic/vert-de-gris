@@ -6,6 +6,9 @@ import { World } from '../world/world';
 
 const ENAMEL = '#e2d5b4', TRIM = '#c4632b', IRON = '#46474a', DARK = '#1c1d20';
 
+/** Cases explorées au plus pour rejoindre le personnage : il n'est jamais bien loin. */
+const REACHABLE = 2600;
+
 /** Le compagnon : une malle sur pattes qui porte la lanterne (et, plus tard, l'inventaire et l'atelier). */
 export class Companion {
   readonly group = new THREE.Group();
@@ -136,7 +139,10 @@ export class Companion {
     if (time < this.thinkAt) return;
     this.thinkAt = time + 0.35;
     const goal = { x: target.x, z: target.y }, { paths } = this.world;
-    this.route = this.asleep || straight < 0.5 || paths.clear(this.position, goal) ? [] : paths.find(this.position, goal);
+    this.route = this.asleep || straight < 0.5 || paths.clear(this.position, goal) ? [] : paths.find(this.position, goal, REACHABLE);
+    // Pas de chemin : inutile de chercher à nouveau tout de suite.
+    const end = this.route[this.route.length - 1];
+    if (end && Math.hypot(end.x - goal.x, end.z - goal.z) > 3.5) this.thinkAt = time + 1.2;
   }
 
   /** Répond à l'appel du joueur. */

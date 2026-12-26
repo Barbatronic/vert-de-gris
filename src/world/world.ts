@@ -3,7 +3,7 @@ import { CLIMB, FREE, PathGrid, WALL } from '@shared/path-grid';
 import { Quality } from '../settings';
 import { Eco, HABITS, Site } from '../gameplay/eco';
 import { createMotes, createShafts, createWater } from './air';
-import { CLEARING, GIANTS, Obstacle, PONDS, Pond, pondAt } from './clearing';
+import { CLEARING, GIANTS, Obstacle, PONDS, Pond, pondAt, toRill } from './clearing';
 import { createGrass } from './grass';
 import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
@@ -11,6 +11,7 @@ import { PowerLine, Sleeper, createRuins } from './relics';
 import { Scenery, Snag } from './scenery';
 import { createSky } from './sky';
 import { Threads } from './threads';
+import { WaterWheel } from './wheel';
 import { createVapour } from './vapour';
 import { Terrain, WALK_RADIUS } from './terrain';
 
@@ -28,6 +29,7 @@ export class World {
   readonly flora: Flora;
   private scenery: Scenery;
   private threads: Threads;
+  readonly wheel: WaterWheel;
   private grass: THREE.Mesh;
   private blades: number;
   private water: THREE.Mesh[];
@@ -53,7 +55,8 @@ export class World {
     const ruins = createRuins(this.terrain);
     this.scenery = new Scenery(this.terrain);
     this.threads = new Threads(this.terrain);
-    this.group.add(this.scenery.group, this.threads.mesh);
+    this.wheel = new WaterWheel(this.terrain);
+    this.group.add(this.scenery.group, this.threads.mesh, this.wheel.group);
     this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
     this.group.add(
       createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = createGrass(this.terrain, quality.grass)), rocks.group, this.flora.group, ruins.mesh,
@@ -67,8 +70,8 @@ export class World {
   }
 
   /** Ce qui bouge dans le décor. */
-  animate(dt: number) {
-    this.scenery.update(dt);
+  animate(dt: number, at: { x: number; z: number }) {
+    this.scenery.update(dt, at);
   }
 
   /** Part des brins d'herbe à dessiner, de 0 à 1. */
@@ -138,6 +141,7 @@ export class World {
   readonly site: Site = {
     free: (x, z, tree) => {
       if (Math.hypot(x, z) > WALK_RADIUS - 2 || this.groundAt(x, z) < CLEARING.waterY + (tree ? 0.7 : -0.1)) return false;
+      if (toRill(x, z) < (tree ? 1.8 : 0.5)) return false;
       const t = CLEARING.tent;
       if (Math.hypot(x - t.x, z - t.z) < (tree ? 5 : 1.5)) return false;
       return this.fixed.every((o) => Math.hypot(x - o.x, z - o.z) > o.r + (tree ? 1.6 : 0.3));

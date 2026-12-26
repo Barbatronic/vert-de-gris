@@ -9,7 +9,7 @@ import { createRng } from '@shared/rng';
 import { AWAY_HAVEN, HABITS, HAVEN, oldForest, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
 import { ANIMALS, type Animal } from './bestiary';
 import type { Link, Survey, Topic } from './field-notes';
-import { GIANTS, PYLONS, Giant } from '../world/clearing';
+import { GIANTS, PYLONS, Giant, toRill } from '../world/clearing';
 import { Page } from './album';
 import type { Clue } from './clues';
 import { TREES, Tree, isTree, treeOfFruit } from './trees';
@@ -169,10 +169,11 @@ export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, 
     if (p.lamp <= 0) p.asleep = true;
   }
 
-  // La roue remise en eau garde le champ humide.
-  const shaded = p.places.includes('roue') || p.beds.some((b) => b.species && infoOf(b.species).shade);
+  // La roue garde le champ humide, et sa rigole abreuve les buttes qui la bordent.
+  const wheel = p.places.includes('roue'), shaded = wheel || p.beds.some((b) => b.species && infoOf(b.species).shade);
   for (const bed of p.beds) {
     bed.water = clamp(bed.water - (dt / 25) * (shaded ? 0.4 : 1) + (rain > 0.2 ? dt / 6 : 0));
+    if (wheel && bed.water < RILL_WATER && toRill(bed.x, bed.z) < RILL_REACH) bed.water = Math.min(RILL_WATER, bed.water + dt / 12);
     if (bed.growth === null || !bed.species) {
       bed.soil = clamp(bed.soil + dt / REST_SECONDS);
       bed.idle = (bed.idle ?? 0) + dt / DAY_SECONDS;
@@ -199,6 +200,7 @@ export function feedLamp(p: Progress): boolean {
 
 /** Creuse une butte. Il faut une terre encore un peu vivante. */
 export function checkDig(p: Progress, x: number, z: number): Soil {
+  if (toRill(x, z) < 0.85) return 'obstacle';
   if (lifeAt(p.eco, x, z) < 0.12) return 'sec';
   if (p.beds.length >= MAX_BEDS) return 'limite';
   if (p.beds.some((b) => Math.hypot(b.x - x, b.z - z) < 1.25)) return 'butte';
@@ -315,6 +317,11 @@ export function pylonState(p: Progress, id: string): PylonState {
   const prev = PYLONS.find((q) => q.id === id)?.prev;
   return prev && !p.places.includes(prev) ? 'sans-courant' : 'a-reparer';
 }
+
+/** Remet l'aube manquante à la roue. Le jeu l'ajoute ensuite aux lieux réveillés. */
+export const repairWheel = (p: Progress): boolean => !p.places.includes('roue') && useOne(p.bag, 'aube');
+/** Jusqu'où la rigole abreuve, en mètres, et le niveau qu'elle maintient. */
+export const RILL_REACH = 2.3, RILL_WATER = 0.6;
 
 export const missingFor = (p: Progress): Item[] => REPAIR.filter((item) => !countOf(p.bag, item));
 
