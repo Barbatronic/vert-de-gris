@@ -71,5 +71,26 @@ export const CAMP = {
   melange: ["C'est joli, mais c'est presque toujours la même fleur.", "Je crois que le vert avance mieux quand tout est mélangé. Si on semait un peu de chaque, au bord de la terre sèche ?"],
   bordure: ["Tu as remarqué ? Près du géant, ce sont toujours les mêmes fleurs.", "Les nouvelles, je crois qu'elles attendent plus loin, là où la terre vient juste de reprendre."],
   lumieres: ["De loin, j'ai vu des petites lumières qui attendent, dans la poussière.", "Si le vert allait jusque-là, elles se réveilleraient peut-être."],
+  peindre: ["Tu as des pages blanches, tu sais. Assieds-toi face au vert, et peins ce que tu vois.", "En peignant, tu remarqueras ce qui manque. Et ce que tu remarques, on ira le voir."],
   calme: ["Rien ne presse. On peut dessiner, bricoler, ou laisser passer un peu de temps."],
+} as const;
+
+// --- Ce qu'il remarque en peignant : la note dans le carnet, et l'écriteau sur place ---
+
+export const REMARQUES = {
+  derniere: (name: string) => ({ note: `Je n'ai compté qu'une seule ${name}. Sans une autre à côté, il n'y en aura plus.`, sign: 'La dernière. Sème la même à côté' }),
+  soif: (name: string) => ({ note: `En peignant, j'ai vu qu'une ${name} penchait. La terre sèche autour d'elle.`, sign: 'Elle a soif. Sème quelque chose à côté' }),
+  arrivee: (what: string, missing: string) => ({ note: `J'ai laissé un blanc dans le vert, à un endroit où la terre est bonne. ${what} que je ne connais pas y viendrait bien.${missing}`, sign: `${what} viendrait bien ici` }),
+  bordure: { note: "Le vert s'arrête là. Un peu plus loin, je suis sûr que d'autres plantes attendent leur tour.", sign: "Amène le vert jusqu'ici" },
+  sansInsectes: ' Mais trop peu de voltillons passent par là.',
+  sansOiseaux: " Mais aucun oiseau ne l'apportera, tant qu'ils sont si rares.",
+  presque: 'La terre revient autour de cette petite lumière. Encore un peu.',
+};
+
+/** Lieux encore endormis. */
+export const ASLEEP = {
+  pylone: { note: "Un pylône éteint, au loin. Si du vert poussait à son pied, il se rallumerait peut-être.", sign: 'Ce pylône attend du vert' },
+  roue: { note: "Une grande roue arrêtée. La terre est sèche tout autour.", sign: 'Cette roue attend du vert' },
+  caisse: { note: "Une caisse, prise dans la terre sèche. Les racines la desserreraient.", sign: 'Cette caisse attend du vert' },
+  tete: { note: "Une autre machine dort, loin à l'ouest, sous une croûte de terre. Il faudrait amener le vert jusqu'à elle.", sign: 'Elle attend du vert' },
 } as const;

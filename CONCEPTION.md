@@ -49,7 +49,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Butte ou pleine terre : sur une butte, une fleur pousse vite et rend jusqu'à trois graines, mais ne s'étend pas. En pleine terre, elle n'en rend qu'une, mais fait avancer le vert et se ressème seule. On multiplie sur les buttes, on étend dehors. Quelques vieilles buttes au départ, puis une houe pour en creuser. Une butte vide s'aplatit dès le deuxième jour et disparaît au bout de trois.
 - Graine, houe ou objet en main : un lavis d'aquarelle au sol montre jusqu'où la plante nourrira la terre ; ce qui gêne se teinte de rouille. La plante qu'on va cueillir est cernée d'un trait blanc, plus franc pendant l'appui. Le curseur change de forme selon ce qui est possible.
 - Ordre des arrivées : les lueurs font revenir des insectes ; assez d'insectes, et candeline, quenouille, braisette, songe et crosse arrivent ; une mangeoire garnie attire des oiseaux, qui apportent la ronce et les autres arbres. Seuils dans `HABITS` (`after`).
-- Machines : la réparation de l'arroseur est mise de côté. Ses pièces n'apparaissent que lorsque les oiseaux sont revenus et que la prairie dépasse 500 m². Le coffre le signale.
+- Machines : les trois pièces de l'arroseur n'apparaissent que lorsque les oiseaux sont revenus et que la prairie dépasse 500 m². Le coffre le signale. Réparé, il travaille à la place du joueur : il arrose, récolte les fleurs déjà cultivées une première fois, laisse reposer la terre, ressème, et range les graines dans le grand coffre.
 - Tout ce qui pousse est réel et se prélève : fleurs, touffes, branches. Tout prendre laisse un désert, et ça se voit, jusque sur la mousse du géant.
 - Équilibre : les plantes nourrissent le sol, la variété, les insectes et les arbres font monter l'équilibre. Passé le point de bascule, la prairie déborde seule sur la terre sèche ; en dessous, il faut semer au bord du vert.
 - Arbres : environ cinq branches chacun. Le feuillage s'éclaircit à chaque prise ; nu, l'arbre finit par mourir debout. Les arbres morts donnent aussi du bois, une seule fois.
@@ -90,7 +90,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - **Les mots du personnage** (idée d'Adrien) : il ne connaît pas la nature, il la découvre. Il a vaguement entendu les vrais mots, et les répare avec ce qu'il connaît : mécanique, électronique, métal. Règle : jamais le nom d'une vraie pièce, toujours un mot déformé qui sonne comme une plante.
   - Retenus pour le moment : filasse (herbe), rondeline (candeline), bougiette (braisette), équevouille (quenouille), laitonnier (ambrier), gorge-rouille.
   - Retenus aussi, modifiables : diodelle (lueur), arquebleue (songe-bleu), ressougère (crosse), barbelonce (ronce), chromeau (blanc-fût), paratonnier (veilleur), voltillon (papillon). Tôlier inchangé.
-- **Lumières des lieux** (idée d'Adrien, pour plus tard) : quand un lieu a servi (caisse ouverte…), sa petite lumière disparaît au lieu de changer de couleur. On sait ainsi qu'on est déjà passé.
+- **Lumières des lieux** (idée d'Adrien, faite) : quand un lieu a servi (caisse vidée, roue repartie, œil ramassé), sa petite lumière s'éteint. Seuls les pylônes restent allumés.
 - **Un repo par jeu** (décidé), et une page des jeux sur le site d'Adrien. Titre retenu : **Vert-de-gris**, le vert qui naît sur le métal.
 - Plus tard : la branche cassée tombe au sol, à ramasser ensuite, au lieu de filer dans la malle.
 
@@ -129,3 +129,19 @@ Personne n'a de voix : la malle est muette, le géant souffle une fois au début
 Le dessin fait à la main prend la place de la planche dans l'herbier. La section « Croquis » du carnet garde 24 feuilles libres. On peut les montrer au géant quand on veut : il répond, et la partie retient ce qu'il a vu (`shown`), pour plus tard.
 
 Le camp est à la droite du géant : du banc rouillé, on voit le vieil arbre, le jardin, puis l'étang au loin. Le banc attend avant même la voile. Assis, le corps ne bouge pas, seule la tête suit la vue. Assis là, « Parler à la malle » donne un conseil selon ce qui manque.
+
+## Le vent sec
+
+Sur la terre morte, un vent sec souffle sans arrêt. Il met du sable dans les rouages : en huit secondes environ, le personnage perd jusqu'à 70 % de sa vitesse et accroche. De retour dans le vert, il se nettoie en cinq secondes. S'il insiste une fois grippé, la rouille monte aussi, et elle met bien plus longtemps à partir. Il n'est jamais bloqué. Un pylône rallumé coupe le vent à dix mètres autour de lui : on avance de l'un à l'autre. Règle : `gritty` dans `progress.ts`.
+
+## La seconde lentille
+
+La première lentille est l'œil d'une machine éteinte, à l'est. L'autre machine dort bien plus loin, à l'ouest, après le dernier pylône. Son œil est pris dans la terre sèche : il se libère quand le vert pousse autour, comme les autres lieux endormis. On a donc un premier outil assez tôt, et le second au bout d'une expédition.
+
+## Peindre le paysage
+
+Peindre fait remarquer une chose, prise d'abord dans la vue : la dernière fleur d'une espèce, une fleur qui a soif, l'endroit où l'espèce suivante viendrait bien, le bord du vert à pousser, un lieu endormi. C'est écrit en premier sur la page, et un écriteau marque l'endroit pendant deux jours, ou jusqu'à ce qu'on y passe. L'espèce attendue arrive plus tôt, et de préférence là où on l'a peinte. Règles : `clues.ts`.
+
+## Mode débogage
+
+F3, ou la case dans les options. Il montre l'état de la prairie, l'objet le plus proche du curseur et les derniers événements (germinations, morts et leur cause, arroseur, lieux). « Copier » prend tout, avec le journal des erreurs. Textes : `src/gameplay/inspect.ts`.
