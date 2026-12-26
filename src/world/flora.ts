@@ -91,6 +91,19 @@ export class Flora {
     }
   }
 
+  /** Copie d'un arbre mort, à faire tomber : son pied est à l'origine du groupe. */
+  trunkOf(p: Plant): THREE.Group {
+    const { geometry } = this.batches.find((b) => b.kind === p.kind)!.body, group = new THREE.Group();
+    const mesh = new THREE.InstancedMesh(geometry, styledMaterial({ moss: 0.35 }), 1), m = this.placeOf(p, 0);
+    group.position.setFromMatrixPosition(m);
+    mesh.setMatrixAt(0, m.setPosition(0, 0, 0));
+    mesh.setColorAt(0, GREY);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return group;
+  }
+
   /** Où et comment une plante se tient. Assoiffée, une fleur penche, de plus en plus. */
   private placeOf(p: Plant, thirst: number, m = new THREE.Matrix4()) {
     const tree = !!HABITS[p.kind].tree, a = p.id * 1.7, bend = tree ? 0 : thirst * 1.02 * smoothstep(0.15, 0.5, p.g);

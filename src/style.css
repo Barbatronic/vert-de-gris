@@ -414,3 +414,8 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #debug-thing { color: #ffd98a; }
 #debug-log { color: #b9d59a; }
 @media (max-width: 640px) { #debug { font-size: 10.5px; } #debug-log { display: none; } }
+
+/* L'herbier : le portrait, puis les effets, un peu plus serrés. */
+[data-section=herbier] #notes p { margin-bottom: 9px; }
+[data-section=herbier] #notes :is(.use, .todo) { font-size: .88em; }
+@media (max-width: 640px) { #book[data-section=herbier] { grid-template-rows: 3.2fr 6.8fr 70px 56px; } }

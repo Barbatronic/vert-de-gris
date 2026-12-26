@@ -1,6 +1,6 @@
 /** L'envers du décor, en texte : sert au mode débogage de l'alpha. Aucun affichage ici. */
 import { HABITS, Plant, bandCells, balanceOf, driveOf, expected, inBand, isTreeKind, lifeAt, livingArea, nextKind, thirstOf, welcomes } from './eco';
-import { BED_DAYS, Bed, MAX_BEDS, Progress, Shelter, choreOf, dryness, isRepaired, readiness, readyForMachines } from './progress';
+import { BED_DAYS, Bed, MAX_BEDS, Progress, Shelter, needsWater, dryness, isRepaired, readiness, readyForMachines } from './progress';
 import { nameOfKind } from './clues';
 import { isSpent, type Place } from '../world/beacons';
 import type { Site } from './eco';
@@ -23,9 +23,9 @@ export function inspectPlant(p: Progress, w: Plant): string[] {
 
 export const inspectBed = (p: Progress, b: Bed, i: number): string[] => [
   `Butte ${i + 1} ${at(b)}`,
-  b.species ? `${nameOfKind(b.species)}, pousse ${pc(b.growth ?? 0)}` : `vide, ${b.next ? `se repose, puis ${nameOfKind(b.next).toLowerCase()}` : `s'efface dans ${n1(BED_DAYS - (b.idle ?? 0))} j`}`,
+  b.species ? `${nameOfKind(b.species)}, pousse ${pc(b.growth ?? 0)}` : `vide, s'efface dans ${n1(BED_DAYS - (b.idle ?? 0))} j`,
   `terre ${pc(b.soil)}, eau ${pc(b.water)}`,
-  `arroseur : ${isRepaired(p) ? (choreOf(p, b) ?? 'rien à faire') : 'en panne'}`,
+  `arroseur : ${isRepaired(p) ? (needsWater(b) ? 'à arroser' : 'rien à faire') : 'en panne'}`,
 ];
 
 export const inspectPlace = (p: Progress, place: Place): string[] => [

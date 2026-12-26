@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { findClue, mark, seen } from '../src/gameplay/clues';
-import { OPEN_SITE, bandCells, inBand } from '../src/gameplay/eco';
+import { OPEN_SITE, bandCells, breakBranch, branchesLeft, falls, inBand, thirstOf } from '../src/gameplay/eco';
 import { countOf } from '../src/gameplay/inventory';
-import { choreOf, gritty, newProgress, tend, tick } from '../src/gameplay/progress';
+import { gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
 describe('vent sec', () => {
@@ -22,30 +22,38 @@ describe('vent sec', () => {
 });
 
 describe("l'arroseur", () => {
-  it('récolte, laisse reposer, puis ressème sans le joueur', () => {
-    const p = newProgress(), bed = p.beds[0];
-    Object.assign(bed, { species: 'lueur', growth: 1, soil: 0.7 });
-    expect(choreOf(p, bed)).toBeNull();
-    p.herbier.lueur = 3;
-    p.camp.hatch = true;
-    expect(tend(p, bed)).toBe('recolter');
-    expect(countOf(p.chest, 'graine')).toBe(2);
-    expect(choreOf(p, bed)).toBeNull();
-    for (let i = 0; i < 700; i++) tick(p, 0.1, 0);
-    expect(tend(p, bed)).toBe('ressemer');
-    expect(bed.species).toBe('lueur');
-    expect(bed.next).toBeUndefined();
+  it("n'arrose que ce qui pousse et manque d'eau", () => {
+    const { beds: [bed] } = newProgress();
+    expect(needsWater(bed)).toBe(false);
+    Object.assign(bed, { species: 'lueur', growth: 0.4 });
+    expect(needsWater(bed)).toBe(true);
+    bed.growth = 1;
+    expect(needsWater(bed)).toBe(false);
   });
 
-  it('ne jette rien : coffre plein, il attend', () => {
-    const p = newProgress(), bed = p.beds[0];
-    p.herbier.lueur = 3;
-    p.camp.hatch = true;
-    p.chest = p.chest.map(() => ({ item: 'loupe', count: 1 }));
-    Object.assign(bed, { species: 'lueur', growth: 1, soil: 1 });
-    expect(tend(p, bed)).toBeNull();
-    expect(bed.growth).toBe(1);
+  it('sauve une fleur qui a soif', () => {
+    const p = newProgress(), flower = { id: 900, kind: 'candeline' as const, x: 8, z: 14, g: 1, age: 1 };
+    p.eco.plants.push(flower);
+    expect(parchedNear(p, flower.x, flower.z, 1)).toEqual([flower]);
+    soak(p, flower);
+    expect(thirstOf(p.eco, flower)).toBe(0);
   });
+
+  it('rend la graine gardée par une version précédente', () => {
+    const p = newProgress();
+    Object.assign(p.beds[0], { next: 'lueur' });
+    const later = upgradeProgress(p);
+    expect(countOf(later.chest, 'graine')).toBe(1);
+    expect(later.beds[0]).not.toHaveProperty('next');
+  });
+});
+
+it('un arbre mort ne tombe que dépouillé, un arbre vivant jamais', () => {
+  const { rules } = newProgress(), tree = { id: 1, kind: 'tolier' as const, x: 0, z: 0, g: 1, age: 0, wood: 0.7, dead: true };
+  expect(falls(tree, rules)).toBe(false);
+  while (branchesLeft(tree, rules)) breakBranch(tree, rules);
+  expect(falls(tree, rules)).toBe(true);
+  expect(falls({ ...tree, dead: false }, rules)).toBe(false);
 });
 
 describe('aquarelle', () => {

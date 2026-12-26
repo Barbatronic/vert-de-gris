@@ -300,9 +300,12 @@ export class Notebook {
     }
 
     const lines: [string, string][] = known ? [['h2', info.name], ['p', info.habitat]] : [['h2', '?'], ['p', "Je n'ai pas encore croisé cette plante, ou pas pris le temps de la regarder."]];
-    if (known === 1) lines.push(['p.todo', 'Il faudrait en cueillir une pour voir ses vraies couleurs.']);
-    if (known === 2) lines.push(['p.todo', "Je me demande ce qu'elle donnerait sur une butte."]);
-    if (known === 3) lines.push(['p.use', info.use]);
+    if (known) {
+      // Trois effets, toujours dans le même ordre : on voit aussi ce qu'il reste à apprendre.
+      lines.push(['p.use', `Dehors : ${info.wild}`]);
+      lines.push(known >= 2 ? ['p.use', `Lanterne : ${info.lamp}`] : ['p.todo', 'Lanterne : il faudrait en cueillir une.']);
+      lines.push(known >= 3 ? ['p.use', `Sur une butte : ${info.use}`] : ['p.todo', 'Sur une butte : à essayer.']);
+    }
     if (known) {
       const left = gameplay.wildLeft(species);
       if (left === 0) lines.push(['p.lost', gameplay.hasSeed(species) ? "Il n'y en a plus une seule dehors. Mais il me reste une graine. Il suffit d'une." : "Il n'y en a plus une seule dehors."]);
@@ -326,7 +329,7 @@ export class Notebook {
       this.pencil.alt = `Dessin : ${info.name}`;
     }
     this.write(known
-      ? [['h2', info.name], ['p', info.portrait], ['p.todo', info.wonder]]
+      ? [['h2', info.name], ['p', info.portrait], ['p.use', `Ce qu'il apporte : ${info.gives} Il donne du bois et de l'ombre.`], ['p.todo', info.wonder]]
       : [['h2', '?'], ['p', "Un arbre que je n'ai pas encore dessiné. Il faudrait me planter devant, et lever les yeux."]]);
     this.herbariumThumbs();
   }

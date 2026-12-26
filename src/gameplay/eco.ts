@@ -456,6 +456,9 @@ export function uproot(eco: Eco, id: number): Plant | null {
 /** Branches qu'on peut encore casser. */
 export const branchesLeft = (p: Plant, rules: Rules) => (p.g < 0.6 ? 0 : Math.floor((p.wood ?? 0) * rules.branches + 0.02));
 
+/** Arbre mort à qui on a tout pris : plus rien ne le tient debout. */
+export const falls = (p: Plant, rules: Rules) => !!p.dead && branchesLeft(p, rules) < 1;
+
 export function breakBranch(p: Plant, rules: Rules): boolean {
   if (branchesLeft(p, rules) < 1) return false;
   p.wood = Math.max(p.dead ? 0 : 0.01, (p.wood ?? 0) - 1 / rules.branches);

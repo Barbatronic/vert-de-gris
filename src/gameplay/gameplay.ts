@@ -15,7 +15,7 @@ import { Camp } from '../world/camp';
 import { World } from '../world/world';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
-import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, branchesLeft, breakBranch, countKind, isTreeKind, lifeAt, ripe, sowAt, stepEco, thirstOf, HABITS } from './eco';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, branchesLeft, breakBranch, falls, uproot, countKind, isTreeKind, lifeAt, ripe, sowAt, stepEco, thirstOf, HABITS } from './eco';
 import { Recipe, craft, hasRoom } from './crafting';
 import { Animal, Birds, Butterflies, Creature, FAUNA, Flower, Home, Perch, Threat } from './fauna';
 import { pictures } from '../settings';
@@ -189,6 +189,7 @@ export class Gameplay {
   private nextScratch = 0;
   private waterer: Waterer;
   private flights: Flight[] = [];
+  private falling: { group: THREE.Object3D; axis: THREE.Vector3; age: number; landed: boolean }[] = [];
   private blight = 0;
   private splash = new THREE.Vector3();
 
@@ -241,12 +242,7 @@ export class Gameplay {
     this.zone = new Zone(world);
     this.group.add(this.beacons.group, this.zone.group);
     player.onCreak = () => audio.creak(Math.max(progress.rust, progress.grit * 0.8));
-    this.waterer.onTend = (i, what) => {
-      const { at } = this.beds[i];
-      this.puffs.emit(at, what === 'recolter' ? '#fff0c4' : '#7a5c40', 7, { size: 0.05, spread: 0.7, up: 1.1, gravity: 3 });
-      if (at.distanceTo(player.position) < 12) audio.plant();
-      chronicle.add(`L'arroseur ${what === 'recolter' ? 'récolte' : 'ressème'} la butte ${i + 1}`);
-    };
+    this.waterer.onSave = (w) => chronicle.add(`L'arroseur sauve : ${nameOfKind(w.kind)} n° ${w.id} (${w.x.toFixed(0)}, ${w.z.toFixed(0)})`);
     world.grow(progress.eco);
     world.showLife(progress.eco, 0);
 
@@ -796,6 +792,40 @@ export class Gameplay {
     else this.advise('bois');
   }
 
+  /** Un arbre mort sans branche s'abat, à l'opposé du personnage, puis se défait. */
+  private fell(tree: Wild) {
+    uproot(this.progress.eco, tree.id);
+    this.stale = true;
+    this.known = null;
+    chronicle.add(`Arbre mort abattu : ${nameOfKind(tree.kind)} n° ${tree.id} (${tree.x.toFixed(0)}, ${tree.z.toFixed(0)})`);
+    if (this.pace > 1) return;
+    const p = this.player.position, group = this.world.flora.trunkOf(tree), away = new THREE.Vector3(tree.x - p.x, 0, tree.z - p.z).normalize();
+    this.group.add(group);
+    this.falling.push({ group, axis: new THREE.Vector3(away.z, 0, -away.x), age: 0, landed: false });
+    if (group.position.distanceTo(p) > 16) return;
+    this.audio.creak(1);
+    this.murmur('tombe');
+  }
+
+  private topple(dt: number) {
+    this.falling = this.falling.filter((f) => {
+      f.age += dt;
+      const t = clamp(f.age / 1.5), { group, axis } = f;
+      // Il hésite, puis part d'un coup ; au sol, il rebondit à peine.
+      group.setRotationFromAxisAngle(axis, 1.5 * t * t * t - (f.landed ? Math.max(0, 0.07 * Math.sin((f.age - 1.5) * 9) * Math.exp((1.5 - f.age) * 5)) : 0));
+      if (t >= 1 && !f.landed) {
+        f.landed = true;
+        const along = new THREE.Vector3(-axis.z, 0, axis.x), near = group.position.distanceTo(this.player.position) < 20;
+        for (let i = 0; i < 5; i++) this.puffs.emit(this.onGround(group.position.x + along.x * i * 0.8, group.position.z + along.z * i * 0.8, 0.15), '#a08a66', 5, { size: 0.11, spread: 1.6, up: 0.7, gravity: 1.6, life: 1.1 });
+        if (near) this.audio.step(2.2);
+      }
+      if (f.age > 5) group.position.y -= dt * 0.35;
+      if (f.age < 7.5) return true;
+      group.removeFromParent();
+      return false;
+    });
+  }
+
   /** La terre reste nue là où l'on vient de prendre. */
   private bareEarth(at: THREE.Vector3) {
     this.stale = true;
@@ -1004,8 +1034,10 @@ export class Gameplay {
       const sprouts = stepEco(eco, this.ecoClock / DAY_SECONDS, rules, Math.random, this.site, around);
       this.ecoClock = 0;
       this.stale = true;
+      const bare = eco.plants.find((w) => falls(w, rules));
+      if (bare && !this.player.busy) this.fell(bare);
       const alive = new Set(eco.plants);
-      for (const w of before) if (!alive.has(w) || w.dead) chronicle.add(`${nameOfKind(w.kind)} n° ${w.id} : ${w.dead ? 'arbre mort' : w.g <= 0 ? 'morte, terre trop sèche' : 'morte de vieillesse'} (${w.x.toFixed(0)}, ${w.z.toFixed(0)})`);
+      for (const w of before) if (w !== bare && (!alive.has(w) || w.dead)) chronicle.add(`${nameOfKind(w.kind)} n° ${w.id} : ${w.dead ? 'arbre mort' : w.g <= 0 ? 'morte, terre trop sèche' : 'morte de vieillesse'} (${w.x.toFixed(0)}, ${w.z.toFixed(0)})`);
       for (const k of eco.met!) if (met.size && !met.has(k)) chronicle.add(`Nouvelle espèce : ${nameOfKind(k)}`);
       for (const s of sprouts) if (s.kind !== 'herbe') chronicle.add(`${nameOfKind(s.kind)} germe (${s.by}) (${s.x.toFixed(0)}, ${s.z.toFixed(0)})`);
       if (buzzing < 1.6 && eco.insects >= 1.6) this.murmur('insectes');
@@ -1554,6 +1586,7 @@ export class Gameplay {
       f.done();
       return false;
     });
+    this.topple(dt);
     this.zone.update(dt, this.reading || this.player.sitting ? null : this.zoneView, this.pressure);
     this.designate(dt);
     this.puffs.update(dt);
@@ -1651,7 +1684,7 @@ export class Gameplay {
     this.offerPlaces(offer);
     this.ground.forEach((g) => offer(`sol-${g.mesh.id}`, g.mesh.position, () => this.pickUp(g), { light: glows(g.drop.item), label: `Ramasser : ${ITEMS[g.drop.item].name.toLowerCase()}` }));
     if (progress.machines && nextPart(progress)) offer('arroseur', this.waterer.position, () => this.repair(), { lift: 0.6, extra: 0.3, label: `Monter : ${ITEMS[nextPart(progress)!].name.toLowerCase()}` });
-    else offer('arroseur', this.waterer.position, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.6, grab: 0.9, label: isRepaired(progress) ? (progress.camp.hatch ? 'Arroseur : il arrose, récolte et ressème les buttes. Tout va dans le grand coffre' : 'Arroseur : il arrose. Pour récolter, il lui faut le ventre du géant ouvert') : `Petit robot en panne : ${progress.fitted.length} pièce${progress.fitted.length > 1 ? 's' : ''} sur 3` });
+    else offer('arroseur', this.waterer.position, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.6, grab: 0.9, label: isRepaired(progress) ? 'Arroseur : il arrose les buttes, et les fleurs proches qui ont soif' : `Petit robot en panne : ${progress.fitted.length} pièce${progress.fitted.length > 1 ? 's' : ''} sur 3` });
     this.beds.forEach((view, i) => {
       const bed = progress.beds[i];
       if (isRipe(bed)) offer(`butte-${i}`, view.at, () => {
@@ -1725,7 +1758,7 @@ export class Gameplay {
         const known = progress.arbres.includes(kind), left = branchesLeft(w, progress.rules), extra = 0.42 * w.g + 0.1;
         const name = w.dead ? 'arbre mort' : TREES[kind].name.toLowerCase();
         if (!known && !w.dead && w.g >= 0.6) offer(key, at, () => this.observe(kind, at.clone().setY(at.y + 1.5)), { extra, lift: 1.5, handsFree: true, unknown: true, grab: 1.2, label: 'Dessiner cet arbre' });
-        else if (left > 0) offer(key, at, () => this.snap(w), { extra, lift: 1.5, grab: 1.1, takes: true, label: `casser une branche (${name}, encore ${left})` });
+        else if (left > 0) offer(key, at, () => this.snap(w), { extra, lift: 1.5, grab: 1.1, takes: true, label: w.dead && left === 1 ? 'casser la dernière branche : il va tomber' : `casser une branche (${name}, encore ${left})` });
         else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 1.5, grab: 0.9, label: w.dead ? 'Arbre mort' : w.g < 0.6 ? `Jeune ${name}` : `${TREES[kind].name} : plus rien à prendre` });
       } else if (!progress.herbier[kind]) {
         if (w.g > 0.7) offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: 'Dessiner cette plante' });

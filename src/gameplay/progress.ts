@@ -6,7 +6,7 @@ import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
 import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, gather, newBag, palm, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
-import { HAVEN, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
+import { HABITS, HAVEN, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
 import type { Animal } from './fauna';
 import type { Link, Survey, Topic } from './field-notes';
 import { Page } from './album';
@@ -36,8 +36,6 @@ export interface Bed {
   water: number;
   /** Jours passés sans rien porter. */
   idle?: number;
-  /** Graine que l'arroseur garde de côté pour ressemer ici, une fois la terre reposée. */
-  next?: Species;
 }
 
 /** 0 inconnue, 1 dessinée, 2 cueillie (en couleurs), 3 cultivée (usage compris). */
@@ -165,8 +163,7 @@ export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, 
     bed.water = clamp(bed.water - (dt / 25) * (shaded ? 0.4 : 1) + (rain > 0.2 ? dt / 6 : 0));
     if (bed.growth === null || !bed.species) {
       bed.soil = clamp(bed.soil + dt / REST_SECONDS);
-      // Une butte que l'arroseur laisse reposer n'est pas oubliée.
-      bed.idle = bed.next ? 0 : (bed.idle ?? 0) + dt / DAY_SECONDS;
+      bed.idle = (bed.idle ?? 0) + dt / DAY_SECONDS;
       continue;
     }
     bed.idle = 0;
@@ -342,38 +339,20 @@ export function sow(p: Progress, index: number): boolean {
   if (bed.growth !== null || !species || !useOne(p.bag, SPECIES[species].seed)) return false;
   bed.species = species;
   bed.growth = 0;
-  // Le joueur a choisi autre chose : la graine gardée de côté rejoint le grand coffre.
-  if (bed.next) stash(p.chest, SPECIES[bed.next].seed);
-  delete bed.next;
   return true;
 }
 
-const yieldOf = (bed: Bed) => (bed.soil > 0.6 ? 3 : bed.soil > 0.25 ? 2 : 1);
+/** L'arroseur ne fait qu'arroser. Récolter et ressemer, ce sera le métier d'un autre robot. */
+export const needsWater = (bed: Bed) => bed.growth !== null && bed.growth < 1 && bed.water < 0.35;
 
-/** Ce que l'arroseur réparé peut faire de cette butte, à la place du joueur. */
-export function choreOf(p: Progress, bed: Bed): 'recolter' | 'ressemer' | 'arroser' | null {
-  if (bed.growth === null) return bed.next && bed.soil >= 0.9 ? 'ressemer' : null;
-  if (bed.growth < 1) return bed.water < 0.35 ? 'arroser' : null;
-  // Il ne touche qu'aux fleurs que le joueur a déjà cultivées lui-même, et range dans le grand coffre.
-  if (!bed.species || p.herbier[bed.species] < 3 || !p.camp.hatch) return null;
-  const spare = yieldOf(bed) - 1;
-  return spare && stash(p.chest.map((s) => s && { ...s }), SPECIES[bed.species].seed, spare) ? null : 'recolter';
-}
+/** Fleurs de la prairie qui ont soif, assez près pour qu'il aille les sauver. */
+export const parchedNear = (p: Progress, x: number, z: number, reach: number): Plant[] =>
+  p.eco.plants.filter((w) => w.kind !== 'herbe' && !isTreeKind(w.kind) && Math.hypot(w.x - x, w.z - z) < reach && thirstOf(p.eco, w) > 0.2);
 
-/** Récolte vers le grand coffre en gardant une graine, ou ressème celle qu'il a gardée. */
-export function tend(p: Progress, bed: Bed): 'recolter' | 'ressemer' | null {
-  const chore = choreOf(p, bed);
-  if (chore === 'ressemer') {
-    Object.assign(bed, { species: bed.next, growth: 0, idle: 0 });
-    delete bed.next;
-  } else if (chore === 'recolter') {
-    const species = bed.species!, spare = yieldOf(bed) - 1;
-    if (spare) stash(p.chest, SPECIES[species].seed, spare);
-    bed.soil = clamp(bed.soil + infoOf(species).soil);
-    bed.growth = bed.species = null;
-    bed.next = species;
-  } else return null;
-  return chore;
+/** Un arrosoir au pied d'une fleur : sa terre tient encore environ une demi-journée. */
+export function soak({ eco }: Progress, w: Plant) {
+  const cell = cellOf(w.x, w.z);
+  if (cell >= 0) eco.life[cell] = Math.max(eco.life[cell], Math.min(1, HABITS[w.kind].soil * 1.3));
 }
 
 export interface Harvest { species: Species; item: Item; seeds: number; spilled: number; inHand: number }
@@ -383,7 +362,7 @@ export function harvest(p: Progress, index: number, byHand = false): Harvest | n
   const bed = p.beds[index];
   if (!isRipe(bed) || !bed.species) return null;
   const species = bed.species, info = infoOf(species);
-  const seeds = yieldOf(bed);
+  const seeds = bed.soil > 0.6 ? 3 : bed.soil > 0.25 ? 2 : 1;
   const { inHand, left: spilled } = store(p, info.seed, seeds, byHand);
   p.herbier[species] = 3;
   bed.growth = bed.species = null;
@@ -415,6 +394,12 @@ export function upgradeProgress(old: unknown): Progress {
   if (veteran) Object.assign(veteran, OLD_TREE);
   // La seule plante d'avant était la lueur.
   const beds = (p.beds ?? fresh.beds).map((b, i) => ({ ...b, x: b.x ?? -5.2 + ((i % 3) - 1) * 1.55, z: b.z ?? 9.2 + (i < 3 ? -0.8 : 0.8), species: b.species ?? (b.growth !== null ? ('lueur' as const) : null) }));
+  // Pendant une version, l'arroseur gardait une graine pour ressemer : elle retourne dans le grand coffre.
+  const chest = p.chest ?? fresh.chest;
+  for (const b of beds as (Bed & { next?: Species })[]) {
+    if (b.next) stash(chest, SPECIES[b.next].seed);
+    delete b.next;
+  }
   const herbier = { ...fresh.herbier, ...p.herbier };
   if (!p.herbier && (p.taken?.some((t) => t.startsWith('lueur')) || countOf(bag, 'graine'))) herbier.lueur = 2;
   // Avant l'écosystème, les plantes étaient de simples emplacements : on ne garde que les pièces prises.
@@ -425,5 +410,5 @@ export function upgradeProgress(old: unknown): Progress {
     ? [{ id: 'ancienne', day: survey.day ?? 1, hour: survey.hour ?? 12, sky: survey.sky ?? '', notes: survey.notes ?? [], image: survey.image }]
     : []);
   const kept = survey?.reach ? { counts: survey.counts, reach: survey.reach, trees: survey.trees } : null;
-  return { ...fresh, ...p, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
+  return { ...fresh, ...p, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
 }
