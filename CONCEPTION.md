@@ -209,3 +209,7 @@ Quatre bêtes (`forest-life.ts`) : l'écroureuil enterre des écaillons et en ou
 ## Rejoindre un géant
 
 Réveiller un géant ajoute une rangée à la malle (idée d'Adrien), et on peut ouvrir son coffre. La première fois, on y trouve ce qu'il gardait. Ensuite, les quatre coffres n'en font qu'un.
+
+## La roue à eau
+
+Entre la mare et le potager. Elle ne se réveille plus toute seule : on la répare (choix d'Adrien) avec l'aube échouée au bord de la mare. Elle tourne alors pour de bon, et sa rigole (`RILL`) abreuve les buttes à moins de 2,3 m. L'arroseur garde les autres, et les fleurs qui ont soif.
