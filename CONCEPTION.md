@@ -12,7 +12,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - **Esthétique** : low-poly rétro, où la lumière fait l'ambiance.
 - **Robots** : pause tactique pour leur donner des ordres.
 - **Monde** : terrain généré par une graine ; lieux importants et arènes de boss faits à la main.
-- **Personnage** : un humain. Du moins, c'est ce qu'il croit.
+- **Personnage** : un humain. Du moins, c'est ce qu'il croit. Sous sa longue tunique bleue à liserés d'or, une seule roue. Le jeu ne le dit jamais : on le devine à sa façon de se pencher et de tenir en équilibre, au saut qui découvre la roue, et à la trace unique qu'il laisse dans la terre. Dans la capuche, du noir.
 - **Compagnon** : petit robot présent dès le début. Lumière, inventaire et atelier portable, améliorable.
 - **Danger** : léger au quotidien (nuit, quelques créatures), avec des boss pour progresser.
 - **Boss** : battables à l'adresse seule, bien plus facilement avec observation et préparation. Vaincus, ils sont réparés et servent la suite. Chacun donne un composant qui débloque des outils et la zone suivante.
