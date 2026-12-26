@@ -19,8 +19,13 @@ export class Audio {
   private rain?: GainNode;
   private haze?: GainNode;
   private brook?: GainNode;
+  private roll?: GainNode;
+  private rollTone?: BiquadFilterNode;
+  private rollBeat?: OscillatorNode;
   /** Eau qui coule tout près, de 0 à 1. */
   stream = 0;
+  /** La roue du personnage sur la terre, de 0 (à l'arrêt) à 1. */
+  wheel = 0;
   private level = { wind: 0, crickets: 0, hum: 0 };
   private nextBird = 2;
   /** Dernier mouvement du géant : il s'efface si le suivant commence. */
@@ -78,6 +83,15 @@ export class Audio {
         drip.start();
       }
 
+      // Roulement feutré : un souffle grave, haché par les petites aspérités du sol.
+      this.roll = gain(ctx, 0, this.master);
+      const tread = new AudioBufferSourceNode(ctx, { buffer: this.grit, loop: true, playbackRate: 0.62 }), bumps = gain(ctx, 0.75, this.roll);
+      this.rollTone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 240, Q: 1.2 });
+      this.rollBeat = oscillator(ctx, 'triangle', 5);
+      this.rollBeat.connect(gain(ctx, 0.25, bumps.gain));
+      tread.connect(this.rollTone).connect(bumps);
+      tread.start();
+
       this.haze = gain(ctx, 0, this.master);
       const breath = new AudioBufferSourceNode(ctx, { buffer: this.grit, loop: true, playbackRate: 0.5 });
       breath.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 190, Q: 4 })).connect(this.haze);
@@ -105,6 +119,9 @@ export class Audio {
     this.crickets!.gain.value = this.level.crickets;
     this.rain!.gain.value = sky.rain * 0.075;
     this.hum!.gain.value = this.level.hum;
+    this.roll!.gain.value = damp(this.roll!.gain.value, this.wheel * 0.16, 9, dt);
+    this.rollTone!.frequency.value = 200 + this.wheel * 420;
+    this.rollBeat!.frequency.value = 3 + this.wheel * 11;
     this.brook!.gain.value = damp(this.brook!.gain.value, this.stream * 0.085, 2, dt);
     if (time > this.nextBird) {
       this.nextBird = time + 2.5 + Math.random() * 7;

@@ -4,17 +4,20 @@ import { clamp, damp, dampAngle, lerp, smoothstep } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { World } from '../world/world';
+import { COLORS, Drape, Robe } from './robe';
+import { Track } from './track';
 
-const CLOTH = '#4a6076', CLOTH_DARK = '#34475c', SCARF = '#d2762f', LEATHER = '#5a4029', TROUSERS = '#3f372e', SKIN = '#17161a';
+const LEATHER = '#6a4a34';
 
 const WALK = 3.0, RUN = 5.9;
-const THIGH = 0.27, SHIN = 0.27, ANKLE = 0.09, HIP = 0.585;
+/** Le corps est modelé pour un mètre trente ; il en fait un peu plus. */
+const UPPER = 0.2, LOWER = 0.25;
+const SCALE = 1.28, NECK = 0.82, WHEEL = 0.195;
 const JUMP_SPEED = 7.1, GRAVITY_UP = 19, GRAVITY_DOWN = 31;
 const ACT_TIME = 0.62, ACT_CONTACT = 0.3;
 
 export interface Intent { x: number; z: number; run: boolean; jump: boolean; jumpHeld: boolean }
 
-interface Leg { hip: THREE.Group; knee: THREE.Group; foot: THREE.Group; side: number; down: boolean }
 /** Hauteur de la paume dans le repère de l'avant-bras. */
 const PALM = -0.25;
 /** Prise de chaque outil : point du manche tenu, et inclinaison (0 : le long du bras, π/2 : dressé). */
@@ -32,32 +35,39 @@ const GRIPS: Partial<Record<Item, { at: number; tilt: number }>> = {
 interface Arm { shoulder: THREE.Group; elbow: THREE.Group; side: number }
 
 /**
- * Le personnage : capuche rabattue, visage dans l'ombre. Humain ? On ne sait pas.
- * L'animation est calculée : les pieds restent posés là où ils touchent le sol,
- * et le bassin, le buste et la cape suivent avec leur propre inertie.
+ * Le personnage : une longue tunique, une capuche, et du noir dedans. Il se croit humain.
+ * Dessous, une seule roue. Personne ne le dit : on le devine à sa façon de se pencher,
+ * de tenir en équilibre à l'arrêt, et à la trace qu'il laisse derrière lui.
  */
 export class Player {
   readonly group = new THREE.Group();
   readonly velocity = new THREE.Vector3();
   grounded = true;
-  /** `weight` : 0 à 1, force de l'appui. */
-  onStep: (at: THREE.Vector3, weight: number) => void = () => {};
+  /** La roue mord la terre, tous les quelques pas. `weight` : 0 à 1. */
+  onRoll: (at: THREE.Vector3, weight: number) => void = () => {};
   onJump: () => void = () => {};
   onLand: (impact: number) => void = () => {};
 
-  private hips = new THREE.Group();
+  private body = new THREE.Group();
+  private robe = new Robe();
+  private wheel = new THREE.Group();
+  readonly track: Track;
+  private drape: Drape = { neck: NECK, fwd: 0, lag: 0, swing: 0, flare: 0, sit: 0, perch: 0, lift: 0, sway: 0, time: 0 };
+  private springs = { lag: 0, swing: 0, lift: 0, sway: 0 };
+  private rolled = 0;
   private torso = new THREE.Group();
   private head = new THREE.Group();
-  private cape: THREE.Group[] = [];
-  private capeAngle = [0.1, 0.05, 0.05];
-  private capeSpeed = [0, 0, 0];
-  private legs: Leg[] = [];
   private arms: Arm[] = [];
 
   private facing = Math.PI;
-  private phase = 0;
   private gait = 0;
   private lean = 0;
+  /** Assis sur un siège plutôt que par terre, de 0 à 1. */
+  private perched = 0;
+  /** Vitesse de la roue au sol, de 0 à 1 : c'est son bruit. */
+  get rolling() {
+    return this.grounded && !this.sitting ? clamp(Math.hypot(this.velocity.x, this.velocity.z) / RUN) : 0;
+  }
   private bank = 0;
   private squash = 0;
   private squashSpeed = 0;
@@ -145,53 +155,34 @@ export class Player {
       return g;
     };
 
-    // Jambes : hanche, genou, cheville.
-    for (const side of [-1, 1]) {
-      const hip = joint(this.group, side * 0.115, HIP, 0);
-      mesh(new MeshBuilder().cylinder(0.105, 0.085, THIGH + 0.05, 6, TROUSERS, { at: [0, -THIGH / 2, 0] }), hip);
-      const knee = joint(hip, 0, -THIGH, 0);
-      mesh(new MeshBuilder()
-        .cylinder(0.085, 0.075, SHIN, 6, TROUSERS, { at: [0, -SHIN / 2, 0] })
-        .cylinder(0.1, 0.09, 0.15, 6, LEATHER, { at: [0, -SHIN + 0.05, 0] }), knee);
-      const foot = joint(knee, 0, -SHIN, 0);
-      mesh(new MeshBuilder()
-        .box(0.17, 0.11, 0.2, LEATHER, { at: [0, -0.035, 0.01] })
-        .box(0.16, 0.08, 0.13, LEATHER, { at: [0, -0.05, 0.15] }), foot);
-      this.legs.push({ hip, knee, foot, side, down: true });
-    }
+    this.track = new Track((x, z) => world.groundAt(x, z));
+    // Une roue, une fourche, un mât. On n'en voit presque jamais rien.
+    this.body.scale.setScalar(SCALE);
+    this.group.add(this.body);
+    const wheel = new MeshBuilder().add(new THREE.TorusGeometry(0.15, 0.045, 7, 16), '#2b2724', { rot: [0, Math.PI / 2, 0] }).cylinder(0.06, 0.06, 0.1, 8, '#b0703c', { rot: [0, 0, Math.PI / 2] });
+    for (let i = 0; i < 5; i++) wheel.box(0.02, 0.24, 0.022, '#7a5a3a', { rot: [(i / 5) * Math.PI, 0, 0] });
+    mesh(wheel, this.wheel);
+    mesh(new MeshBuilder().tube([[-0.09, 0, 0], [-0.09, 0.165, 0], [0, 0.225, 0], [0.09, 0.165, 0], [0.09, 0, 0]], 0.022, '#6b6964', 12, 5), this.wheel);
+    this.body.add(this.wheel, this.torso, this.robe.group);
 
-    // Bassin et jupe de la tunique.
-    this.group.add(this.hips);
-    mesh(new MeshBuilder()
-      .lathe([[0.3, -0.13], [0.275, 0.0], [0.23, 0.12]], 9, CLOTH, { scale: [1, 1, 0.86] })
-      .lathe([[0.315, -0.17], [0.302, -0.1]], 9, CLOTH_DARK, { scale: [1, 1, 0.86] })
-      .cylinder(0.235, 0.245, 0.075, 9, LEATHER, { at: [0, 0.1, 0], scale: [1.04, 1, 0.92] })
-      .box(0.1, 0.12, 0.07, LEATHER, { at: [0.2, 0.05, 0.13], rot: [0, 0.8, 0] }), this.hips);
-
-    // Buste, écharpe, tête.
-    this.torso.position.y = 0.1;
-    this.hips.add(this.torso);
-    mesh(new MeshBuilder()
-      .lathe([[0.225, 0], [0.25, 0.2], [0.235, 0.34], [0.12, 0.45]], 9, CLOTH, { scale: [1, 1, 0.82] })
-      .add(new THREE.TorusGeometry(0.175, 0.085, 5, 10), SCARF, { at: [0, 0.43, 0.02], rot: [Math.PI / 2 - 0.12, 0, 0] })
-      .box(0.12, 0.26, 0.05, SCARF, { at: [0.09, 0.27, 0.215], rot: [-0.1, 0, 0.1] }), this.torso);
-    this.head.position.set(0, 0.45, 0);
+    // Dans la capuche, le noir. Autour du cou, deux tours d'écharpe.
+    this.head.position.set(0, 0.17, 0);
     this.torso.add(this.head);
+    mesh(new MeshBuilder().ball(0.15, COLORS.dark, { at: [0, -0.03, -0.03], scale: [1.08, 1.25, 0.86] }, 2), this.head);
     mesh(new MeshBuilder()
-      .lathe([[0.2, 0], [0.275, 0.15], [0.25, 0.36], [0.13, 0.5], [0, 0.55]], 9, CLOTH, { at: [0, 0, -0.02] })
-      .box(0.13, 0.13, 0.2, CLOTH_DARK, { at: [0, 0.42, -0.2], rot: [0.6, 0, 0] })
-      .ball(0.2, SKIN, { at: [0, 0.18, 0.105], scale: [0.95, 1, 0.8] }), this.head);
+      .add(new THREE.TorusGeometry(0.15, 0.055, 6, 12), COLORS.scarf, { at: [0, -0.015, 0.01], rot: [Math.PI / 2 - 0.12, 0, 0.1] })
+      .add(new THREE.TorusGeometry(0.128, 0.048, 6, 12), COLORS.scarf, { at: [0, 0.012, 0.012], rot: [Math.PI / 2 - 0.02, 0.06, 0] }), this.torso);
 
-    // Bras : épaule, coude.
+    // Manches amples, qui avalent les mains.
     for (const side of [-1, 1]) {
-      const shoulder = joint(this.torso, side * 0.245, 0.33, 0);
+      const shoulder = joint(this.torso, side * 0.15, -0.07, 0), elbow = joint(shoulder, 0, -UPPER, 0);
+      mesh(new MeshBuilder().ball(0.082, COLORS.tunic, {}, 1).cylinder(0.078, 0.082, 0.22, 8, COLORS.tunic, { at: [0, -0.1, 0] }), shoulder);
       mesh(new MeshBuilder()
-        .ball(0.1, CLOTH, { at: [0, 0, 0] })
-        .cylinder(0.082, 0.07, 0.24, 6, CLOTH, { at: [0, -0.12, 0] }), shoulder);
-      const elbow = joint(shoulder, 0, -0.23, 0);
-      mesh(new MeshBuilder()
-        .cylinder(0.068, 0.085, 0.2, 6, CLOTH_DARK, { at: [0, -0.1, 0] })
-        .box(0.1, 0.11, 0.11, LEATHER, { at: [0, -0.25, 0] }), elbow);
+        .ball(0.083, COLORS.tunic, {}, 1)
+        .lathe([[0.114, -0.215], [0.094, -0.1], [0.08, 0]], 9, COLORS.tunic)
+        .lathe([[0.122, -0.248], [0.116, -0.205]], 9, COLORS.gold)
+        .lathe([[0.001, -0.17], [0.075, -0.205], [0.121, -0.248]], 9, COLORS.cuff)
+        .ball(0.058, LEATHER, { at: [0, -0.25, 0.008], scale: [0.95, 1.2, 0.8] }, 1), elbow);
       this.arms.push({ shoulder, elbow, side });
     }
 
@@ -212,14 +203,6 @@ export class Player {
       .cylinder(0.016, 0.004, 0.06, 5, '#2b2622', { at: [0, 0, 0.03], rot: [-Math.PI / 2, 0, 0] }), this.brush);
     this.group.add(this.brush);
 
-    // Cape en trois pans qui traînent derrière le mouvement.
-    let parent = joint(this.torso, 0, 0.4, -0.18);
-    [[0.4, 0.26], [0.47, 0.25], [0.52, 0.22]].forEach(([width, length], i) => {
-      const pan = i === 0 ? parent : joint(parent, 0, -[0.26, 0.25][i - 1], 0);
-      mesh(new MeshBuilder().box(width, length + 0.03, 0.035, i === 2 ? '#2c3d50' : CLOTH_DARK, { at: [0, -length / 2, 0] }), pan);
-      this.cape.push(pan);
-      parent = pan;
-    });
   }
 
   get position() {
@@ -305,6 +288,7 @@ export class Player {
     this.held = object;
     this.heldItem = item;
     if (!object) return;
+    object.scale.multiplyScalar(1 / SCALE);
     this.gripHeld();
     this.arms[1].elbow.add(object);
   }
@@ -333,7 +317,7 @@ export class Player {
     }
     this.wasAiming = true;
     this.group.updateWorldMatrix(true, true);
-    const eye = this.group.worldToLocal(this.head.localToWorld(new THREE.Vector3(0, 0.2, 0.3)));
+    const eye = this.group.worldToLocal(this.head.localToWorld(new THREE.Vector3(0, 0.0, 0.2)));
     const tube = eye.clone().add(new THREE.Vector3(0.02, 0, 0.27));
     this.reach(this.arms[1], this.group.localToWorld(tube.clone().add(new THREE.Vector3(0.05, -0.05, -0.12))), this.aim);
     this.reach(this.arms[0], this.group.localToWorld(tube.clone().add(new THREE.Vector3(-0.05, -0.07, 0.06))), this.aim);
@@ -480,7 +464,6 @@ export class Player {
         this.grounded = true;
         this.squashSpeed -= 1.6 + impact * 3.2;
         this.stagger = impact > 0.55 ? 0.16 : 0.05;
-        this.phase = 0.05;
         this.onLand(impact);
       }
     }
@@ -502,11 +485,6 @@ export class Player {
     this.gait = damp(this.gait, moving, 10, dt);
     const air = this.grounded ? 0 : 1;
 
-    // Longueur de foulée liée à la vitesse : c'est ce qui empêche les pieds de glisser.
-    const stride = lerp(lerp(0.75, 1.42, clamp(speed / WALK)), 2.35, run);
-    const contact = lerp(0.6, 0.36, run);
-    if (this.grounded) this.phase = (this.phase + (speed * dt) / stride) % 1;
-
     // Le corps s'enfonce sous son poids, puis remonte : un ressort amorti.
     this.squashSpeed += (-this.squash * 210 - this.squashSpeed * 17) * dt;
     this.squash = clamp(this.squash + this.squashSpeed * dt, -0.24, 0.1);
@@ -520,64 +498,96 @@ export class Player {
     this.aim = damp(this.aim, this.aiming > 0 ? 1 : 0, 8, dt);
     const act = this.acting > 0 && !this.drawing && this.aim < 0.05 ? Math.sin(clamp(1 - this.acting / ACT_TIME) * Math.PI) : 0;
 
-    const cycle = this.phase * Math.PI * 2;
-    const bob = -Math.cos(2 * (cycle - lerp(0.25, 1.15, run))) * lerp(0.03, 0.062, run) * this.gait * (1 - air);
-    const breath = Math.sin(time * 1.7) * 0.007 * (1 - this.gait);
-    const shift = Math.sin(time * 0.55) * 0.028 * (1 - this.gait);
-    const sway = -Math.cos(cycle - contact * Math.PI) * lerp(0.05, 0.03, run) * this.gait + shift;
-    const hipY = HIP - 0.018 - run * 0.03 + bob + breath + this.squash - act * 0.2 - kneel * 0.27 - seat * 0.375;
+    const breath = Math.sin(time * 1.7) * (1 - this.gait), still = (1 - this.gait) * (1 - seat) * (1 - air);
+    this.perched = damp(this.perched, this.sitting && this.perch ? 1 : 0, 6, dt);
+    this.lean = damp(this.lean, clamp(acceleration * 0.012, -0.24, 0.2) + (speed / RUN) * 0.23, 8, dt);
 
-    this.lean = damp(this.lean, clamp(acceleration * 0.011, -0.24, 0.2) + run * 0.27 + this.gait * 0.055, 8, dt);
-    const swing = Math.cos(cycle);
-    this.hips.position.set(sway, hipY, -act * 0.06);
-    this.hips.rotation.set(this.lean * 0.45, -swing * 0.17 * this.gait, -this.bank + Math.cos(cycle - contact * Math.PI) * 0.055 * this.gait - shift * 0.8, 'YXZ');
-    this.torso.rotation.set(
-      this.lean * 0.65 + act * 0.72 + kneel * 0.3 + seat * 0.1 - this.squash * 1.3 + air * clamp(-this.velocity.y * 0.018, -0.1, 0.16) + breath * 2,
-      swing * 0.32 * this.gait, -shift * 1.4 - sway * 0.5, 'YXZ');
-    // La tête reste stable, avec un léger retard ; au repos elle observe les alentours.
-    const gaze = (Math.sin(time * 0.37) * 0.35 + Math.sin(time * 0.83) * 0.16) * (1 - this.gait) * (1 - act) * (1 - kneel);
-    this.head.rotation.set(-this.lean * 0.8 - act * 0.2 + kneel * (0.12 + Math.sin(time * 0.9) * 0.16) + seat * Math.max(-0.35, Math.sin(time * 0.5) * 0.45 - 0.1) - bob * 1.4 + this.squash * 0.8, -swing * 0.14 * this.gait + gaze, sway * 0.35 + this.bank * 0.5, 'YXZ');
+    // Tout le corps bascule autour du point où la roue touche terre. À l'arrêt, il cherche sans fin son équilibre.
+    const poise = Math.sin(time * 1.7) * 0.02 + Math.sin(time * 2.9) * 0.008;
+    this.body.rotation.set(this.lean + (poise + act * 0.1) * (still || act ? 1 : 0) * (1 - seat), 0, -this.bank * 0.95 + Math.sin(time * 1.1) * 0.012 * still, 'YXZ');
+    this.wheel.position.y = WHEEL - air * 0.07 + Math.max(-0.03, this.squash * 0.1);
+    this.wheel.children[0].rotation.x += (speed * dt) / (WHEEL * SCALE) + Math.cos(time * 1.7) * 0.034 * still * dt * 5;
+    this.wheel.visible = seat < 0.6 || !this.perch;
 
+    // Le tissu suit le corps avec un temps de retard.
+    const { drape, springs } = this, step = Math.min(dt, 1 / 30), pull = (speed / RUN) * 1.12, turn = clamp(this.bank / 0.3, -1, 1), rise = clamp(this.velocity.y / JUMP_SPEED, -1.4, 1) * air;
+    const spring = (key: keyof typeof springs, to: number, k: number, c: number) => {
+      springs[key] += ((to - drape[key]) * k - springs[key] * c) * step;
+      drape[key] += springs[key] * step;
+    };
+    spring('lag', pull, 46, 7);
+    spring('swing', turn, 40, 6);
+    spring('lift', pull * 0.8 - rise * 0.7, 30, 5);
+    spring('sway', turn, 24, 4);
+    drape.flare = damp(drape.flare, clamp(-rise, -0.4, 1), 8, dt);
+    drape.sit = seat;
+    drape.perch = this.perched;
+    drape.time = time;
+    drape.neck = NECK + this.squash * 0.75 + breath * 0.005 - act * 0.2 - kneel * 0.2 - seat * lerp(0.25, 0.16, this.perched);
+    drape.fwd = act * 0.17 + kneel * 0.11 + Math.max(0, -this.squash) * 0.2;
+
+    this.torso.position.set(0, drape.neck, drape.fwd);
+    this.torso.rotation.set(act * 0.55 + kneel * 0.34 + seat * 0.06 - this.squash * 0.8 + breath * 0.012, 0, 0, 'YXZ');
+    // La tête reste stable ; au repos elle observe les alentours.
+    const gaze = (Math.sin(time * 0.37) * 0.4 + Math.sin(time * 0.83) * 0.18) * (1 - this.gait) * (1 - act) * (1 - kneel);
     this.nod = damp(this.nod, this.sitting && this.perch ? this.glance : 0, 3.2, dt);
-    this.head.rotation.y += this.nod;
-    this.legs.forEach((leg, i) => this.poseLeg(leg, (this.phase + i * 0.5) % 1, stride * contact, contact, run, air, sway, hipY, Math.max(act, kneel * 1.5), seat));
+    this.head.rotation.set(-this.lean * 0.7 - act * 0.15 + kneel * (0.08 + Math.sin(time * 0.9) * 0.14) + seat * Math.max(-0.3, Math.sin(time * 0.5) * 0.35 - 0.05) + this.squash * 0.8, turn * 0.3 + gaze + this.nod, this.bank * 0.4, 'YXZ');
 
-    this.arms.forEach(({ shoulder, elbow, side }, i) => {
-      const beat = i === 0 ? swing : -swing;
-      const reach = act * (side === 1 ? 1 : 0.35);
-      const lift = air * (0.5 + clamp(-this.velocity.y * 0.05, -0.2, 0.6));
-      const back = beat * lerp(0.48, 0.85, run) * this.gait * (1 - air) + 0.05 - run * 0.1;
-      shoulder.rotation.set(lerp(back - lift * 0.35, -1.05, reach), 0, side * (0.13 + lift * 0.95 + this.squash * -0.9), 'YXZ');
+    this.arms.forEach(({ shoulder, elbow, side }) => {
+      const settle = Math.sin(time * 2.1 + side) * 0.03;
+      shoulder.rotation.set(0.1 + drape.lag * 0.62 + settle, 0, side * (0.2 + Math.max(0, drape.flare) * 0.7 + Math.abs(drape.swing) * 0.1 - this.squash * 0.9), 'YXZ');
+      elbow.rotation.set(-0.35 + drape.lag * 0.2, 0, 0);
       if (this.aim > 0.02) {
         // Longue-vue à l'œil, tenue des deux mains.
         shoulder.rotation.set(lerp(0, -1.75, this.aim), side * -0.35 * this.aim, side * 0.1, 'YXZ');
         elbow.rotation.x = lerp(-0.2, side === 1 ? -1.1 : -0.55, this.aim);
         return;
       }
-      // La loupe se porte plus haut que le reste, presque devant le visage.
-      const lens = side === 1 && this.heldItem === 'loupe', carry = side === 1 && this.held ? (lens ? 1.25 : 0.85) : 0;
+      // Ce qu'il porte, il le tient devant lui. La loupe, plus haut, presque devant le visage.
+      const lens = side === 1 && this.heldItem === 'loupe';
+      if (side === 1 && this.held) {
+        shoulder.rotation.x = lerp(shoulder.rotation.x, -0.28, 0.75);
+        elbow.rotation.x = -(lens ? 1.45 : 1.05);
+      }
       if (lens && draws > 0.02) {
         // Penché sur un insecte : la loupe entre l'œil et lui.
         shoulder.rotation.set(lerp(shoulder.rotation.x, -1.0 + Math.sin(time * 0.9) * 0.05, draws), -0.45 * draws, shoulder.rotation.z, 'YXZ');
-        elbow.rotation.x = lerp(-0.2 - carry, -1.0, draws);
+        elbow.rotation.x = lerp(elbow.rotation.x, -1.0, draws);
         return;
       }
       if (draws > 0.02) {
         // Carnet tenu à gauche, crayon qui court à droite.
-        const scribble = side === 1 ? Math.sin(time * 17) * 0.09 + Math.sin(time * 5.3) * 0.13 : 0, kneel = draws;
-        shoulder.rotation.set(lerp(shoulder.rotation.x, side === 1 ? -0.72 : -0.6, kneel), lerp(0, side * -0.5 + scribble, kneel), lerp(shoulder.rotation.z, side * 0.12, kneel), 'YXZ');
-        elbow.rotation.x = lerp(-0.2, (side === 1 ? -1.15 : -1.3) + scribble * 0.6, kneel);
-        return;
+        const scribble = side === 1 ? Math.sin(time * 17) * 0.09 + Math.sin(time * 5.3) * 0.13 : 0;
+        shoulder.rotation.set(lerp(shoulder.rotation.x, side === 1 ? -0.72 : -0.6, draws), lerp(0, side * -0.5 + scribble, draws), lerp(shoulder.rotation.z, side * 0.12, draws), 'YXZ');
+        elbow.rotation.x = lerp(elbow.rotation.x, (side === 1 ? -1.15 : -1.3) + scribble * 0.6, draws);
       }
-      elbow.rotation.x = -(0.2 + carry + run * 1.15 * this.gait + Math.max(0, -beat) * 0.4 * this.gait + lift * 0.4) * (1 - reach) - reach * 0.15;
     });
+    if (act > 0.01) {
+      // Les deux mains vont à la chose : l'une prend ou plante, l'autre accompagne.
+      this.group.updateWorldMatrix(true, true);
+      const at = new THREE.Vector3(this.actAt.x, Math.max(this.actAt.y + 0.12, this.position.y + 0.1), this.actAt.z), aside = new THREE.Vector3(Math.cos(this.facing), 0, -Math.sin(this.facing)).multiplyScalar(0.1);
+      this.reach(this.arms[1], at.clone().add(aside), smoothstep(0, 0.6, act));
+      if (!this.held) this.reach(this.arms[0], at.clone().sub(aside), smoothstep(0, 0.6, act) * 0.85);
+    }
 
-    this.notebook.scale.setScalar(Math.max(0.001, draws));
+    this.notebook.scale.setScalar(Math.max(0.001, draws / SCALE));
     this.poseSeated(time, seat);
     this.poseSpyglass();
     this.notebook.visible = draws > 0.05 || this.easel > 0.05;
     if (this.held) this.held.visible = (draws < 0.05 || this.heldItem === 'loupe') && seat < 0.05;
-    this.poseCape(dt, time, speed);
+
+    this.torso.updateMatrix();
+    this.head.updateMatrix();
+    this.robe.update(dt, drape, HEAD.multiplyMatrices(this.torso.matrix, this.head.matrix));
+
+    // La trace, et un peu de poussière de loin en loin.
+    const down = this.grounded && !(this.sitting && this.perch) && Math.abs(this.position.y - this.world.groundAt(this.position.x, this.position.z)) < 0.06;
+    this.track.update(this.position.x, this.position.z, this.facing, down, atmosphere.uTime.value);
+    this.rolled += down ? speed * dt : 0;
+    if (this.rolled > 0.9) {
+      this.rolled = 0;
+      this.onRoll(this.position, 0.3 + run * 0.6);
+    }
   }
 
   /** Assis : mains sur les genoux ; quand il peint, carnet dressé devant lui, une main le tient, l'autre court. */
@@ -591,7 +601,7 @@ export class Player {
     }
     this.brush.visible = resting && out > 0.6 && this.page.visible && this.painted < 1 && !this.idleBrush;
     if (!resting) return;
-    this.notebook.position.set(-0.04, lerp(0.3, 0.6, out), 0.46);
+    this.notebook.position.set(-0.04, lerp(0.3, 0.66, out), 0.5);
     this.notebook.rotation.set(-0.9, 0.08, 0, 'YXZ');
     this.notebook.scale.setScalar(Math.max(0.001, out * 1.35));
     this.group.updateWorldMatrix(true, true);
@@ -604,15 +614,15 @@ export class Player {
     const hand = working ? tip.clone().add(new THREE.Vector3(-0.12, 0.13, -0.09)) : new THREE.Vector3(-0.19, 0.02, -0.12);
     this.notebook.localToWorld(tip);
     // Main au repos sur le genou, ou au travail.
-    const knee = (side: number) => this.group.localToWorld(new THREE.Vector3(side * 0.17, 0.37 + Math.sin(time * 1.7) * 0.004, 0.27));
+    const knee = (side: number) => this.group.localToWorld(new THREE.Vector3(side * 0.1, 0.44 + Math.sin(time * 1.7) * 0.004, 0.42));
     // Bricolage : une main tient l'ouvrage et le tourne, l'autre tape dessus par petites séries.
     const { busyHands } = this, knock = Math.max(0, Math.sin(time * 1.1)) * Math.abs(Math.sin(time * 7));
     if (this.piece) {
-      this.piece.position.set(0, 0.52 + Math.sin(time * 0.8) * 0.012, 0.42);
+      this.piece.position.set(0, 0.56 + Math.sin(time * 0.8) * 0.012, 0.48);
       this.piece.rotation.set(0.25, 0.5 + Math.sin(time * 0.55) * 0.6, 0.1);
     }
-    const strike = this.group.localToWorld(new THREE.Vector3(-0.12, 0.6 + knock * 0.12, 0.38));
-    const grasp = this.group.localToWorld(new THREE.Vector3(0.13, 0.47, 0.4));
+    const strike = this.group.localToWorld(new THREE.Vector3(-0.12, 0.66 + knock * 0.12, 0.45));
+    const grasp = this.group.localToWorld(new THREE.Vector3(0.13, 0.52, 0.46));
     this.reach(this.arms[0], knee(-1).lerp(this.notebook.localToWorld(hand), out).lerp(strike, busyHands), seat);
     this.reach(this.arms[1], knee(1).lerp(this.notebook.localToWorld(new THREE.Vector3(0.18, -0.02, -0.1)), out).lerp(grasp, busyHands), seat);
     if (!working) return;
@@ -624,79 +634,13 @@ export class Player {
 
   /** Amène une main vers un point du monde, coude vers le bas. */
   private reach({ shoulder, elbow }: Arm, target: THREE.Vector3, blend: number) {
-    const upper = 0.23, lower = 0.25;
+    const upper = UPPER, lower = LOWER;
     const to = this.torso.worldToLocal(target).sub(shoulder.position), d = clamp(to.length(), 0.1, upper + lower - 0.01);
     const fold = Math.PI - Math.acos(clamp((upper * upper + lower * lower - d * d) / (2 * upper * lower), -1, 1));
     const hand = new THREE.Vector3(0, -upper - lower * Math.cos(fold), lower * Math.sin(fold)).normalize();
     shoulder.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(hand, to.normalize()), blend);
     elbow.rotation.x = lerp(elbow.rotation.x, -fold, blend);
   }
-
-  /** Pied posé au sol pendant l'appui, puis ramené en arc : la jambe se plie en conséquence. */
-  private poseLeg(leg: Leg, p: number, travel: number, contact: number, run: number, air: number, sway: number, hipY: number, act: number, seat: number) {
-    let z: number, y: number, pitch: number;
-    const planted = p < contact;
-    if (planted) {
-      const t = p / contact;
-      z = lerp(0.5, -0.5, t) * travel + 0.02;
-      const heel = smoothstep(0.62, 1, t);
-      y = heel * lerp(0.05, 0.09, run);
-      pitch = heel * lerp(0.55, 0.85, run) - (1 - smoothstep(0, 0.16, t)) * 0.28;
-    } else {
-      const t = (p - contact) / (1 - contact), ease = t * t * (3 - 2 * t);
-      z = lerp(-0.5, 0.5, ease) * travel + 0.02;
-      y = Math.sin(Math.PI * Math.pow(t, 0.8)) * lerp(0.13, 0.3, run) + (1 - t) * lerp(0.05, 0.09, run);
-      pitch = lerp(0.75, -0.3, smoothstep(0, 0.75, t));
-    }
-    z = lerp(leg.side * 0.035, z, this.gait);
-    y *= this.gait;
-    pitch *= this.gait;
-
-    if (air) {
-      // En l'air : une jambe remonte, l'autre traîne, puis les deux cherchent le sol.
-      const rise = clamp(this.velocity.y / JUMP_SPEED, -1, 1);
-      const tuck = smoothstep(-0.8, 0.5, rise);
-      z = leg.side > 0 ? 0.13 + tuck * 0.12 : -0.05 - tuck * 0.2;
-      y = leg.side > 0 ? 0.06 + tuck * 0.2 : 0.03 + tuck * 0.12;
-      pitch = leg.side > 0 ? 0.15 : 0.55 * tuck + 0.15;
-    } else {
-      // Le pied épouse la pente.
-      const s = Math.sin(this.facing), c = Math.cos(this.facing), x = leg.side * 0.115;
-      const ground = this.world.floorAt(this.position.x + x * c + z * s, this.position.z - x * s + z * c, this.position.y);
-      y += clamp(ground - this.position.y, -0.16, 0.2);
-    }
-    if (act) z += leg.side * act * 0.12;
-    // Jambes allongées devant lui, une plus repliée que l'autre.
-    z = lerp(z, leg.side > 0 ? 0.36 : 0.45, seat);
-    pitch = lerp(pitch, -0.45, seat);
-
-    if (planted && !leg.down && this.gait > 0.4 && !air) {
-      const s = Math.sin(this.facing), c = Math.cos(this.facing), x = leg.side * 0.115;
-      this.onStep(new THREE.Vector3(this.position.x + x * c + z * s, this.position.y, this.position.z - x * s + z * c), 0.35 + run * 0.65);
-    }
-    leg.down = planted;
-
-    leg.hip.position.set(leg.side * 0.115 + sway, hipY, 0);
-    const dy = y + ANKLE - hipY, dz = z;
-    const d = clamp(Math.hypot(dy, dz), 0.12, THIGH + SHIN - 0.004);
-    const aim = Math.atan2(dz, -dy);
-    const open = Math.acos(clamp((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), -1, 1));
-    const fold = Math.PI - Math.acos(clamp((THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN), -1, 1));
-    leg.hip.rotation.set(-(aim + open), 0, -Math.atan2(sway, hipY) * 0.9);
-    leg.knee.rotation.x = fold;
-    leg.foot.rotation.x = pitch - leg.hip.rotation.x - fold;
-  }
-
-  private poseCape(dt: number, time: number, speed: number) {
-    const wind = 0.05 + Math.sin(time * 1.9) * 0.035 + Math.sin(time * 3.7) * 0.02;
-    const drag = speed * 0.105 + (this.grounded ? 0 : clamp(-this.velocity.y * 0.13, -0.25, 1.1));
-    const flutter = Math.sin(time * 13) * 0.05 * clamp(speed / RUN);
-    const targets = [wind + drag, wind * 0.6 + drag * 0.22 + flutter, wind * 0.8 - drag * 0.12 - flutter * 1.6];
-    this.cape.forEach((pan, i) => {
-      const stiffness = [95, 70, 55][i];
-      this.capeSpeed[i] += ((targets[i] - this.capeAngle[i]) * stiffness - this.capeSpeed[i] * [9, 7, 5.5][i]) * dt;
-      this.capeAngle[i] = clamp(this.capeAngle[i] + this.capeSpeed[i] * dt, -0.15, 1.6);
-      pan.rotation.x = this.capeAngle[i] + (i === 0 ? Math.max(0, -this.torso.rotation.x) * 0.5 : 0);
-    });
-  }
 }
+
+const HEAD = new THREE.Matrix4();

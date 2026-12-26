@@ -301,9 +301,8 @@ export class Gameplay {
     this.counts = census(progress.eco);
     world.showLife(progress.eco, 0);
 
-    player.onStep = (at, weight) => {
-      audio.step(weight);
-      this.puffs.emit(at, '#a08a66', weight > 0.7 ? 3 : 1, { size: 0.05 + weight * 0.035, spread: 0.5, up: 0.45 });
+    player.onRoll = (at, weight) => {
+      this.puffs.emit(at, '#a08a66', weight > 0.7 ? 3 : 1, { size: 0.045 + weight * 0.03, spread: 0.45, up: 0.4 });
     };
     player.onJump = () => {
       audio.jump();
@@ -2136,6 +2135,7 @@ export class Gameplay {
     this.blight = damp(this.blight, clamp((1 - fieldHealth(progress)) * 1.5), 0.8, dt);
     const middle = progress.beds.reduce((m, b) => ({ x: m.x + b.x / progress.beds.length, z: m.z + b.z / progress.beds.length }), { x: 0, z: 0 });
     atmosphere.uBlight.value.set(middle.x, middle.z, this.blight);
+    this.audio.wheel = this.player.rolling;
     this.companion.fuel = progress.lamp;
     this.companion.asleep = progress.asleep;
     this.companion.alarm = this.dry;

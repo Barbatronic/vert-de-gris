@@ -112,7 +112,7 @@ export class Game {
     this.companion = new Companion(this.world);
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
     this.gameplay.plates = (kind) => this.drawPlant(kind);
-    this.scene.add(this.world.group, this.player.group, this.companion.group, this.gameplay.group);
+    this.scene.add(this.world.group, this.player.group, this.player.track.mesh, this.companion.group, this.gameplay.group);
     this.mouse = new MousePlay(this.world, this.player, this.companion, this.gameplay, this.camera);
     this.clicks = data.settings.clicks ?? (data.settings.split ? 'deux' : 'un');
     // Les parties d'avant la météo n'ont pas ce réglage.
