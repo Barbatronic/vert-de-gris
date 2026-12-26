@@ -181,7 +181,8 @@ export function feedLamp(p: Progress): boolean {
 /** Creuse une butte. Il faut une terre encore un peu vivante. */
 export function checkDig(p: Progress, x: number, z: number): Soil {
   if (lifeAt(p.eco, x, z) < 0.12) return 'sec';
-  if (p.beds.length >= MAX_BEDS || p.beds.some((b) => Math.hypot(b.x - x, b.z - z) < 1.25)) return 'butte';
+  if (p.beds.length >= MAX_BEDS) return 'limite';
+  if (p.beds.some((b) => Math.hypot(b.x - x, b.z - z) < 1.25)) return 'butte';
   return p.eco.plants.some((q) => Math.hypot(q.x - x, q.z - z) < (isTreeKind(q.kind) ? 1.5 : 0.6) && q.kind !== 'herbe') ? 'plante' : 'ok';
 }
 
@@ -230,10 +231,10 @@ export function pickPlant(p: Progress, plant: Plant, byHand = false): { inHand: 
   return { inHand, seeds: seeds - left };
 }
 
-/** Arrache une touffe d'herbe : un peu de ficelle, et un peu de terre nue. */
+/** Coupe une touffe d'herbe : un peu de ficelle, et un pied ras qui repousse sur place. */
 export function pullTuft(p: Progress, plant: Plant): boolean {
   if (plant.g < 0.6 || add(p.bag, 'fibre')) return false;
-  uproot(p.eco, plant.id);
+  Object.assign(plant, { g: 0.1, age: 0, cut: true });
   return true;
 }
 

@@ -27,6 +27,8 @@ export interface Plant {
   age: number;
   /** Arbres : branches encore disponibles, de 0 à 1. */
   wood?: number;
+  /** Touffe coupée : elle repousse sur place, plus lentement qu'une jeune pousse. */
+  cut?: boolean;
   /** Arbre mort sur pied. */
   dead?: boolean;
 }
@@ -322,7 +324,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
       }
     }
     if (soil < h.soil * 0.55) p.g -= dt * (h.tree ? 0.25 : 1.6);
-    else if (p.g < 1) p.g = Math.min(1, p.g + (dt / h.grow) * rules.growth * (0.35 + 0.65 * Math.min(1, soil * 1.3)));
+    else if (p.g < 1) p.g = Math.min(1, p.g + (dt / (h.grow * (p.cut ? 5 : 1))) * rules.growth * (0.35 + 0.65 * Math.min(1, soil * 1.3)));
     if (p.g <= 0 || p.age > h.span * (0.7 + ((p.id * 7919) % 100) / 166)) {
       if (h.tree && p.g > 0) p.dead = true;
       // Morte de vieillesse sur une bonne terre : sa graine repart presque toujours au même endroit.
@@ -333,6 +335,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
       continue;
     }
     if (p.g < 1) continue;
+    if (p.cut) delete p.cut;
     const help = h.by === 'vent' ? 1 : h.by === 'insectes' ? pollen : 0.1 + 0.9 * carried;
     if (rng() < h.seeds * rules.seeds * help * (0.3 + 0.7 * drive) * dt) {
       const a = rng() * Math.PI * 2, d = 0.7 + rng() * h.fling * rules.reach;
@@ -402,7 +405,7 @@ export function canGrow(eco: Eco, kind: Kind, x: number, z: number, rules: Rules
 // --- Gestes du joueur -------------------------------------------------------------
 
 /** Pourquoi une graine ne prendrait pas ici ; `ok` si tout va bien. */
-export type Soil = 'ok' | 'sec' | 'plante' | 'butte' | 'obstacle' | 'eau';
+export type Soil = 'ok' | 'sec' | 'plante' | 'butte' | 'obstacle' | 'eau' | 'limite';
 
 /** Écart à garder avec une plante déjà là, pour semer. */
 export const roomAround = (kind: Kind) => (HABITS[kind].tree ? 0.9 : 0.5);

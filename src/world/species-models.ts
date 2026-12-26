@@ -112,14 +112,20 @@ export function buildGlowStem(): THREE.BufferGeometry {
 
 export const glowBulb = () => new THREE.IcosahedronGeometry(0.1, 0).scale(0.94, 1.27, 0.94).translate(0.31, 0.53, 0.05);
 
-/** Touffe d'herbe qu'on peut arracher : plus haute et plus dorée que le tapis. */
+/** Touffe de filasse : un pied bien vert, des tiges qui blondissent vers le haut, et des épis. */
 export function buildTuft(): THREE.BufferGeometry {
-  const b = new MeshBuilder(), rng = createRng(19), tones = ['#8a8a34', '#a8963c', '#c2a550', '#6f7c30'];
-  for (let i = 0; i < 17; i++) {
-    const a = rng() * 6.28, d = rng() * 0.11, lean = 0.12 + rng() * 0.42, h = 0.34 + rng() * 0.36;
-    const x = Math.cos(a), z = Math.sin(a);
-    b.tube([[x * d, -0.04, z * d], [x * (d + lean * h * 0.4), h * 0.6, z * (d + lean * h * 0.4)], [x * (d + lean * h), h, z * (d + lean * h)]], 0.012, tones[i % 4], 4, 3);
-    if (i % 5 === 0) b.ball(0.022, '#d8bd72', { at: [x * (d + lean * h), h + 0.02, z * (d + lean * h)], scale: [0.8, 2, 0.8] }, 0);
+  const b = new MeshBuilder(), rng = createRng(19), greens = ['#6f9436', '#86a83c', '#5d8230', '#98b548'], golds = ['#d3bd58', '#c4b04a', '#e0cd74'];
+  // Des feuilles basses : on voit que c'est vivant, même coupé court.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * 6.28 + rng() * 0.4, x = Math.cos(a), z = Math.sin(a), h = 0.16 + rng() * 0.12;
+    b.tube([[x * 0.04, -0.03, z * 0.04], [x * 0.13, h, z * 0.13], [x * 0.25, h * 0.75, z * 0.25]], 0.02, greens[i % 4], 4, 3);
+  }
+  for (let i = 0; i < 15; i++) {
+    const a = rng() * 6.28, d = rng() * 0.09, lean = 0.1 + rng() * 0.34, h = 0.38 + rng() * 0.34, x = Math.cos(a), z = Math.sin(a);
+    const at = (t: number): [number, number, number] => [x * (d + lean * h * t * t), h * t - 0.03, z * (d + lean * h * t * t)];
+    b.tube([at(0), at(0.3), at(0.58)], 0.014, greens[i % 4], 4, 3);
+    b.tube([at(0.56), at(0.8), at(1)], 0.011, golds[i % 3], 4, 3);
+    if (i % 2 === 0) b.ball(0.026, '#ecd98c', { at: at(1.04), scale: [0.75, 2.3, 0.75] }, 0);
   }
   return b.build();
 }

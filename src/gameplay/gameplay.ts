@@ -128,6 +128,7 @@ export class Gameplay {
   private roused = false;
   private alone = 0;
   private upright = 0;
+  private nextCensus = 60;
   private strayed = 0;
   /** Temps avant que la malle prenne la parole, au camp. */
   private welcome = 0;
@@ -747,7 +748,8 @@ export class Gameplay {
   private pull(plant: Wild) {
     const at = this.spotOf(plant).clone();
     if (!pullTuft(this.progress, plant)) return this.refuse();
-    this.bareEarth(at);
+    this.stale = true;
+    this.puffs.emit(at.clone().setY(at.y + 0.3), '#c9b45c', 8, { size: 0.045, spread: 0.8, up: 0.9 });
     this.audio.pluck();
     this.fly(createItem('fibre'), at, () => this.companion.swallow());
     this.advise('touffe');
@@ -1004,6 +1006,10 @@ export class Gameplay {
       this.murmur(this.dozing ? 'dodo' : 'reveil');
     }
     if (time > 5) this.advise('debut');
+    if (time > this.nextCensus) {
+      this.nextCensus = time + 20;
+      if (progress.herbier.candeline && balanceOf(eco, rules).excess > 0.6) this.advise('monotone');
+    }
     // Une fleur connue qui penche, tout près : la malle le remarque.
     if (this.quiet <= 0) {
       const p = this.player.position, sad = eco.plants.some((w) => w.kind !== 'herbe' && !isTreeKind(w.kind) && w.g > 0.5 && Math.hypot(w.x - p.x, w.z - p.z) < 5 && progress.herbier[w.kind] && thirstOf(eco, w) > 0.35);
@@ -1633,7 +1639,8 @@ export class Gameplay {
       if (Math.abs(w.x - p.x) > AWARE || Math.abs(w.z - p.z) > AWARE) continue;
       const key = `plante-${w.id}`, at = this.spotOf(w), { kind } = w;
       if (kind === 'herbe') {
-        if (w.g > 0.6) offer(key, at, () => this.pull(w), { lift: 0.25, grab: 0.7, takes: true, label: "arracher la filasse" });
+        if (w.g > 0.6) offer(key, at, () => this.pull(w), { lift: 0.25, grab: 0.7, takes: true, label: 'couper la filasse' });
+        else if (w.cut) offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.15, grab: 0.6, label: 'Filasse coupée : elle repousse' });
       } else if (isTreeKind(kind)) {
         if (w.g < 0.35) continue;
         const known = progress.arbres.includes(kind), left = branchesLeft(w, progress.rules), extra = 0.42 * w.g + 0.1;

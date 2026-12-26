@@ -7,6 +7,7 @@ import { World } from '../world/world';
 import { ITEMS } from './inventory';
 import type { Pointer } from '../cursors';
 import type { Soil } from './eco';
+import { MAX_BEDS } from './progress';
 import { Gameplay, REACH, Target } from './gameplay';
 
 /** Distance à l'écran, en fraction de la hauteur, pour attraper un objet à la souris. */
@@ -17,6 +18,7 @@ const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
   plante: 'Trop près d\'une plante',
   butte: 'Trop près d\'une butte',
   obstacle: 'Rien ne peut tenir ici',
+  limite: `Déjà ${MAX_BEDS} buttes : c'est le maximum. Une butte vide disparaît en trois jours`,
   eau: 'Cette graine veut le bord de l\'eau',
 };
 

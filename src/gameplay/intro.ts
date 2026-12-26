@@ -2,7 +2,7 @@ import { SPECIES, Species } from './species';
 import { TREES, Tree, isTree } from './trees';
 import type { Progress } from './progress';
 import { Animal, FAUNA } from './fauna';
-import { BANDS } from './eco';
+import { BANDS, HABITS, balanceOf } from './eco';
 import { CAMP } from './voix';
 import { PLACES } from '../world/beacons';
 
@@ -30,6 +30,7 @@ export function campTopics(p: Progress): CampTopic[] {
   const list: CampTopic[] = [];
   if (!p.camp.tent) list.push(holds('toile') ? 'tendre' : 'toile');
   if (glowing < 4) list.push('graines');
+  if (balanceOf(p.eco, p.rules).excess > 0.4 && (p.eco.met ?? []).filter((k) => k !== 'herbe' && !HABITS[k].tree).length > 1) list.push('melange');
   if (!p.camp.hatch) list.push('trappe');
   if (!holds('houe') && !p.chest.some((s) => s?.item === 'houe') && p.beds.length <= 3) list.push('houe');
   if (p.eco.insects < 1.6) list.push('insectes');

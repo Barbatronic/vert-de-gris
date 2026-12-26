@@ -1,5 +1,5 @@
 import { PLACES } from '../src/world/beacons';
-import { lifeAt, stepEco } from '../src/gameplay/eco';
+import { lifeAt, stepEco, defaultRules } from '../src/gameplay/eco';
 import { describe, expect, it } from 'vitest';
 import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { dig, isLost, dryness, readiness, eatSeed, feedLamp, fillFeeder, discover, pickPlant, pullTuft, upgradeProgress, weather, fieldHealth, fitPart, harvest, isRepaired, isRipe, newProgress, sow as sowFromHand, takePart, tick } from '../src/gameplay/progress';
@@ -140,11 +140,17 @@ describe('plantes sauvages', () => {
     expect(p.eco.plants).not.toContain(songe);
   });
 
-  it("une touffe arrachée donne de l'herbe sèche", () => {
+  it('une touffe coupée donne de la filasse, puis repousse sur place en un jour environ', () => {
     const p = newProgress(), tuft = plant(p, 'herbe');
     expect(pullTuft(p, tuft)).toBe(true);
     expect(countOf(p.bag, 'fibre')).toBe(1);
-    expect(p.eco.plants).not.toContain(tuft);
+    expect(pullTuft(p, tuft)).toBe(false);
+    Object.assign(tuft, { x: -2.7, z: 0.7 });
+    let days = 0;
+    while (tuft.g < 1 && days < 5) stepEco(p.eco, 0.05, { ...defaultRules(), seeds: 0, wind: 0 }, () => 1), (days += 0.05);
+    expect(p.eco.plants).toContain(tuft);
+    expect(days).toBeGreaterThan(0.6);
+    expect(days).toBeLessThan(1.6);
   });
 });
 
