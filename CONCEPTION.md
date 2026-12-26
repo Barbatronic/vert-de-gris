@@ -98,3 +98,16 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 
 1. **Ambiance** : se promener avec le compagnon dans la clairière. *En cours de validation.*
 2. Première version jouable : une zone, trois plantes, un robot à réparer, un boss.
+
+## Le début
+
+1. **Réveil** : assis dans la main du géant, temps arrêté. Un signe flotte au-dessus de sa tête, on clique pour l'écouter.
+2. **Dessiner** : il demande la diodelle. On ne quitte pas le petit bout de terre, la malle s'y oppose. La fleur ouvre la page à dessin.
+3. **Montrer** : on revient vers lui, le dessin s'affiche, il répond.
+4. **Libre** : le temps se remet en marche.
+
+« Passer l'intro » mène directement à l'étape 4. Les anciennes parties y sont déjà. Tous les textes sont dans `src/gameplay/voix.ts`, les règles dans `src/gameplay/intro.ts`.
+
+Le dessin fait à la main prend la place de la planche dans l'herbier. La section « Croquis » du carnet garde 24 feuilles libres.
+
+Au camp, un banc rouillé attend avant même la voile. Assis là, « Parler à la malle » donne un conseil selon ce qui manque.

@@ -1,0 +1,55 @@
+/**
+ * Ce que disent le géant et la malle quand ils parlent pour de bon, en bas de l'écran.
+ * Que du texte ici : il se réécrit sans toucher au reste du jeu.
+ */
+
+/** Nom affiché au-dessus de leurs paroles. */
+export const GEANT = 'Le géant', MALLE = 'La malle';
+
+/** Premier réveil, dans sa main. */
+export const REVEIL = [
+  "Tu ouvres les yeux… J'ai attendu si longtemps que tu te réveilles.",
+  "Ici, plus rien ne pousse. À part ce petit bout de terre, que j'ai réussi à maintenir.",
+  "Avant, il y avait des choses qui volaient, et d'autres qui couraient. Des voltillons, des gorge-rouilles… C'est toi qui leur donnais ces noms.",
+  "C'était joli. Mais on n'a pas fait assez attention.",
+  "Malheureusement, je ne peux plus bouger. Mon vieux corps est rouillé.",
+  "Ce petit jardin, je l'aime beaucoup. J'aimerais que tu t'en occupes.",
+  "Commence par bien le regarder. Il reste une fleur, là-bas : une diodelle. Tu saurais me la dessiner ?",
+];
+
+/** On revient le voir sans le dessin. */
+export const ATTENTE = ["La diodelle est juste là, entre les touffes. Prends ton temps. Attendre, j'ai l'habitude."];
+
+/** On lui montre le dessin : il s'affiche avec les deux premières phrases. */
+export const MONTRE = [
+  "Oh… C'est elle. C'est tout à fait elle.",
+  "Il y a longtemps que personne n'avait regardé cette fleur d'aussi près.",
+  "Continue à dessiner, à observer. C'est comme ça qu'on finit par comprendre comment tout se tient.",
+  "La terre retournée, là, attend encore des graines. Et au pied de mon bras, il y a un vieux banc, si tu veux t'installer.",
+  "Moi, je vais me rendormir un peu. Mais je garde une lampe allumée.",
+];
+
+/** Plus tard, quand on revient lui parler. Une phrase à la fois. */
+export const PLUS_TARD = [
+  "Mmh… C'est toi. Je rêvais qu'il pleuvait des graines.",
+  "J'entends la terre, sous mes chenilles. Elle respire mieux.",
+  "Tu dessines encore ? Garde tout. Moi, j'ai oublié tellement de choses.",
+  "Avant, je semais. Je ne regardais jamais derrière moi.",
+  "Je ne sens plus mon bras droit. L'autre te tient compagnie, au moins.",
+];
+
+/** La malle, quand on s'approche du bord pendant que le temps est arrêté. */
+export const DANGER = ["Oula, ça a l'air dangereux là-bas.", "Pas par là. Le géant voulait nous parler, non ?"];
+
+/** La malle, assise au camp : un sujet par situation, du plus pressant au plus lointain. */
+export const CAMP = {
+  toile: ["On est bien, là. Mais quand il pleuvra, on va rouiller tous les deux.", "Il reste un piquet et des bouts de corde. Avec de la filasse et des branches, on tendrait une voile au-dessus du banc."],
+  tendre: ["Tu as la toile ! Prends-la en main, et tends-la ici, au-dessus du banc."],
+  trappe: ["Tu vois son ventre, sous la mousse ? On dirait une trappe.", "S'il y avait de la place là-dedans, je serais moins lourde."],
+  graines: ["Il n'y a presque plus de diodelles. Une sur une butte, et elle en donne trois.", "La nuit, c'est leur lumière qui me garde réveillée."],
+  houe: ["Trois buttes, c'est peu. Une houe, et on en creuserait d'autres.", "Deux branches, une touffe de filasse. Je m'occupe du reste."],
+  insectes: ["Tout est silencieux. Plus il y aura de fleurs différentes, plus on aura de visite."],
+  oiseaux: ["Les voltillons sont revenus. Mais rien ne chante encore.", "Quelques graines dans une mangeoire, ça se remarque de loin."],
+  lumieres: ["De loin, j'ai vu des petites lumières qui attendent, dans la poussière.", "Si le vert allait jusque-là, elles se réveilleraient peut-être."],
+  calme: ["Rien ne presse. On peut dessiner, bricoler, ou laisser passer un peu de temps."],
+} as const;
