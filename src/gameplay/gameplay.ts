@@ -13,7 +13,7 @@ import { Camp } from '../world/camp';
 import { World } from '../world/world';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
-import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, branchesLeft, breakBranch, countKind, isTreeKind, lifeAt, ripe, sowAt, stepEco, HABITS } from './eco';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, branchesLeft, breakBranch, countKind, isTreeKind, lifeAt, ripe, sowAt, stepEco, thirstOf, HABITS } from './eco';
 import { Recipe, craft, hasRoom } from './crafting';
 import { Animal, Birds, Butterflies, Creature, FAUNA, Flower, Home, Perch, Threat } from './fauna';
 import { pictures } from '../settings';
@@ -835,7 +835,7 @@ export class Gameplay {
     const bed = key.startsWith('butte-') ? Number(key.slice(6)) : -1, grown = bed >= 0 && this.progress.beds[bed] && isRipe(this.progress.beds[bed]) ? this.beds[bed].plant?.group ?? null : null;
     const { flora } = this.world;
     // Le trait s'efface sur la dernière plante désignée avant de disparaître.
-    if (plant || grown) flora.trace(plant, grown);
+    if (plant || grown) flora.trace(plant, grown, plant ? thirstOf(this.progress.eco, plant) : 0);
     this.outlined = damp(this.outlined, plant || grown ? 0.6 + this.pressure * 0.4 : 0, plant || grown ? 14 : 10, dt);
     if (this.outlined < 0.02) flora.trace(null);
   }
@@ -1004,6 +1004,11 @@ export class Gameplay {
       this.murmur(this.dozing ? 'dodo' : 'reveil');
     }
     if (time > 5) this.advise('debut');
+    // Une fleur connue qui penche, tout près : la malle le remarque.
+    if (this.quiet <= 0) {
+      const p = this.player.position, sad = eco.plants.some((w) => w.kind !== 'herbe' && !isTreeKind(w.kind) && w.g > 0.5 && Math.hypot(w.x - p.x, w.z - p.z) < 5 && progress.herbier[w.kind] && thirstOf(eco, w) > 0.35);
+      if (sad) this.advise('soif');
+    }
     if (time > 75 && this.dry < 0.2) this.advise('loin');
     if (progress.herbier.lueur >= 3 && this.sowing) this.advise('semer');
     if (countOf(progress.bag, 'branche') >= 2 && !progress.asleep) this.advise('houe');
@@ -1643,7 +1648,7 @@ export class Gameplay {
         const name = SPECIES[kind].name.toLowerCase(), alone = this.wildLeft(kind) === 1;
         const hurts = kind === 'ronce' && !this.thornsSafe;
         const gather = () => (hurts ? this.sting(at) : this.pick(w));
-        offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, light: infoOf(kind).light > 0, label: `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}` });
+        offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, light: infoOf(kind).light > 0, label: `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}${thirstOf(progress.eco, w) > 0.25 ? '. Sa terre sèche' : ''}` });
       }
     }
   }

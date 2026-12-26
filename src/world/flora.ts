@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { lerp, smoothstep } from '@shared/math';
+import { clamp, lerp, smoothstep } from '@shared/math';
 import { createRng } from '@shared/rng';
-import { Eco, HABITS, KINDS, Kind, Plant, SIZE, isTreeKind, lifeAt } from '../gameplay/eco';
+import { Eco, HABITS, KINDS, Kind, Plant, SIZE, isTreeKind, thirstOf } from '../gameplay/eco';
 import { atmosphere, styledMaterial, swayingShadow } from '../render/atmosphere';
 import { treeShape } from './plants';
 import { buildGlowStem, buildSpecies, buildTuft, glowBulb } from './species-models';
 import type { Terrain } from './terrain';
 
 const HERBS_MAX = 520, TREES_MAX = 90;
-const THIRSTY = new THREE.Color('#d9b777'), WELL = new THREE.Color('#ffffff'), GREY = new THREE.Color('#cfc3b2');
+const THIRSTY = new THREE.Color('#c79a5c'), WELL = new THREE.Color('#ffffff'), GREY = new THREE.Color('#cfc3b2');
+const AT = new THREE.Vector3(), TURN = new THREE.Quaternion(), BEND = new THREE.Quaternion(), AXIS = new THREE.Vector3(), SCALE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 interface Batch { kind: Kind; body: THREE.InstancedMesh; leaves?: THREE.InstancedMesh; thin?: THREE.InstancedBufferAttribute; bulbs?: THREE.InstancedMesh }
 
@@ -54,7 +55,7 @@ export class Flora {
   }
 
   /** Désigne une plante, ou un objet quelconque, ou rien. */
-  trace(p: Plant | null, object: THREE.Object3D | null = null) {
+  trace(p: Plant | null, object: THREE.Object3D | null = null, thirst = 0) {
     for (const t of this.traced.values()) t.group.visible = false;
     if (object !== this.guest) {
       if (this.guest) this.silhouette.remove(...this.silhouette.children.filter((c) => c.userData.guest));
@@ -82,7 +83,7 @@ export class Flora {
       this.silhouette.add(group);
       this.traced.set(p.kind, (view = { group, meshes }));
     }
-    const m = this.placeOf(p);
+    const m = this.placeOf(p, thirst);
     view.group.visible = true;
     for (const mesh of view.meshes) {
       mesh.setMatrixAt(0, m);
@@ -90,14 +91,18 @@ export class Flora {
     }
   }
 
-  private placeOf(p: Plant) {
-    const tree = !!HABITS[p.kind].tree, at = new THREE.Vector3(p.x, this.terrain.heightAt(p.x, p.z) - (tree ? 0.12 : 0), p.z);
-    return new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (p.id * 2.399) % 6.283), new THREE.Vector3().setScalar(plantSize(p)));
+  /** Où et comment une plante se tient. Assoiffée, une fleur penche, de plus en plus. */
+  private placeOf(p: Plant, thirst: number, m = new THREE.Matrix4()) {
+    const tree = !!HABITS[p.kind].tree, a = p.id * 1.7, bend = tree ? 0 : thirst * 1.02 * smoothstep(0.15, 0.5, p.g);
+    AT.set(p.x, this.terrain.heightAt(p.x, p.z) - (tree ? 0.12 : 0), p.z);
+    TURN.setFromAxisAngle(UP, (p.id * 2.399) % 6.283);
+    if (bend > 0.01) TURN.premultiply(BEND.setFromAxisAngle(AXIS.set(Math.cos(a), 0, Math.sin(a)), bend));
+    return m.compose(AT, TURN, SCALE.setScalar(plantSize(p) * (1 - bend * 0.12)));
   }
 
   /** Remet chaque pied à sa place et à sa taille. À appeler quand l'écosystème a bougé. */
   sync(eco: Eco) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), scale = new THREE.Vector3(), color = new THREE.Color();
+    const m = new THREE.Matrix4(), color = new THREE.Color();
     const next = new Map<Kind, number>();
     const batchOf = new Map(this.batches.map((b) => [b.kind, b]));
     let leafCount = new Map<Kind, number>();
@@ -105,13 +110,11 @@ export class Flora {
       const batch = batchOf.get(p.kind)!, i = next.get(p.kind) ?? 0, tree = !!HABITS[p.kind].tree;
       if (i >= (tree ? TREES_MAX : HERBS_MAX)) continue;
       next.set(p.kind, i + 1);
-      const size = plantSize(p);
-      at.set(p.x, this.terrain.heightAt(p.x, p.z) - (tree ? 0.12 : 0), p.z);
-      m.compose(at, q.setFromAxisAngle(up, (p.id * 2.399) % 6.283), scale.setScalar(size));
+      const thirst = thirstOf(eco, p);
+      this.placeOf(p, thirst, m);
       batch.body.setMatrixAt(i, m);
-      // Une plante qui manque de terre jaunit avant de se coucher.
-      const need = HABITS[p.kind].soil, soil = lifeAt(eco, p.x, p.z);
-      color.copy(THIRSTY).lerp(WELL, smoothstep(need * 0.5, need * 1.1, soil));
+      // Une plante qui manque de terre jaunit et penche avant de disparaître.
+      color.copy(WELL).lerp(THIRSTY, clamp(thirst * 1.25));
       batch.body.setColorAt(i, p.dead ? GREY : color);
       if (batch.leaves && !p.dead) {
         const k = leafCount.get(p.kind) ?? 0;
@@ -123,7 +126,8 @@ export class Flora {
       }
       if (batch.bulbs) {
         batch.bulbs.setMatrixAt(i, m);
-        const ready = smoothstep(0.7, 1, p.g), night = 0.55 + atmosphere.uNight.value * 0.9;
+        // Sa lumière faiblit avec elle.
+        const ready = smoothstep(0.7, 1, p.g) * (1 - thirst * 0.85), night = 0.55 + atmosphere.uNight.value * 0.9;
         batch.bulbs.setColorAt(i, color.setRGB(0.1 + ready * night * 0.75, 0.16 + ready * night * 1.9, 0.1 + ready * night * 1.45));
       }
     }

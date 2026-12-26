@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '@shared/rng';
-import { BANDS, countKind, inBand, breakBranch, branchesLeft, defaultRules, isTreeKind, lifeAt, newEco, sowAt, stepEco } from '../src/gameplay/eco';
+import { BANDS, cellOf, thirstOf, countKind, inBand, breakBranch, branchesLeft, defaultRules, isTreeKind, lifeAt, newEco, sowAt, stepEco } from '../src/gameplay/eco';
 import { Scenario, simulate } from '../src/gameplay/eco-lab';
 
 const play = (scenario: Scenario, days = 20) => {
@@ -41,6 +41,17 @@ describe('prairie', () => {
     expect(after).toBeGreaterThan(before * 0.75);
     expect(after).toBeLessThan(before * 4);
   }, 60000);
+
+  it('une fleur sur une terre qui sèche le montre avant de disparaître', () => {
+    const eco = newEco(createRng(3)), flower = eco.plants.find((p) => p.kind === 'lueur')!;
+    expect(thirstOf(eco, flower)).toBe(0);
+    const k = cellOf(flower.x, flower.z);
+    eco.life[k] = 0.2;
+    expect(thirstOf(eco, flower)).toBeGreaterThan(0.3);
+    expect(thirstOf(eco, flower)).toBeLessThan(1);
+    eco.life[k] = 0.05;
+    expect(thirstOf(eco, flower)).toBe(1);
+  });
 
   it('les espèces nouvelles viennent une par une, dans leur bande', () => {
     const arrivals: { kind: string; day: number }[] = [];

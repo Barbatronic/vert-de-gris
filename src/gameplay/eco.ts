@@ -166,6 +166,16 @@ export const welcomes = (eco: Eco, kind: Kind, rules: Rules) => {
 export const isTreeKind = (kind: Kind): kind is Tree => !!HABITS[kind].tree;
 export const ripe = (p: Plant) => p.g >= 1 && !p.dead;
 
+/**
+ * Manque de bonne terre, de 0 (tout va bien) à 1 (elle dépérit).
+ * Dès que ça dépasse 0, elle ne repoussera plus en mourant ; à 1, elle rapetisse.
+ */
+export function thirstOf(eco: Eco, p: Plant): number {
+  if (p.dead) return 0;
+  const need = HABITS[p.kind].soil, t = (need * 1.02 - lifeAt(eco, p.x, p.z)) / (need * 0.47);
+  return Math.min(1, Math.max(0, t));
+}
+
 /** Le monde répond : peut-on pousser là ? L'eau est-elle proche ? */
 export interface Site { free: (x: number, z: number, tree: boolean) => boolean; shore: (x: number, z: number) => boolean }
 export const OPEN_SITE: Site = { free: (x, z) => Math.hypot(x, z) < 45, shore: (x, z) => Math.abs(Math.hypot(x - 13, z + 4) - 7.5) < 2 };
