@@ -71,7 +71,7 @@ export class Lab {
     $('#lab-copy').onclick = async () => {
       try {
         await navigator.clipboard.writeText(this.text);
-        this.say('Réglages copiés : tu peux les coller dans la conversation.');
+        this.say('Réglages copiés.');
       } catch {
         this.say(this.text);
       }

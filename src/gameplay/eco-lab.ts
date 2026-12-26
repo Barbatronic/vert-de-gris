@@ -1,13 +1,13 @@
-/** Simulation accélérée pour régler l'équilibre : des joueurs types, et la courbe de ce qu'ils provoquent. */
+/** Simulation accélérée pour régler l'équilibre : des façons de jouer, et la courbe de ce qu'ils provoquent. */
 import { createRng } from '@shared/rng';
 import { Eco, HABITS, Kind, Rules, balanceOf, breakBranch, countKind, isTreeKind, lifeAt, livingArea, newEco, ripe, sowAt, stepEco, uproot, KINDS } from './eco';
 import { isMushroom } from './species';
 
 export const SCENARIOS = {
-  jardinier: { label: 'Un joueur attentif', hint: 'Cultive des diodelles, en sème au bord de la terre sèche, puis pose une mangeoire quand il y a des insectes.' },
-  rien: { label: 'Personne', hint: 'La nature se débrouille seule.' },
-  cueilleur: { label: 'Un joueur gourmand', hint: 'Prend tout ce qui est mûr près du géant, casse des branches, et ne ressème presque rien.' },
-  ravage: { label: 'Tout arracher, puis partir', hint: 'Rase la prairie au troisième jour, puis laisse faire.' },
+  jardinier: { label: 'on en prend soin', hint: 'On cueille un peu, on ressème au bord de la terre sèche, et on pose une mangeoire pour les oiseaux.' },
+  rien: { label: 'on ne touche à rien', hint: 'La nature se débrouille seule.' },
+  cueilleur: { label: 'on cueille sans ressemer', hint: 'Chaque jour, on prend des fleurs mûres et des branches, et on ne remet rien en terre.' },
+  ravage: { label: "on arrache tout, puis on s'en va", hint: "Le troisième jour, il ne reste plus une plante. Ensuite, on regarde si la prairie s'en remet." },
 } as const;
 export type Scenario = keyof typeof SCENARIOS;
 

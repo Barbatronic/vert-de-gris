@@ -210,16 +210,17 @@
         <header><h2 id="lab-title">L'équilibre de la prairie</h2><button id="lab-close" type="button">Fermer</button></header>
         <div id="lab-rules"></div>
         <div id="lab-view">
+          <p>Une prévision : le jeu imagine ce que devient une prairie toute neuve. Ta partie, elle, ne bouge pas.</p>
           <div class="row">
-            <label>Qui joue ? <select id="lab-scenario"></select></label>
-            <label>Pendant <select id="lab-span"><option value="10">10 jours</option><option value="20" selected>20 jours</option><option value="40">40 jours</option></select></label>
+            <label>Et si… <select id="lab-scenario"></select></label>
+            <label>pendant <select id="lab-span"><option value="10">10 jours</option><option value="20" selected>20 jours</option><option value="40">40 jours</option></select></label>
           </div>
           <p id="lab-hint"></p>
           <div id="lab-results">
             <figure id="lab-ground"><canvas id="lab-map" role="img" aria-label="Terre vivante vue de haut"></canvas><figcaption id="lab-day"></figcaption></figure>
             <div id="lab-charts"></div>
           </div>
-          <p>Trait pâle : tes réglages précédents. Pointillé rouge : au-dessus, la prairie s'étend toute seule. Les curseurs changent ta partie aussitôt.</p>
+          <p>Trait pâle : tes réglages précédents. Pointillé rouge : au-dessus, la prairie s'étend toute seule. Attention, les curseurs changent aussi ta partie.</p>
           <div class="row">
             <button id="lab-copy" type="button">Copier les réglages</button><button id="lab-default" type="button">Valeurs d'origine</button>
             <button id="lab-skip" type="button">Avancer ma partie d'un jour</button><button id="lab-restart" type="button">Recommencer avec ces réglages</button>
