@@ -15,6 +15,7 @@ import { MousePlay } from './gameplay/mouse-play';
 import { atmosphere } from './render/atmosphere';
 import { DayCycle } from './render/day-cycle';
 import { Tree, isTree } from './gameplay/trees';
+import { Subject, isAnimal } from './gameplay/intro';
 import { drawAnimal, drawPlant, drawTree, photographItems } from './render/icons';
 import { SKIES, Weather } from './render/weather';
 import { GameData, QUALITIES } from './settings';
@@ -481,6 +482,11 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     };
     gameplay.wantsPainting = false;
     done();
+  }
+
+  /** Ce qu'on regarde pour dessiner. */
+  modelOf(subject: Subject): string {
+    return isAnimal(subject) ? this.drawAnimal(subject) : this.drawPlant(subject).color;
   }
 
   drawAnimal(animal: Animal) {

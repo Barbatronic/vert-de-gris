@@ -1,6 +1,7 @@
 import { SPECIES, Species } from './species';
 import { TREES, Tree, isTree } from './trees';
 import type { Progress } from './progress';
+import { Animal, FAUNA } from './fauna';
 import { BANDS } from './eco';
 import { CAMP } from './voix';
 import { PLACES } from '../world/beacons';
@@ -44,16 +45,21 @@ export interface Croquis {
   /** Nom de l'image, rangée à part de la partie. */
   id: string;
   day: number;
-  /** Plante dessinée d'après nature ; absente pour un dessin libre. */
-  subject?: Species | Tree;
+  /** Plante ou bête dessinée d'après nature ; absente pour un dessin libre. */
+  subject?: Subject;
   /** Le géant l'a vu. */
   shown?: boolean;
 }
 
-/** « Diodelle », « Tôlier »… */
-export const nameOf = (kind: Species | Tree) => (isTree(kind) ? TREES[kind].name : SPECIES[kind].name);
+/** Tout ce qu'on peut dessiner d'après nature. */
+export type Subject = Species | Tree | Animal;
+export const isAnimal = (kind: Subject): kind is Animal => kind in FAUNA;
+/** « le » ou « la » : seules les plantes de l'herbier sont féminines. */
+export const isMale = (kind: Subject) => isAnimal(kind) || isTree(kind);
+/** « Diodelle », « Tôlier », « Voltillon »… */
+export const nameOf = (kind: Subject) => (isAnimal(kind) ? FAUNA[kind].name : isTree(kind) ? TREES[kind].name : SPECIES[kind].name);
 /** « une diodelle », « un tôlier »… */
-export const oneOf = (kind: Species | Tree) => `${isTree(kind) ? 'un' : 'une'} ${nameOf(kind).toLowerCase()}`;
+export const oneOf = (kind: Subject) => `${isMale(kind) ? 'un' : 'une'} ${nameOf(kind).toLowerCase()}`;
 
 /** Feuilles réservées aux dessins libres. */
 export const SHEETS = 24;

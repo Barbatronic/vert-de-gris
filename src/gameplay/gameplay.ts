@@ -1,4 +1,4 @@
-import { SHEETS, campTopics, keepCroquis, keepInside, oneOf } from './intro';
+import { SHEETS, Subject, isAnimal, campTopics, keepCroquis, keepInside, oneOf } from './intro';
 import { ATTENTE, CAMP, CUEILLIR, DANGER, DEJA_VU, DERNIERE, LAISSER, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
 import * as THREE from 'three';
 import { clamp, damp } from '@shared/math';
@@ -63,7 +63,7 @@ export type Section = 'clairiere' | 'herbier' | 'bestiaire' | 'liens' | 'croquis
 /** Paroles affichées en bas de l'écran ; le jeu attend. */
 export interface Talk { who: string; lines: readonly string[]; /** Dessin montré pendant les premières phrases. */ image?: string; giant: boolean; skippable?: boolean; /** Autre chose à faire que « Suivant ». */ choice?: { label: string; run: () => void }; /** Une vraie décision : deux boutons, et on ne ferme pas d'un clic à côté. Ici, le bouton qui renonce. */ refuse?: string; /** Ce que la caméra regarde de près. */ focus?: THREE.Vector3; done?: () => void }
 /** Page blanche ouverte : une plante à dessiner, ou ce qu'on veut. */
-export interface Desk { subject?: Species | Tree; /** Dessin demandé par le géant. */ asked?: boolean; /** Plante qu'on vient de découvrir. */ found?: boolean }
+export interface Desk { subject?: Subject; /** Dessin demandé par le géant. */ asked?: boolean; /** Plante qu'on vient de découvrir. */ found?: boolean }
 /** Une plante inconnue : le joueur la dessine, ou laisse faire le personnage. */
 export interface Ask { byHand: () => void; byHim: () => void }
 export interface NotebookView { /** On choisit un croquis à montrer au géant. */ show?: boolean; section?: Section; species?: Species; tree?: Tree; animal?: Animal; /** Il faut arracher une page. */ full?: boolean; fresh?: 'dessin' | 'couleur' | 'usage' | 'paysage' }
@@ -442,8 +442,13 @@ export class Gameplay {
   }
 
   /** La plante entre dans l'herbier, avec la planche du personnage ou le dessin du joueur. */
-  private record(kind: Species | Tree, asked = false) {
+  private record(kind: Subject, asked = false) {
     const { progress } = this;
+    if (isAnimal(kind)) {
+      progress.bestiaire[kind] = 2;
+      this.audio.pick(1);
+      return this.openNotebook({ section: 'bestiaire', animal: kind, fresh: 'dessin' });
+    }
     if (isTree(kind)) {
       if (!progress.arbres.includes(kind)) progress.arbres.push(kind);
     } else if (asked) {
@@ -1039,23 +1044,27 @@ export class Gameplay {
   // --- Observer un animal avec un outil ---
 
   private observeAnimal(animal: Animal, creature: Creature, spyglass: boolean) {
-    const seconds = spyglass ? 4.6 : SKETCH_SECONDS;
-    (animal === 'papillon' ? this.butterflies : this.birds).hold(creature.key, seconds + 1.5);
-    this.study = { at: creature.position, clarity: 0 };
-    const done = () => {
-      const first = this.progress.bestiaire[animal] < 2;
-      this.progress.bestiaire[animal] = 2;
-      this.study = null;
-      this.spying = null;
-      this.audio.pick(1);
-      if (first) this.openNotebook({ section: 'bestiaire', animal, fresh: 'couleur' });
+    const herd = animal === 'papillon' ? this.butterflies : this.birds;
+    const look = (seconds: number, then: () => void) => {
+      herd.hold(creature.key, seconds + 1.5);
+      this.study = { at: creature.position, clarity: 0 };
+      const done = () => {
+        this.study = this.spying = null;
+        then();
+      };
+      if (spyglass) {
+        this.spying = creature.position;
+        this.player.spy(creature.position, seconds, done);
+      } else this.player.sketch(creature.position, seconds, done);
     };
-    if (spyglass) {
-      this.spying = creature.position;
-      this.player.spy(creature.position, seconds, done);
-    } else {
-      this.player.sketch(creature.position, seconds, done);
-    }
+    const long = spyglass ? 4.6 : SKETCH_SECONDS;
+    if (this.progress.bestiaire[animal] === 2) return look(long, () => this.audio.pick(1));
+    // Le temps de répondre, la bête reste là.
+    herd.hold(creature.key, 45);
+    this.offerPencil({
+      byHand: () => look(spyglass ? 3.4 : 2, () => this.openDesk({ subject: animal, found: true })),
+      byHim: () => look(long, () => this.record(animal)),
+    });
   }
 
   // --- Fabriquer et poser ---

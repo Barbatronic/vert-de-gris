@@ -12,4 +12,5 @@ it("un dessin montré au géant le reste d'une partie à l'autre", () => {
 it('nomme plantes et arbres avec le bon article', () => {
   expect(oneOf('lueur')).toBe('une diodelle');
   expect(oneOf('tolier')).toBe('un tôlier');
+  expect(oneOf('papillon')).toBe('un voltillon');
 });

@@ -1,7 +1,6 @@
 import type { Game } from './game';
 import type { Desk } from './gameplay/gameplay';
-import { nameOf } from './gameplay/intro';
-import { isTree } from './gameplay/trees';
+import { isAnimal, isMale, nameOf } from './gameplay/intro';
 import { PaintBox, SHEET, Tool } from './paint-box';
 import { pictures } from './settings';
 import { paintBook } from './sketchbook';
@@ -116,10 +115,10 @@ export class DrawingDesk {
     const { subject } = desk;
     $('desk-title').textContent = subject ? nameOf(subject) : 'Page blanche';
     $('desk-hint').textContent = desk.asked ? "Regarde-la bien. Le crayon d'abord, puis un peu de couleur. Pas besoin que ce soit parfait."
-      : subject ? isTree(subject) ? "Comme je le vois, moi. Ce dessin prendra sa place dans l'herbier." : "Comme je la vois, moi. Ce dessin prendra sa place dans l'herbier." : "Ce que j'ai vu, ou ce que j'ai imaginé.";
+      : subject ? `Comme je ${isMale(subject) ? 'le' : 'la'} vois, moi. Ce dessin prendra sa place dans ${isAnimal(subject) ? 'le bestiaire' : "l'herbier"}.` : "Ce que j'ai vu, ou ce que j'ai imaginé.";
     const model = $<HTMLImageElement>('desk-model');
     model.hidden = !desk.subject;
-    if (desk.subject) model.src = this.game.drawPlant(desk.subject).color;
+    if (desk.subject) model.src = this.game.modelOf(desk.subject);
     this.keep.textContent = desk.asked ? "C'est fini" : 'Garder';
     this.take('crayon');
   }

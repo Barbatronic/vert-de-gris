@@ -1,7 +1,7 @@
 import { personalDrawings } from './drawings';
 import { Game } from './game';
 import { ANIMALS, Animal, FAUNA } from './gameplay/fauna';
-import { SHEETS, nameOf } from './gameplay/intro';
+import { SHEETS, isAnimal, nameOf } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
@@ -54,7 +54,7 @@ export class Notebook {
 
   constructor(private game: Game) {
     void personalDrawings([...HERBARIUM, ...ANIMALS], 640).then((own) => (this.files = own));
-    this.draw.addEventListener('click', () => this.showing && this.section === 'croquis' ? game.gameplay.showGiant(this.sketch) : game.gameplay.openDesk(this.section === 'herbier' ? { subject: this.species } : {}));
+    this.draw.addEventListener('click', () => this.showing && this.section === 'croquis' ? game.gameplay.showGiant(this.sketch) : game.gameplay.openDesk(this.section === 'herbier' ? { subject: this.species } : this.section === 'bestiaire' ? { subject: this.animal } : {}));
     for (const { id, label } of SECTIONS) {
       const tab = button(label, () => this.show({ section: id }));
       $('sections').append(tab);
@@ -141,7 +141,7 @@ export class Notebook {
     this.plate.className = '';
     if (this.section === 'clairiere') this.showLand(view);
     else if (this.section === 'herbier') this.showPlant(view.fresh);
-    else if (this.section === 'bestiaire') this.showAnimal();
+    else if (this.section === 'bestiaire') this.showAnimal(view.fresh);
     else if (this.section === 'croquis') this.showSketch(view.fresh);
     else this.showLinks();
   }
@@ -172,7 +172,7 @@ export class Notebook {
     const name = page.subject ? nameOf(page.subject) : '';
     this.write([
       ['h2', name || 'Croquis'], ['p.when', `Jour ${page.day}`],
-      ...(name ? [["p", "D'après nature. Il a sa place dans l'herbier."] as [string, string]] : []),
+      ...(name ? [["p", `D'après nature. Il a sa place dans ${page.subject && isAnimal(page.subject) ? 'le bestiaire' : "l'herbier"}.`] as [string, string]] : []),
       ...(page.shown ? [['p.todo', "Le géant l'a vu."] as [string, string]] : []),
       ...(room ? [] : [['p.lost', "Plus une feuille. Pour dessiner, il faut en arracher une."] as [string, string]]),
     ]);
@@ -344,12 +344,14 @@ export class Notebook {
 
   // --- Bestiaire : pour l'instant, seulement des silhouettes ---
 
-  private showAnimal() {
+  private showAnimal(fresh?: NotebookView['fresh']) {
     const { gameplay } = this.game, seen = gameplay.progress.bestiaire[this.animal], info = FAUNA[this.animal];
     const near = seen === 2;
-    this.plate.className = near ? 'known' : seen ? 'known glimpse' : 'unknown';
+    this.plate.className = near ? (fresh ? `known fresh-${fresh}` : 'known') : seen ? 'known glimpse' : 'unknown';
     if (seen) {
       this.pencil.src = this.own[this.animal] ?? this.game.drawAnimal(this.animal);
+      this.draw.hidden = !near || gameplay.progress.croquis.length >= SHEETS;
+      this.draw.textContent = this.mine[this.animal] ? 'Le redessiner' : 'Le dessiner moi-même';
       this.pencil.alt = near ? `Dessin : ${info.name}` : 'Croquis flou';
     }
     this.write(near

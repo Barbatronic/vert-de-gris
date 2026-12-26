@@ -110,7 +110,7 @@ Dehors, insectes et oiseaux bougent et fuient. Sur un gîte ou une mangeoire gar
 ## Le début
 
 1. **Réveil** : une page, « Se réveiller », et une tache d'encre qui laisse apparaître la scène. On est assis dans la main du géant, face au petit jardin. On regarde, on se lève : la caméra tourne et découvre le géant. On se promène librement, temps arrêté. Peu après, il remue et un signe flotte au-dessus de lui : on va lui parler.
-2. **Dessiner** : il demande la diodelle. On ne quitte pas le petit bout de terre, la malle s'y oppose. Devant la fleur, on choisit : la dessiner soi-même, à la main, ou laisser le personnage. Le même choix revient pour chaque plante et chaque arbre nouveaux.
+2. **Dessiner** : il demande la diodelle. On ne quitte pas le petit bout de terre, la malle s'y oppose. Devant la fleur, on choisit : la dessiner soi-même, à la main, ou laisser le personnage. Le même choix revient pour chaque plante, chaque arbre et chaque bête nouveaux.
 3. **Montrer** : on revient vers lui, le dessin s'affiche, il répond.
 4. **Libre** : le temps se remet en marche.
 
