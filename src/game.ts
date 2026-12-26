@@ -459,6 +459,16 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
     if (this.gameplay.wantsPainting) this.paintLandscape();
   }
 
+  /** Écriteau au-dessus du banc quand on tient la voile : place à l'écran (0 à 1), et s'il est hors champ. */
+  sailSign(): { x: number; y: number; away: boolean } | null {
+    const spot = this.gameplay.sailSpot;
+    if (!spot) return null;
+    const p = spot.clone().setY(spot.y + 1.9).project(this.camera), behind = p.z > 1;
+    const x = behind ? 0.5 - p.x * 0.5 : p.x * 0.5 + 0.5, y = behind ? 1 : 0.5 - p.y * 0.5;
+    const inX = clamp(x, 0.1, 0.9), inY = clamp(y, 0.12, 0.9);
+    return { x: inX, y: inY, away: Math.hypot(inX - x, inY - y) > 0.02 };
+  }
+
   /** Où en était la partie, en une ligne : sert au journal des erreurs. */
   summary() {
     const { gameplay } = this, { x, z } = this.player.position;

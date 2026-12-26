@@ -1,6 +1,7 @@
 import { SPECIES, Species } from './species';
 import { TREES, Tree, isTree } from './trees';
 import type { Progress } from './progress';
+import { BANDS } from './eco';
 import { CAMP } from './voix';
 import { PLACES } from '../world/beacons';
 
@@ -32,6 +33,7 @@ export function campTopics(p: Progress): CampTopic[] {
   if (!holds('houe') && !p.chest.some((s) => s?.item === 'houe') && p.beds.length <= 3) list.push('houe');
   if (p.eco.insects < 1.6) list.push('insectes');
   else if (p.eco.birds < 1 && !p.placed.some((s) => s.kind === 'mangeoire')) list.push('oiseaux');
+  if (p.eco.insects >= 1.6 && BANDS.some(([kind]) => !p.eco.met?.includes(kind))) list.push('bordure');
   if (p.places.length < PLACES.length) list.push('lumieres');
   return [...list, 'calme'];
 }

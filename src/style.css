@@ -386,3 +386,8 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #ask strong { flex-basis: 100%; text-align: center; font-size: 32px; line-height: 1; }
 #ask button { font-size: 26px; }
 #ask button:focus { color: var(--red); }
+
+/* Écriteau planté au-dessus du banc, tant qu'on tient la voile. */
+#sail-sign { position: fixed; translate: -50% -100%; padding: 1px 6px 3px; border: 14px solid transparent; border-image: var(--ink-tag) 34 fill / 19px; font-size: 27px; line-height: 1; white-space: nowrap; color: var(--red); pointer-events: none; opacity: 0; transition: opacity .3s; }
+#sail-sign.on { opacity: 1; animation: bob 1.8s ease-in-out infinite; }
+#sail-sign:not(.away)::after { content: ''; position: absolute; left: 50%; bottom: -24px; width: 20px; height: 18px; translate: -50% 0; background: var(--red); clip-path: polygon(0 0, 100% 12%, 46% 100%); }

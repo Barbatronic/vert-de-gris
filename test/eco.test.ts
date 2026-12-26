@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '@shared/rng';
-import { breakBranch, branchesLeft, defaultRules, isTreeKind, lifeAt, newEco, sowAt, stepEco } from '../src/gameplay/eco';
+import { BANDS, inBand, breakBranch, branchesLeft, defaultRules, isTreeKind, lifeAt, newEco, sowAt, stepEco } from '../src/gameplay/eco';
 import { Scenario, simulate } from '../src/gameplay/eco-lab';
 
 const play = (scenario: Scenario, days = 20) => {
@@ -27,6 +27,22 @@ describe('prairie', () => {
     const care = play('jardinier', 10).at(-1)!, alone = play('rien', 10).at(-1)!, greed = play('cueilleur', 10).at(-1)!;
     expect(care.area).toBeGreaterThan(alone.area * 1.5);
     expect(greed.plants).toBeLessThan(alone.plants / 2);
+  }, 60000);
+
+  it('les espèces nouvelles viennent une par une, dans leur bande', () => {
+    const arrivals: { kind: string; day: number }[] = [];
+    let day = 0, eco;
+    for (const run of simulate(defaultRules(), 'jardinier', 14)) {
+      day++;
+      eco = run.eco;
+      for (const [kind] of BANDS) if (eco.met!.includes(kind) && !arrivals.some((a) => a.kind === kind)) arrivals.push({ kind, day });
+    }
+    expect(arrivals.map((a) => a.kind)).toEqual(BANDS.slice(0, arrivals.length).map(([kind]) => kind));
+    expect(arrivals.length).toBeGreaterThan(2);
+    expect(arrivals.length).toBeLessThan(8);
+    expect(new Set(arrivals.map((a) => a.day)).size).toBe(arrivals.length);
+    expect(inBand('candeline', -1.6, 1.6)).toBe(false);
+    expect(inBand('lueur', -1.6, 1.6)).toBe(true);
   }, 60000);
 
   it("casser toutes les branches finit par tuer l'arbre", () => {

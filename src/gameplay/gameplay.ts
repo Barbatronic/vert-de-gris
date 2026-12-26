@@ -1220,6 +1220,12 @@ export class Gameplay {
     this.advise('trappe');
   }
 
+  /** Toile en main : l'endroit où la tendre, à montrer à l'écran. */
+  get sailSpot(): THREE.Vector3 | null {
+    const { camp, bag } = this.progress;
+    return !camp.tent && bag[HAND]?.item === 'toile' && !this.reading && !this.player.busy ? this.camp.tentAt : null;
+  }
+
   private pitchTent() {
     const hand = this.progress.bag[HAND];
     if (hand?.item !== 'toile') return;

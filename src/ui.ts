@@ -226,6 +226,14 @@ export class Ui {
     // Dans la main du géant, rien d'autre à l'écran ; les commandes s'affichent une fois debout.
     document.body.classList.toggle('palm', intro === 'reveil' && this.game.gameplay.seated !== 'debout');
     if (this.game.moved > 2.5 || (intro !== 'reveil' && (this.game.gameplay.seated !== 'debout' || (this.game.gameplay.reading && !this.game.gameplay.cinema)))) document.body.classList.add('playing');
+    const sail = this.game.sailSign(), sign = $('sail-sign');
+    sign.classList.toggle('on', !!sail);
+    if (sail) {
+      sign.textContent = sail.away ? 'La voile, par ici' : 'Tendre la voile ici';
+      sign.classList.toggle('away', sail.away);
+      sign.style.left = `${sail.x * 100}%`;
+      sign.style.top = `${sail.y * 100}%`;
+    }
     const hint = this.game.hint();
     this.key.classList.toggle('on', !!hint);
     if (hint) {

@@ -42,6 +42,9 @@ export interface Eco {
   next: number;
   /** Espèces déjà venues au moins une fois : seules les autres sont encore à attendre. */
   met?: Kind[];
+  /** Jours écoulés, et jour de la dernière espèce arrivée. */
+  age?: number;
+  news?: number;
 }
 
 // --- Règles réglables -------------------------------------------------------
@@ -61,6 +64,7 @@ export const RULES = {
   crowd: { group: 'Plantes', label: 'Densité', hint: 'Nombre de plantes que 4 m² de bonne terre supportent.', min: 0.5, max: 5, step: 0.25, value: 1.75 },
   wind: { group: 'Plantes', label: 'Graines du vent', hint: "Arrivées par jour, d'on ne sait où. Évite qu'une prairie meure pour toujours.", min: 0, max: 3, step: 0.1, value: 0.6 },
   arrive: { group: 'Arrivées', label: 'Nouvelles espèces', hint: "Combien d'essais par jour fait une espèce que la prairie peut enfin accueillir.", min: 0.5, max: 30, step: 0.5, value: 10 },
+  pause: { group: 'Arrivées', label: 'Temps entre deux espèces', hint: "Jours d'attente, au moins, avant qu'une autre espèce puisse venir.", min: 0, max: 6, step: 0.25, value: 1.25 },
   picky: { group: 'Arrivées', label: 'Exigence des espèces', hint: "À 2, il faut deux fois plus d'insectes et d'oiseaux avant qu'une nouvelle espèce s'installe.", min: 0.25, max: 3, step: 0.05, value: 1 },
   insectsPerFlower: { group: 'Animaux', label: 'Insectes par fleur', hint: 'Combien d\'insectes une fleur ouverte peut nourrir.', min: 0.1, max: 1.5, step: 0.05, value: 0.5 },
   insectsCome: { group: 'Animaux', label: 'Retour des insectes', hint: 'Vitesse à laquelle ils reviennent.', min: 0.1, max: 20, step: 0.5, value: 8 },
@@ -106,8 +110,8 @@ export interface Habit {
 }
 
 export const HABITS: Record<Kind, Habit> = {
-  herbe: { radius: 2.6, power: 0.3, soil: 0.14, grow: 0.15, span: 5, seeds: 0.9, fling: 2.6, by: 'vent', nectar: 0 },
-  lueur: { radius: 2.8, power: 0.34, soil: 0.26, grow: 0.3, span: 5, seeds: 0.55, fling: 4, by: 'insectes', nectar: 1 },
+  herbe: { radius: 2.6, power: 0.3, soil: 0.14, grow: 0.15, span: 5, seeds: 1.3, fling: 2.8, by: 'vent', nectar: 0 },
+  lueur: { radius: 2.8, power: 0.34, soil: 0.26, grow: 0.3, span: 5, seeds: 0.32, fling: 4, by: 'insectes', nectar: 1 },
   // Elle enrichit la terre plus que les autres.
   candeline: { radius: 3.4, power: 0.6, soil: 0.2, grow: 0.25, span: 4, seeds: 0.6, fling: 3, by: 'insectes', nectar: 1, after: { insects: 2.2 } },
   braisette: { radius: 2.8, power: 0.34, soil: 0.32, grow: 0.22, span: 3.5, seeds: 0.7, fling: 3.5, by: 'insectes', nectar: 1.4, after: { insects: 4 } },
@@ -121,6 +125,36 @@ export const HABITS: Record<Kind, Habit> = {
   blancfut: { radius: 5.5, power: 0.8, soil: 0.3, grow: 1.8, span: 400, seeds: 0.2, fling: 13, by: 'vent', nectar: 0, tree: true, after: { birds: 1 } },
   veilleur: { radius: 6, power: 0.8, soil: 0.4, grow: 2.8, span: 400, seeds: 0.12, fling: 10, by: 'vent', nectar: 0, tree: true, after: { birds: 2 } },
 };
+
+/**
+ * Les espèces viennent une par une, dans cet ordre, chacune dans sa bande autour du géant :
+ * distance la plus proche et la plus lointaine, en mètres. Près de lui, seulement l'herbe et les diodelles.
+ */
+export const BANDS: readonly [Kind, number, number][] = [
+  ['candeline', 13, 19], ['quenouille', 15, 24], ['braisette', 17, 23], ['ronce', 20, 26], ['blancfut', 22, 28],
+  ['crosse', 24, 31], ['songe', 26, 32], ['ambrier', 28, 36], ['veilleur', 31, 42],
+];
+/** Pied du géant : le centre des bandes. */
+const CENTRE = { x: -5, z: -7 };
+const bandOf = new Map(BANDS.map(([kind, near, far]) => [kind, { near, far }]));
+
+/** Cette espèce peut-elle pousser d'elle-même à cet endroit ? Le joueur, lui, sème où il veut. */
+export function inBand(kind: Kind, x: number, z: number): boolean {
+  const band = bandOf.get(kind), d = Math.hypot(x - CENTRE.x, z - CENTRE.z);
+  return !band || (d >= band.near && d <= band.far + 3);
+}
+
+/** La prochaine espèce attendue, ou null s'il faut encore patienter. */
+export function nextKind(eco: Eco, rules: Rules): Kind | null {
+  const met = eco.met ?? [], turn = BANDS.findIndex(([kind]) => !met.includes(kind));
+  if (turn < 0) return null;
+  const waited = (eco.age ?? 0) - (eco.news ?? 0);
+  if (waited < rules.pause) return null;
+  // La précédente doit d'abord s'installer ; si elle n'y arrive pas, on ne l'attend pas toujours.
+  const last = turn ? BANDS[turn - 1][0] : null;
+  if (last && waited < rules.pause * 2.4 && eco.plants.filter((p) => p.kind === last && ripe(p)).length < (isTreeKind(last) ? 1 : 2)) return null;
+  return BANDS[turn][0];
+}
 
 /** La prairie est-elle assez vivante pour que cette espèce s'y risque ? */
 export const welcomes = (eco: Eco, kind: Kind, rules: Rules) => {
@@ -196,6 +230,8 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   const dt = days * rules.speed;
   const sprouts: Sprout[] = [];
   const { life, plants } = eco;
+  eco.age = (eco.age ?? 0) + dt;
+  const met = (eco.met ??= [...new Set(plants.filter((p) => !p.dead).map((p) => p.kind))]);
 
   // Ce que chaque plante apporte aux cases voisines.
   cover.fill(0);
@@ -250,7 +286,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   const carried = Math.min(1, eco.birds / 2.5);
 
   const sprout = (kind: Kind, x: number, z: number, by: Sprout['by']) => {
-    if (!canGrow(eco, kind, x, z, rules, site) || (HABITS[kind].tree ? trees >= MAX_TREES : plants.length >= MAX_PLANTS)) return false;
+    if (!inBand(kind, x, z) || !canGrow(eco, kind, x, z, rules, site) || (HABITS[kind].tree ? trees >= MAX_TREES : plants.length >= MAX_PLANTS)) return false;
     plants.push({ id: eco.next++, kind, x, z, g: 0.04, age: 0, ...(HABITS[kind].tree ? { wood: 1 } : {}) });
     const cell = cellOf(x, z);
     if (HABITS[kind].tree) trees++;
@@ -292,7 +328,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   // Les graines endormies se réveillent quand la terre redevient bonne.
   for (let n = eco.bank.length - 1; n >= 0; n--) {
     const { kind, x, z } = eco.bank[n];
-    if (lifeAt(eco, x, z) > HABITS[kind].soil + 0.08 && welcomes(eco, kind, rules) && rng() < 6 * dt && sprout(kind, x, z, 'terre')) eco.bank.splice(n, 1);
+    if (lifeAt(eco, x, z) > HABITS[kind].soil + 0.08 && met.includes(kind) && welcomes(eco, kind, rules) && rng() < 6 * dt && sprout(kind, x, z, 'terre')) eco.bank.splice(n, 1);
   }
   // Et de temps en temps, le vent en apporte une.
   // Quand presque tout a disparu, l'herbe et les lueurs reviennent plus vite au refuge.
@@ -302,7 +338,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     life.forEach((l, k) => l > 0.12 && alive.push(k));
     if (alive.length) {
       const k = alive[Math.floor(rng() * alive.length)];
-      const able = bare ? (['herbe', 'lueur'] as const) : KINDS.filter((kind) => welcomes(eco, kind, rules));
+      const able = bare ? (['herbe', 'lueur'] as const) : KINDS.filter((kind) => met.includes(kind) && welcomes(eco, kind, rules));
       const kind = able[Math.floor(rng() * able.length)];
       sprout(kind, ((k % SIZE) + rng()) * CELL - HALF, (Math.floor(k / SIZE) + rng()) * CELL - HALF, 'vent');
     } else if (rng() < 0.5) {
@@ -313,18 +349,17 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     }
   }
 
-  // Les espèces jamais venues arrivent dès que la prairie peut les accueillir.
-  const met = (eco.met ??= [...new Set(plants.filter((p) => !p.dead).map((p) => p.kind))]);
-  for (const s of sprouts) if (!met.includes(s.kind)) met.push(s.kind);
-  for (const kind of KINDS) {
-    if (met.includes(kind) || !welcomes(eco, kind, rules) || rng() >= rules.arrive * dt) continue;
+  // Une seule espèce nouvelle à la fois, et seulement sur de la terre regagnée, dans sa bande.
+  const kind = nextKind(eco, rules);
+  if (kind && welcomes(eco, kind, rules) && rng() < rules.arrive * dt) {
     const spots: number[] = [];
-    life.forEach((l, k) => l > HABITS[kind].soil && spots.push(k));
+    life.forEach((l, k) => l > Math.max(HABITS[kind].soil, HAVEN_FLOOR[k] + 0.08) && spots.push(k));
     // Quelques essais : au bord de l'eau ou à l'ombre, il faut trouver le bon endroit.
-    for (let n = 0; n < 40 && spots.length; n++) {
+    for (let n = 0; n < 60 && spots.length; n++) {
       const k = spots[Math.floor(rng() * spots.length)];
       if (!sprout(kind, ((k % SIZE) + rng()) * CELL - HALF, (Math.floor(k / SIZE) + rng()) * CELL - HALF, HABITS[kind].by)) continue;
       met.push(kind);
+      eco.news = eco.age;
       break;
     }
   }
@@ -405,9 +440,7 @@ const SURVIVORS: readonly [Kind, number, number, number][] = [
 
 /** Graines endormies : de plus en plus loin, de plus en plus rares. */
 const ASLEEP: readonly [Kind, number, number][] = [
-  ['herbe', -4.6, 2.2], ['herbe', 0.6, 0.6], ['herbe', -7.4, 0.2], ['herbe', -2.4, 3.4], ['herbe', 1.8, 3.2],
-  ['ronce', 4.6, 2.8], ['candeline', 1.8, 2.4], ['candeline', 2.6, 3.6], ['braisette', -1.8, 5.2], ['braisette', 5.8, 5.2], ['lueur', 1.4, 5.9], ['songe', -7.4, 5.8], ['songe', -10.8, 1.8],
-  ['quenouille', 6.4, -1.4], ['quenouille', 8.1, 1.6], ['crosse', -9.6, 2.6], ['crosse', -10.4, -0.8], ['blancfut', 5.2, 8.2], ['ambrier', -12.4, 5.2], ['veilleur', -13.2, -8.4],
+  ['herbe', -4.6, 2.2], ['herbe', 0.6, 0.6], ['herbe', -7.4, 0.2], ['herbe', -2.4, 3.4], ['herbe', 1.8, 3.2], ['lueur', 1.4, 5.9],
 ];
 
 export function newEco(rng: () => number): Eco {
@@ -423,8 +456,8 @@ export function newEco(rng: () => number): Eco {
   }
   for (let n = 0; n < 90; n++) {
     const a = rng() * Math.PI * 2, r = 9 + Math.sqrt(rng()) * 34;
-    const kind = KINDS[Math.floor(rng() * KINDS.length)];
-    if (!isTreeKind(kind) || rng() < 0.45) eco.bank.push({ kind, x: Math.cos(a) * r, z: Math.sin(a) * r });
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, fit = KINDS.filter((k) => inBand(k, x, z)), kind = fit[Math.floor(rng() * fit.length)];
+    if (!isTreeKind(kind) || rng() < 0.45) eco.bank.push({ kind, x, z });
   }
   // Le sol part déjà en accord avec ses plantes.
   const rules = defaultRules();
