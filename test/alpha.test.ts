@@ -71,7 +71,7 @@ describe('aquarelle', () => {
 
   it("signale d'abord une fleur connue sur le point de disparaître", () => {
     const p = newProgress();
-    p.herbier.lueur = 2;
+    p.herbier.lueur = 1;
     expect(findClue(p, eyes, OPEN_SITE, 0.5)?.kind).toBe('derniere');
   });
 
@@ -89,7 +89,7 @@ describe('aquarelle', () => {
 
   it('ne répète pas deux fois de suite le même sujet', () => {
     const p = newProgress();
-    p.herbier.lueur = 2;
+    p.herbier.lueur = 1;
     mark(p, findClue(p, eyes, OPEN_SITE, 0.5));
     expect(findClue(p, eyes, OPEN_SITE, 0.5)?.kind).not.toBe('derniere');
   });

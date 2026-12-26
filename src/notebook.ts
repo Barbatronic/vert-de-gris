@@ -287,28 +287,21 @@ export class Notebook {
     const species = this.species, { gameplay } = this.game;
     if (isTree(species)) return this.showTree(species, fresh);
     const known = gameplay.progress.herbier[species], info = SPECIES[species];
-    this.plate.className = known ? (fresh ? `known fresh-${fresh}` : 'known') : 'unknown';
-    this.plate.classList.toggle('colored', known >= 2);
+    this.plate.className = known ? (fresh ? `known colored fresh-${fresh}` : 'known colored') : 'unknown';
     if (known) {
       const own = this.own[species], drawn = own ? null : this.game.drawPlant(species);
       this.pencil.src = own ?? drawn!.pencil;
       this.color.src = own ?? drawn!.color;
       this.plate.classList.toggle('own', !!own && !this.mine[species]);
       this.draw.hidden = gameplay.progress.croquis.length >= SHEETS;
-      this.draw.textContent = `${isMale(species) ? 'Le' : 'La'} ${this.mine[species] ? 'redessiner' : 'dessiner moi-même'}`;
+      this.draw.textContent = `${isMale(species) ? 'Le' : 'La'} redessiner`;
       this.pencil.alt = `Dessin : ${info.name}`;
     }
 
     const lines: [string, string][] = known ? [['h2', info.name], ['p', info.habitat]] : [['h2', '?'], ['p', "Je n'ai pas encore croisé cette plante, ou pas pris le temps de la regarder."]];
     if (known) {
-      // Trois effets, toujours dans le même ordre : on voit aussi ce qu'il reste à apprendre.
-      lines.push(['p.use', `Dehors : ${info.wild}`]);
-      // D'un buisson, on apprend tout en goûtant ses baies.
-      if (isBush(species) && known < 3) lines.push(['p.todo', 'Ses baies : il faudrait en cueillir.']);
-      else {
-        lines.push(known >= 2 ? ['p.use', `Lanterne : ${info.lamp}`] : ['p.todo', 'Lanterne : il faudrait en cueillir une.']);
-        lines.push(known >= 3 ? ['p.use', `Sur une butte : ${info.use}`] : ['p.todo', 'Sur une butte : à essayer.']);
-      }
+      // Trois effets, toujours dans le même ordre.
+      lines.push(['p.use', `Dehors : ${info.wild}`], ['p.use', `Lanterne : ${info.lamp}`], ['p.use', `Sur une butte : ${info.use}`]);
     }
     if (known && !isMushroom(species) && !isBush(species)) {
       const left = gameplay.wildLeft(species);
@@ -329,7 +322,7 @@ export class Notebook {
       this.color.src = own ?? drawn!.color;
       this.plate.classList.toggle('own', !!own && !this.mine[tree]);
       this.draw.hidden = this.game.gameplay.progress.croquis.length >= SHEETS;
-      this.draw.textContent = this.mine[tree] ? 'Le redessiner' : 'Le dessiner moi-même';
+      this.draw.textContent = 'Le redessiner';
       this.pencil.alt = `Dessin : ${info.name}`;
     }
     this.write(known
@@ -342,7 +335,7 @@ export class Notebook {
     const { herbier, arbres } = this.game.gameplay.progress;
     this.thumbs(HERBARIUM, this.species, (s) => {
       if (isTree(s)) return arbres.includes(s) ? { label: TREES[s].name, image: this.own[s] ?? this.game.drawPlant(s).color } : null;
-      return herbier[s] ? { label: SPECIES[s].name, image: this.own[s] ?? this.game.drawPlant(s)[herbier[s] >= 2 ? 'color' : 'pencil'] } : null;
+      return herbier[s] ? { label: SPECIES[s].name, image: this.own[s] ?? this.game.drawPlant(s).color } : null;
     }, (s) => this.show({ section: 'herbier', ...pageOf(s) }));
     // Les arbres sur leur propre ligne.
     const gap = document.createElement('i');
@@ -358,7 +351,7 @@ export class Notebook {
     if (seen) {
       this.pencil.src = this.own[this.animal] ?? this.game.drawAnimal(this.animal);
       this.draw.hidden = !near || gameplay.progress.croquis.length >= SHEETS;
-      this.draw.textContent = this.mine[this.animal] ? 'Le redessiner' : 'Le dessiner moi-même';
+      this.draw.textContent = 'Le redessiner';
       this.pencil.alt = near ? `Dessin : ${info.name}` : 'Croquis flou';
     }
     this.write(near
@@ -405,8 +398,8 @@ export class Notebook {
     }
     animals.forEach((a, i) => this.web.append(this.node(this.own[a] ?? this.game.drawAnimal(a), gameplay.progress.bestiaire[a] === 2 ? FAUNA[a].name : FAUNA[a].unknown, place(i, animals.length), 18, gameplay.progress.bestiaire[a] === 2 ? '' : 'glimpse')));
     plants.forEach((s, i) => {
-      const lost = gameplay.wildLeft(s) === 0, seen = isTree(s) ? (gameplay.progress.arbres.includes(s) ? 2 : 0) : gameplay.progress.herbier[s];
-      const image = this.own[s] ?? this.game.drawPlant(s)[seen >= 2 && !lost ? 'color' : 'pencil'];
+      const lost = gameplay.wildLeft(s) === 0, seen = isTree(s) ? (gameplay.progress.arbres.includes(s) ? 1 : 0) : gameplay.progress.herbier[s];
+      const image = this.own[s] ?? this.game.drawPlant(s)[seen && !lost ? 'color' : 'pencil'];
       this.web.append(this.node(image, seen ? (isTree(s) ? TREES[s].name : SPECIES[s].name) : '?', place(i, plants.length), 83, lost ? 'lost' : seen ? '' : 'glimpse'));
     });
   }

@@ -106,10 +106,8 @@ body:not([data-clicks=un]) .one-click, body:not([data-clicks=deux]) .two-clicks,
 #plate.own:not(.colored) #plate-pencil { filter: grayscale(1) contrast(1.15); }
 /* Le dessin apparaît sous le crayon, puis la couleur s'étend comme une goutte d'eau. */
 #plate.fresh-dessin #plate-pencil { mask: linear-gradient(118deg, #000 42%, transparent 58%) 100% 0 / 320% 100% no-repeat; animation: draw 2.6s .35s ease-in-out both; }
-#plate.fresh-couleur #plate-pencil { opacity: 1; animation: fade 1.2s 1.8s both; }
 #plate.colored.fresh-dessin #plate-pencil { opacity: 1; animation: draw 2.6s .35s ease-in-out both, fade 1.2s 4.4s both; }
 #plate.colored.fresh-dessin #plate-color { mask: radial-gradient(circle, #000 55%, transparent 72%) center / 0 0 no-repeat; animation: soak 2.6s 2.9s ease-out both; }
-#plate.fresh-couleur #plate-color { mask: radial-gradient(circle, #000 55%, transparent 72%) center / 0 0 no-repeat; animation: soak 2.6s .4s ease-out both; }
 @keyframes draw { from { mask-position: 100% 0; } to { mask-position: 0 0; } }
 @keyframes soak { to { mask-size: 330% 330%; } }
 @keyframes fade { to { opacity: 0; } }
@@ -144,7 +142,7 @@ body:not([data-clicks=un]) .one-click, body:not([data-clicks=deux]) .two-clicks,
   #tear { grid-area: 4 / 1; }
   [data-section=clairiere] #pages button { width: 27px; height: 27px; }
 }
-@media (prefers-reduced-motion: reduce) { #plate img, #pages button::after { animation: none !important; mask: none !important; } #plate.fresh-couleur #plate-pencil { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #plate img, #pages button::after { animation: none !important; mask: none !important; } }
 
 #sections { position: absolute; right: 34px; top: -26px; display: flex; gap: 2px; z-index: 1; }
 #sections button { min-height: 44px; padding: 0 6px; border-image-source: var(--ink-tag); font-size: 21px; opacity: .82; translate: 0 5px; transition: translate .15s; }
@@ -394,14 +392,6 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 
 #dialogue-choice { position: absolute; left: -4px; bottom: -12px; min-height: 44px; font-size: 23px; }
 #dialogue-choice[hidden] { display: none; }
-
-/* Qui dessine ? */
-#ask { position: fixed; inset: 0; z-index: 1; display: grid; place-items: end center; padding: 0 12px calc(9vh + env(safe-area-inset-bottom)); visibility: hidden; opacity: 0; transition: opacity .25s, visibility .25s; }
-#ask.on { visibility: visible; opacity: 1; }
-#ask section { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; max-width: 100%; padding: 4px 12px 8px; border: 20px solid transparent; border-image: var(--ink-tag) 34 fill / 26px; }
-#ask strong { flex-basis: 100%; text-align: center; font-size: 32px; line-height: 1; }
-#ask button { font-size: 26px; }
-#ask button:focus { color: var(--red); }
 
 /* Écriteau planté au-dessus du banc, tant qu'on tient la voile. */
 #sail-sign { position: fixed; translate: -50% -100%; padding: 1px 6px 3px; border: 14px solid transparent; border-image: var(--ink-tag) 34 fill / 19px; font-size: 27px; line-height: 1; white-space: nowrap; color: var(--red); pointer-events: none; opacity: 0; transition: opacity .3s; }

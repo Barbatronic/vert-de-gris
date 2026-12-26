@@ -26,7 +26,7 @@ const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
 /** Souris : tout au clic gauche ; gauche pour agir et droit pour marcher ; ou l'inverse. */
 export type Clicks = 'un' | 'deux' | 'inverse';
 
-type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind: 'giant' } | { kind: 'self' } | null;
+type Hover = { kind: 'target'; target: Target } | { kind: 'companion' } | { kind: 'giant' } | { kind: 'self' } | { kind: 'page' } | null;
 
 /**
  * Jouer au clic : au sol pour marcher, sur un objet pour y aller et agir,
@@ -85,12 +85,13 @@ export class MousePlay {
     this.overScene = pointer.over;
     // Assis, seul le géant qui appelle se laisse viser.
     const seated = this.player.sitting && !this.gameplay.calling;
-    this.hover = pointer.over && !pointer.turning && !seated ? this.find(pointer.x, pointer.y) : null;
+    this.hover = pointer.over && !pointer.turning ? (seated ? this.page(pointer.x, pointer.y) : this.find(pointer.x, pointer.y)) : null;
 
     this.reach = input.usingTouch ? 1.45 : 1;
     // Au doigt, le pointeur a déjà quitté la scène quand l'appui est lu.
     if (input.take('click')) {
-      if (!seated) this.hover = this.find(pointer.x, pointer.y);
+      this.hover = seated ? this.page(pointer.x, pointer.y) : this.find(pointer.x, pointer.y);
+      if (this.hover?.kind === 'page') return this.gameplay.takePencil();
       if (this.clicks === 'inverse' && !input.usingTouch) this.stroll(pointer.x, pointer.y);
       else this.click(pointer.x, pointer.y);
     }
@@ -110,6 +111,14 @@ export class MousePlay {
     this.follow(dt);
   }
 
+  /** Sa page, sur ses genoux : on y prend le crayon. */
+  private page(x: number, y: number): Hover {
+    if (!this.gameplay.pencilFree) return null;
+    this.player.pageAt(this.probe).project(this.camera);
+    const d = Math.hypot((this.probe.x * 0.5 + 0.5 - x) * this.camera.aspect, 0.5 - this.probe.y * 0.5 - y);
+    return d < 0.13 * this.reach ? { kind: 'page' } : null;
+  }
+
   /** Regarde ce que le sol permet sous le curseur, et trace les cercles. */
   private survey(x: number, y: number) {
     this.soil = null;
@@ -127,6 +136,7 @@ export class MousePlay {
     if (hover?.kind === 'giant') return 'oeil';
     if (hover?.kind === 'companion') return 'malle';
     if (hover?.kind === 'self') return 'assis';
+    if (hover?.kind === 'page') return 'crayon';
     if (hover?.kind === 'target') return hover.target.cursor;
     if (this.soil === null) return 'marche';
     return this.soil !== 'ok' ? 'non' : gameplay.sowing ? 'graine' : gameplay.digging ? 'houe' : 'poser';
@@ -161,7 +171,7 @@ export class MousePlay {
   private stroll(x: number, y: number) {
     this.stop();
     if (this.player.sitting) {
-      if (this.gameplay.seated !== 'peint' && this.gameplay.seated !== 'bricole' && this.gameplay.seated !== 'repose') this.player.sitting = false;
+      if (!['peint', 'bricole', 'repose', 'rencontre'].includes(this.gameplay.seated)) this.player.sitting = false;
       return;
     }
     if (this.hover?.kind === 'target') this.goTo(this.hover.target.at, null);
@@ -181,7 +191,7 @@ export class MousePlay {
     if (hover?.kind === 'giant') return this.approachGiant();
     if (this.player.sitting) {
       // Un clic de travers n'interrompt pas la peinture.
-      if (this.gameplay.seated !== 'peint' && this.gameplay.seated !== 'bricole' && this.gameplay.seated !== 'repose') this.player.sitting = false;
+      if (!['peint', 'bricole', 'repose', 'rencontre'].includes(this.gameplay.seated)) this.player.sitting = false;
       return;
     }
     if (hover?.kind === 'companion' || (hover?.kind === 'target' && hover.target.key === 'nourrir')) {
@@ -189,8 +199,8 @@ export class MousePlay {
       else this.gameplay.openBag();
     }
     // Un simple clic s'approche ; prélever demande d'appuyer.
-    else if (hover?.target.takes && this.guarded(hover.target)) this.goTo(hover.target.at, null);
-    else if (hover) this.goTo(hover.target.at, hover.target.key);
+    else if (hover?.kind === 'target' && hover.target.takes && this.guarded(hover.target)) this.goTo(hover.target.at, null);
+    else if (hover?.kind === 'target') this.goTo(hover.target.at, hover.target.key);
     // Au clic d'action, le sol ne reçoit que ce qu'on tient : graine, houe ou objet à poser.
     else if (!this.direct) this.walkTo(x, y);
     else if (this.armed && this.soil === 'ok') this.walkTo(x, y, true);
@@ -235,7 +245,7 @@ export class MousePlay {
       // L'objet a pu disparaître, ou l'arroseur se déplacer, pendant le trajet.
       const target = this.gameplay.targets().find((t) => t.key === this.goal);
       if (!target) return this.stop();
-      const close = Math.hypot(target.at.x - p.x, target.at.z - p.z) < REACH - 0.25 + target.extra;
+      const close = Math.hypot(target.at.x - p.x, target.at.z - p.z) < (target.stand ?? REACH - 0.25 + target.extra);
       if (target.far || (close && this.player.grounded && target.ready())) {
         this.stop();
         this.gameplay.perform(target);

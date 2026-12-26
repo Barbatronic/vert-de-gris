@@ -14,7 +14,7 @@ import { Page } from './album';
 import type { Clue } from './clues';
 import { TREES, Tree, isTree, treeOfFruit } from './trees';
 import { PLACES } from '../world/beacons';
-import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom, speciesOfSeed } from './species';
+import { BUSHES, Bush, SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, speciesOfSeed } from './species';
 
 export const PARTS = ['roue', 'engrenage', 'bobine'] as const;
 export type Part = (typeof PARTS)[number];
@@ -39,8 +39,8 @@ export interface Bed {
   idle?: number;
 }
 
-/** 0 inconnue, 1 dessinée, 2 cueillie (en couleurs), 3 cultivée (usage compris). */
-export type Knowledge = 0 | 1 | 2 | 3;
+/** 0 inconnue, 1 dessinée : on sait alors tout ce qu'elle fait. */
+export type Knowledge = 0 | 1;
 
 export interface Progress {
   bag: Bag;
@@ -68,6 +68,8 @@ export interface Progress {
   machines: boolean;
   beds: Bed[];
   herbier: Record<Species, Knowledge>;
+  /** Buissons dont il a pressé les baies : leur jus remplit un godet. */
+  jus: Bush[];
   /** Espèces d'arbres dessinées. */
   arbres: Tree[];
   /** Animaux aperçus (1 = silhouette, 2 = vu de près). */
@@ -130,6 +132,7 @@ export const newProgress = (): Progress => ({
   healed: [],
   beds: OLD_BEDS.map(([x, z]) => newBed(x, z)),
   herbier: each<Knowledge>(0),
+  jus: [],
   arbres: [],
   bestiaire: noAnimals(),
   survey: null,
@@ -237,9 +240,9 @@ export function gritty(p: Progress, dt: number, dry: number, harsh = 1) {
   }
 }
 
-/** Première rencontre : le personnage dessine la plante et la comprend. */
+/** Il s'est assis devant, il l'a dessinée : il sait tout ce qu'il y a à savoir. */
 export function discover(p: Progress, species: Species) {
-  p.herbier[species] = Math.max(1, p.herbier[species]) as Knowledge;
+  p.herbier[species] = 1;
 }
 
 /** `byHand` : la malle dort, on ne garde que ce qui tient dans la main. */
@@ -260,7 +263,6 @@ export function pickPlant(p: Progress, plant: Plant, byHand = false): { inHand: 
     return null;
   }
   uproot(p.eco, plant.id);
-  p.herbier[species] = isMushroom(species) ? 3 : (Math.max(2, p.herbier[species]) as Knowledge);
   return { inHand, seeds: seeds - left };
 }
 
@@ -273,8 +275,7 @@ export function pickBerries(p: Progress, plant: Plant): { inHand: number; seeds:
   const { inHand, left } = gather(p.bag, SPECIES[plant.kind].seed, BERRIES);
   if (left === BERRIES) return null;
   plant.fruit = 0;
-  // Rien à apprendre sur une butte : la cueillette dit tout.
-  p.herbier[plant.kind] = 3;
+  if (!p.jus.includes(plant.kind)) p.jus.push(plant.kind);
   return { inHand, seeds: BERRIES - left };
 }
 
@@ -470,7 +471,7 @@ export function harvest(p: Progress, index: number, byHand = false): Harvest | n
   const species = bed.species, info = infoOf(species);
   const seeds = bed.soil > 0.6 ? 3 : bed.soil > 0.25 ? 2 : 1;
   const { inHand, left: spilled } = store(p, info.seed, seeds, byHand);
-  p.herbier[species] = 3;
+  p.herbier[species] = 1;
   bed.growth = bed.species = null;
   bed.soil = clamp(bed.soil + info.soil);
   return { species, item: info.seed, seeds, spilled, inHand };
@@ -508,7 +509,10 @@ export function upgradeProgress(old: unknown): Progress {
     delete b.next;
   }
   const herbier = { ...fresh.herbier, ...p.herbier };
-  if (!p.herbier && (p.taken?.some((t) => t.startsWith('lueur')) || countOf(bag, 'graine'))) herbier.lueur = 2;
+  if (!p.herbier && (p.taken?.some((t) => t.startsWith('lueur')) || countOf(bag, 'graine'))) herbier.lueur = 1;
+  // On apprenait en trois fois : dessiner, cueillir, cultiver. Une seule rencontre suffit.
+  const jus = p.jus ?? BUSHES.filter((bush) => (herbier[bush] as number) >= 2);
+  for (const kind of SPECIES_NAMES) if (herbier[kind]) herbier[kind] = 1;
   // Avant l'écosystème, les plantes étaient de simples emplacements : on ne garde que les pièces prises.
   const taken = (p.taken ?? []).filter((id) => !/-\d+$/.test(id) || /^(cable|fusible)-/.test(id));
   // Avant l'album, le carnet ne gardait qu'une aquarelle, enregistrée avec l'observation.
@@ -527,7 +531,7 @@ export function upgradeProgress(old: unknown): Progress {
   // Un pylône rallumé sans celui d'avant : le courant arrive quand même.
   const places = [...(p.places ?? [])];
   for (const q of PYLONS) if (q.prev && places.includes(q.id) && !places.includes(q.prev)) places.push(q.prev);
-  return { ...fresh, ...p, bestiaire, places, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
+  return { ...fresh, ...p, bestiaire, places, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, jus, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
 }
 
 /** Filet de sécurité : tout champ absent prend sa valeur de départ, même si la version n'a pas changé. */

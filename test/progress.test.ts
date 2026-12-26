@@ -135,7 +135,7 @@ describe('plantes sauvages', () => {
     discover(p, 'songe');
     expect(pickPlant(p, young)).toBeNull();
     expect(pickPlant(p, songe)).toEqual({ inHand: 0, seeds: 1 });
-    expect(p.herbier.songe).toBe(2);
+    expect(p.herbier.songe).toBe(1);
     expect(countOf(p.bag, 'songe')).toBe(1);
     expect(p.eco.plants).not.toContain(songe);
   });
@@ -167,7 +167,7 @@ describe('espèces au champ', () => {
     const p = grow('candeline', 0);
     expect(harvest(p, 0)?.item).toBe('candeline');
     expect(p.beds[0].soil).toBeGreaterThan(0.7);
-    expect(p.herbier.candeline).toBe(3);
+    expect(p.herbier.candeline).toBe(1);
   });
   it('le songe-bleu ne pousse que la nuit', () => {
     expect(isRipe(grow('songe', 0).beds[0])).toBe(false);
@@ -261,4 +261,13 @@ it('une butte vide se perd au bout de trois jours, pas une butte semée', () => 
   sow(p, 0);
   for (let i = 0; i < 3 * 72 + 2; i++) tick(p, 10, 0);
   expect(p.beds.map(isLost)).toEqual([false, true, true]);
+});
+
+it("d'une ancienne partie, une plante à moitié apprise est comprise, et les jus déjà pressés restent", () => {
+  const old = JSON.parse(JSON.stringify(newProgress()));
+  delete old.jus;
+  Object.assign(old.herbier, { lueur: 1, songe: 2, candeline: 3, framboulon: 1, myrtivet: 3 });
+  const p = upgradeProgress(old);
+  expect([p.herbier.lueur, p.herbier.songe, p.herbier.candeline, p.herbier.framboulon, p.herbier.ronce]).toEqual([1, 1, 1, 1, 0]);
+  expect(p.jus).toEqual(['myrtivet']);
 });

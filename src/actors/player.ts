@@ -76,18 +76,26 @@ export class Player {
   private notebook = new THREE.Group();
   private seat = 0;
   private pageImage = '';
+  private pageUnder: string | null = null;
+  /** Page blanche : la main attend. */
+  private idleBrush = false;
   private pageMaterial = new THREE.ShaderMaterial({
-    uniforms: { ...atmosphere, uMap: { value: null as THREE.Texture | null }, uDone: { value: 0 } },
+    uniforms: { ...atmosphere, uMap: { value: null as THREE.Texture | null }, uDone: { value: 0 }, uUnder: { value: null as THREE.Texture | null }, uLine: { value: 0 }, uClose: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
-      uniform sampler2D uMap, uNoise; uniform float uDone; uniform vec3 uFogColor, uSunColor; varying vec2 vUv;
+      uniform sampler2D uMap, uUnder, uNoise; uniform float uDone, uLine, uClose; uniform vec3 uFogColor, uSunColor; varying vec2 vUv;
       void main() {
-        vec4 paint = texture2D(uMap, vUv);
+        // Une plante remplit la page : ses planches ont de larges marges.
+        vec2 at = (vUv - 0.5) * uClose + 0.5;
+        vec4 paint = texture2D(uMap, at), line = texture2D(uUnder, at);
         // La peinture gagne la page par taches, du haut vers le bas.
         float order = (1.0 - vUv.y) * 0.62 + texture2D(uNoise, vUv * 0.35).r * 0.38;
         float wet = smoothstep(order - 0.02, order + 0.06, uDone * 1.1);
+        // Au crayon, le trait avance en biais, d'un coin à l'autre.
+        float run = (vUv.x * 0.4 + 1.0 - vUv.y) / 1.4 + (texture2D(uNoise, vUv * 0.5).r - 0.5) * 0.12;
+        float traced = line.a * smoothstep(run - 0.03, run + 0.03, uLine * 1.2 - 0.08) * (1.0 - paint.a * wet);
         vec3 light = uFogColor * 0.62 + uSunColor * 0.2 + 0.12;
-        gl_FragColor = vec4(mix(vec3(0.93, 0.86, 0.72), pow(paint.rgb, vec3(2.0)), paint.a * wet) * light, 1.0);
+        gl_FragColor = vec4(mix(mix(vec3(0.93, 0.86, 0.72), pow(paint.rgb, vec3(2.0)), paint.a * wet), pow(line.rgb, vec3(2.0)), traced) * light, 1.0);
       }
     `,
   });
@@ -245,6 +253,26 @@ export class Player {
       this.pageMaterial.uniforms.uMap.value = new THREE.TextureLoader().load(image);
     }
     this.pageMaterial.uniforms.uDone.value = this.painted = progress;
+  }
+
+  /** Une plante sur la page : le trait d'abord, puis la couleur, de 0 à 1. Sans dessin, la page redevient vierge. */
+  showSketch(pencil: string | null, color = '', line = 0, wash = 0) {
+    const { uUnder, uLine, uClose } = this.pageMaterial.uniforms;
+    uClose.value = pencil ? 0.66 : 1;
+    if (pencil !== this.pageUnder) {
+      this.pageUnder = pencil;
+      uUnder.value?.dispose();
+      uUnder.value = pencil ? new THREE.TextureLoader().load(pencil) : null;
+    }
+    uLine.value = line;
+    this.showPainting(pencil && color, wash);
+    this.painted = !pencil ? 0 : wash > 0 ? Math.min(0.99, wash) : line * 0.99;
+    this.idleBrush = !line;
+  }
+
+  /** Milieu de la page, dans le monde. */
+  pageAt(out: THREE.Vector3) {
+    return this.page.getWorldPosition(out);
   }
 
   startWork(piece: THREE.Mesh | null) {
@@ -561,7 +589,7 @@ export class Player {
       this.notebook.position.set(0.12, -0.3, 0.02);
       this.notebook.rotation.set(1.25, 0, 0);
     }
-    this.brush.visible = resting && out > 0.6 && this.page.visible && this.painted < 1;
+    this.brush.visible = resting && out > 0.6 && this.page.visible && this.painted < 1 && !this.idleBrush;
     if (!resting) return;
     this.notebook.position.set(-0.04, lerp(0.3, 0.6, out), 0.46);
     this.notebook.rotation.set(-0.9, 0.08, 0, 'YXZ');

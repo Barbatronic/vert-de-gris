@@ -34,7 +34,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Jouable entièrement à la souris : clic pour marcher, agir ou ouvrir la malle, avec contournement des obstacles et saut automatique.
 - La récolte complète les graines tenues en main ; sinon elle va dans la malle.
 - Malle du compagnon, dessinée au crayon et à l'aquarelle : une bulle de huit cases, plus un objet en main. On range, on prend, on pose au sol à la souris, au clavier ou à la manette.
-- Herbier : une plante inconnue est floue au survol ; le personnage la dessine pour la découvrir, la cueille pour voir ses couleurs, la cultive pour comprendre son usage. Six espèces, aux effets différents sur la lanterne et la terre.
+- Herbier : une plante inconnue est floue au survol. Une seule rencontre suffit : il s'assoit devant elle, la dessine, et la comprend. Cueillir ou cultiver n'apprend rien de plus. Six espèces, aux effets différents sur la lanterne et la terre.
 - Carnet de terrain : la clairière, l'herbier, le bestiaire et les liens.
 - S'asseoir : la caméra se pose sur l'épaule du personnage, face au paysage. On reste aussi longtemps qu'on veut, et il se tourne avec la vue. Quand elle est belle, on lui demande de la peindre : il garde la pose, et la caméra tourne librement autour de lui. Il lui faut quinze secondes. On voit l'aquarelle se faire sur son carnet : c'est elle qui indique l'avancement et la page s'ouvre quand il se relève. Il peint le paysage et note ce qu'il voit, sans chiffres ni explications. Le carnet a vingt pages, une par jour de jeu : plein, il faut en arracher une pour peindre encore, sauf la première. Chaque page garde l'état du jour où elle a été peinte.
 - Liens : un fil entre un animal et une plante n'est tracé que si le joueur l'a vu en étant assis. Il se rompt si la plante s'éteint.
@@ -118,7 +118,7 @@ Dehors, insectes et oiseaux bougent et fuient. Sur un gîte ou une mangeoire gar
 ## Le début
 
 1. **Réveil** : une page, « Se réveiller », et une tache d'encre qui laisse apparaître la scène. On est assis dans la main du géant, face au petit jardin. On regarde, on se lève : la caméra tourne et découvre le géant. On se promène librement, temps arrêté. Peu après, il remue et un signe flotte au-dessus de lui : on va lui parler.
-2. **Dessiner** : il demande la diodelle. On ne quitte pas le petit bout de terre, la malle s'y oppose. Devant la fleur, on choisit : la dessiner soi-même, à la main, ou laisser le personnage. Le même choix revient pour chaque plante, chaque arbre et chaque bête nouveaux.
+2. **Dessiner** : il demande la diodelle. On ne quitte pas le petit bout de terre, la malle s'y oppose. Devant une plante ou un arbre nouveau, le personnage s'assoit et sort son carnet. Aucune question n'est posée : si on ne fait rien, il dessine de lui-même, sous nos yeux, au crayon puis en couleur. Tant que la page n'est pas finie, un clic dessus (ou E) prend le crayon, et la main est à nous. Le reposer lui rend la page. Se relever avant la fin laisse la plante inconnue.
 3. **Montrer** : on revient vers lui, le dessin s'affiche, il répond.
 4. **Libre** : le temps se remet en marche.
 
@@ -148,7 +148,7 @@ F3, ou la case dans les options. Il montre l'état de la prairie, l'objet le plu
 
 ## L'herbier dit les effets
 
-Chaque fleur a trois lignes, toujours dans le même ordre : « Dehors » (dès le dessin), « Lanterne » (après une cueillette), « Sur une butte » (après une récolte au champ). Ce qu'on ignore encore est écrit en gris. Les arbres disent ce qu'ils apportent dès le dessin. Textes : `species.ts` et `trees.ts`.
+Chaque fleur a trois lignes, toujours dans le même ordre : « Dehors », « Lanterne », « Sur une butte ». Le dessin donne tout, d'un coup, comme pour les arbres. Textes : `species.ts` et `trees.ts`.
 
 ## Le monde : quatre géants, quatre biomes
 
@@ -173,7 +173,7 @@ Quand la clairière tient toute seule, le géant de la maison raconte les autres
 
 Chaque fleur a ses insectes, chaque arbre son oiseau (`bestiary.ts`). Les fruits mûrissent en un jour et demi. Trop hauts pour lui, ils tombent quand il secoue l'arbre (idée d'Adrien), et on les ramasse au sol : on les plante, ou on les met dans une mangeoire pour appeler l'oiseau de cet arbre.
 
-Trois buissons à baies, à sa hauteur : framboulonnier, myrtivetier (à l'ombre d'un arbre) et soudemûrier (au bord du vert). On cueille trois baies sans arracher le buisson, et elles reviennent en moins d'un jour. Trois usages, choisis par Adrien : leur jus remplit un nouveau godet de la boîte de couleurs, elles attirent des oiseaux et le hérivis, et trois buissons serrés font une haie qui coupe le vent sec et garde la terre vivante. Trop grands pour une butte.
+Trois buissons à baies, à sa hauteur : framboulonnier, myrtivetier (à l'ombre d'un arbre) et soudemûrier (au bord du vert). On cueille trois baies sans arracher le buisson, et elles reviennent en moins d'un jour. Trois usages, choisis par Adrien : leur jus remplit un nouveau godet de la boîte de couleurs (il faut en avoir cueilli : `jus` dans la partie), elles attirent des oiseaux et le hérivis, et trois buissons serrés font une haie qui coupe le vent sec et garde la terre vivante. Trop grands pour une butte.
 
 Une mare par biome. Celle de la maison est en eau ; les autres se remplissent quand le vert revient autour. Grenrouilles et carpistons viennent avec les insectes, et en mangent ; les oiseaux aussi. Plus il y a d'insectes, plus il vient de bêtes pour les manger. Le hérivis sort le soir sous les arbres.
 

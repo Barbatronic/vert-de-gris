@@ -65,6 +65,10 @@ export interface Target {
   light: boolean;
   /** Travail long, qu'on ne lance jamais d'un simple appui au clavier. */
   slow?: boolean;
+  /** Second geste au même endroit : au clavier, il faut garder E appuyé. */
+  second?: boolean;
+  /** Distance où il s'arrête en venant, quand il faut du recul pour bien voir. */
+  stand?: number;
   run: () => void;
 }
 
@@ -74,16 +78,18 @@ export type Section = 'clairiere' | 'herbier' | 'bestiaire' | 'liens' | 'croquis
 export interface Talk { who: string; lines: readonly string[]; /** Dessin montré pendant les premières phrases. */ image?: string; giant: boolean; /** Quel géant parle ; sans précision, celui de la maison. */ from?: string; skippable?: boolean; /** Autre chose à faire que « Suivant ». */ choice?: { label: string; run: () => void }; /** Une vraie décision : deux boutons, et on ne ferme pas d'un clic à côté. Ici, le bouton qui renonce. */ refuse?: string; /** Ce que la caméra regarde de près. */ focus?: THREE.Vector3; done?: () => void }
 /** Page blanche ouverte : une plante à dessiner, ou ce qu'on veut. */
 export interface Desk { subject?: Subject; /** Dessin demandé par le géant. */ asked?: boolean; /** Plante qu'on vient de découvrir. */ found?: boolean }
-/** Une plante inconnue : le joueur la dessine, ou laisse faire le personnage. */
-export interface Ask { byHand: () => void; byHim: () => void }
-export interface NotebookView { /** On choisit un croquis à montrer au géant. */ show?: boolean; section?: Section; species?: Species; tree?: Tree; animal?: Animal; /** Il faut arracher une page. */ full?: boolean; fresh?: 'dessin' | 'couleur' | 'usage' | 'paysage' }
+/** Assis devant une inconnue : il regarde, puis la page se remplit. Tant qu'elle n'est pas finie, on peut prendre le crayon. */
+interface Sitting { kind: Species | Tree; asked: boolean; heading: number; phase: 'regarde' | 'dessine' | 'bureau' | 'lit'; time: number }
+export interface NotebookView { /** On choisit un croquis à montrer au géant. */ show?: boolean; section?: Section; species?: Species; tree?: Tree; animal?: Animal; /** Il faut arracher une page. */ full?: boolean; fresh?: 'dessin' | 'paysage' }
 /** Regard à travers un verre. Longue-vue : on vise où l'on veut. Loupe : on tourne autour de `at`. */
 export interface Look { tool: 'longuevue' | 'loupe'; at: THREE.Vector3; yaw: number; pitch: number; /** 0 large, 1 tout près. */ zoom: number; /** Bête au milieu du verre. */ subject: Creature | null; /** Loupe : bête suivie, plutôt qu'un gîte. */ fixed: boolean; age: number }
 interface Flight { mesh: THREE.Object3D; from: THREE.Vector3; to: () => THREE.Vector3; age: number; done: () => void }
 
 export const REACH = 1.55;
 /** Temps passé à dessiner une plante, en secondes. */
-const SKETCH_SECONDS = 3.2, TREE_SECONDS = 5;
+const SKETCH_SECONDS = 3.2;
+/** Rencontre d'une plante : il regarde, trace au crayon, puis met la couleur. */
+const LOOK_SECONDS = 2.6, LINE_SECONDS = 5, WASH_SECONDS = 3.6;
 /** Temps assis avant que la page de paysage soit finie. */
 const SURVEY_SECONDS = 15, SETTLE_SECONDS = 1.3;
 /** Heures où la ronce-voile rétracte ses épines. */
@@ -138,8 +144,6 @@ export class Gameplay {
   talk: Talk | null = null;
   /** Feuille de dessin ouverte. */
   desk: Desk | null = null;
-  /** Qui dessine ? On attend la réponse. */
-  ask: Ask | null = null;
   /** Faux tant que l'écran de départ couvre la scène. */
   awake = true;
   /** Le géant s'est réveillé à son tour. */
@@ -186,6 +190,9 @@ export class Gameplay {
   private refusals = 0;
   private sat = 0;
   /** Plante en train d'être dessinée ; `clarity` va de 0 à 1. */
+  private session: Sitting | null = null;
+  /** Les deux états d'une planche : au crayon, puis en couleur. */
+  plates: (kind: Species | Tree) => { pencil: string; color: string } = () => ({ pencil: '', color: '' });
   study: { at: THREE.Vector3; clarity: number; /** Trop grand pour s'en approcher. */ wide?: boolean } | null = null;
   /** Objet survolé à la souris : ses particules s'avivent. */
   hovered: THREE.Vector3 | null = null;
@@ -522,24 +529,13 @@ export class Gameplay {
     this.audio.page();
   }
 
-  /** Demande qui dessine. Sans feuille libre, c'est forcément le personnage. */
-  private offerPencil(ask: Ask) {
-    if (this.progress.croquis.length >= SHEETS) ask.byHim();
-    else this.ask = ask;
-  }
-
-  /** Réponse à « Qui dessine ? », ou null pour renoncer. */
-  answer(who: 'byHand' | 'byHim' | null) {
-    const { ask } = this;
-    this.ask = null;
-    if (ask && who) ask[who]();
-  }
-
   /** Finalement, c'est le personnage qui dessine. */
   leaveDesk() {
     const { desk } = this;
     this.desk = null;
-    if (desk?.subject && (desk.asked || desk.found)) this.record(desk.subject, desk.asked);
+    // Finalement, c'est lui qui dessine, sous nos yeux.
+    if (this.session) Object.assign(this.session, { phase: 'dessine', time: 0 });
+    else if (desk?.subject && (desk.asked || desk.found)) this.record(desk.subject, desk.asked);
   }
 
   /** La plante entre dans l'herbier, avec la planche du personnage ou le dessin du joueur. */
@@ -553,21 +549,86 @@ export class Gameplay {
     if (isTree(kind)) {
       if (!progress.arbres.includes(kind)) progress.arbres.push(kind);
     } else if (asked) {
-      progress.herbier[kind] = Math.max(1, progress.herbier[kind]) as 1;
+      discover(progress, kind);
       progress.intro = 'montrer';
     } else discover(progress, kind);
     this.audio.pick(1);
     this.audio.page();
-    this.notebook = isTree(kind) ? { section: 'herbier', tree: kind, fresh: 'dessin' } : { section: 'herbier', species: kind, fresh: 'dessin' };
+    if (this.session) this.session.phase = 'lit';
+    this.notebook = { section: 'herbier', ...(isTree(kind) ? { tree: kind } : { species: kind }) };
   }
 
-  /** S'agenouille devant la plante ; le flou se lève à mesure. */
-  private kneel(at: THREE.Vector3, seconds: number, wide: boolean, done: () => void) {
-    this.study = { at, clarity: 0, ...(wide ? { wide } : {}) };
-    this.player.sketch(at, seconds, () => {
-      this.study = null;
-      done();
-    });
+  /**
+   * Première rencontre : il s'assoit devant la plante et sort son carnet, page blanche.
+   * Il se met à dessiner de lui-même ; si l'on prend le crayon, la page s'ouvre et la main est à nous.
+   * Puis on lit, et il se relève.
+   */
+  private observe(kind: Species | Tree, at: THREE.Vector3, asked = false) {
+    const { player } = this, p = player.position, wide = isTree(kind);
+    const dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz) || 1;
+    // Là où il s'est arrêté, sans avoir le nez dessus, ni être dans un rocher.
+    const far = wide ? clamp(d, 3.6, 7.5) : isBush(kind) ? clamp(d, 1.7, 2.1) : clamp(d, 1.25, 1.7);
+    const spot = new THREE.Vector3(at.x + (dx / d) * far, 0, at.z + (dz / d) * far);
+    this.world.resolve(spot, 0.3);
+    spot.y = this.world.groundAt(spot.x, spot.z);
+    const heading = Math.atan2(at.x - spot.x, at.z - spot.z);
+    player.sit(heading);
+    player.perch = spot;
+    player.painting = true;
+    this.brushwork = null;
+    this.sat = 0;
+    this.session = { kind, asked, heading, phase: 'regarde', time: 0 };
+    this.study = { at, clarity: 0, wide: true };
+    this.audio.page();
+  }
+
+  /** Où en est la rencontre. S'il se lève avant la fin, la plante reste inconnue. */
+  private meet(dt: number, time: number) {
+    const s = this.session;
+    if (!s) return;
+    if (!this.player.sitting) return this.rise();
+    s.time += dt;
+    this.sat += dt;
+    const sketch = this.plates(s.kind), draw = (line: number, wash: number) => this.player.showSketch(sketch.pencil, sketch.color, line, wash);
+    if (s.phase === 'regarde') {
+      draw(0, 0);
+      if (s.time < LOOK_SECONDS) return;
+      Object.assign(s, { phase: 'dessine', time: 0 });
+    } else if (s.phase === 'dessine') {
+      const line = clamp(s.time / LINE_SECONDS), wash = clamp((s.time - LINE_SECONDS) / WASH_SECONDS);
+      draw(line, wash);
+      if (wash < 1 && time > this.nextScratch) {
+        this.nextScratch = time + 0.12 + Math.random() * (line < 1 ? 0.3 : 0.7);
+        this.audio.scratch();
+      }
+      if (s.time < LINE_SECONDS + WASH_SECONDS + 1.1) return;
+      this.progress.learned++;
+      this.record(s.kind, s.asked);
+    } else if (s.phase === 'lit' && !this.reading) this.rise();
+  }
+
+  /** Il range son carnet et se relève. */
+  private rise() {
+    this.session = null;
+    this.study = null;
+    this.player.sitting = false;
+    this.player.painting = false;
+    this.player.showSketch(null);
+  }
+
+  /** La page est sur ses genoux et le crayon à portée : on peut encore dessiner soi-même. */
+  get pencilFree(): boolean {
+    const s = this.session;
+    return !!s && !this.reading && (s.phase === 'regarde' || s.phase === 'dessine') && this.sat > 0.6 && this.progress.croquis.length < SHEETS;
+  }
+
+  /** Prend le crayon : la page s'ouvre, blanche. */
+  takePencil() {
+    const s = this.session;
+    if (!s || !this.pencilFree) return;
+    s.phase = 'bureau';
+    this.player.showSketch(this.plates(s.kind).pencil);
+    this.openDesk({ subject: s.kind, ...(s.asked ? { asked: true } : { found: true }) });
   }
 
   /** Le dessin est fini : il rejoint le carnet. */
@@ -577,8 +638,9 @@ export class Gameplay {
     if (!desk || !keepCroquis(progress, { id, day: progress.day, ...(desk.subject ? { subject: desk.subject } : {}) })) return;
     this.audio.pick(1);
     if (desk.asked) {
-      progress.herbier.lueur = Math.max(1, progress.herbier.lueur) as 1;
+      discover(progress, 'lueur');
       progress.intro = 'montrer';
+      if (this.session) this.session.phase = 'lit';
     } else if (desk.found && desk.subject) this.record(desk.subject);
     else this.openNotebook({ section: 'croquis', fresh: 'dessin' });
   }
@@ -602,6 +664,7 @@ export class Gameplay {
 
   act() {
     if (this.scope) return this.scope.subject && this.progress.bestiaire[this.scope.subject.kind] !== 2 ? this.drawThrough() : this.closeScope();
+    if (this.session) return this.takePencil();
     if (this.frozen && this.player.sitting) return this.sit();
     if (this.seated === 'regarde') return this.paint();
     if (this.seated === 'fini') return this.sit();
@@ -630,7 +693,7 @@ export class Gameplay {
 
   /** Le jeu attend : malle ou carnet ouverts. */
   get reading() {
-    return this.bagOpen || !!this.notebook || !!this.talk || !!this.desk || !!this.ask;
+    return this.bagOpen || !!this.notebook || !!this.talk || !!this.desk;
   }
 
   openNotebook(view: NotebookView = {}) {
@@ -654,9 +717,20 @@ export class Gameplay {
     }
   }
 
+  /** Direction de la plante qu'il découvre, ou null. */
+  get facing(): number | null {
+    return this.session?.heading ?? null;
+  }
+
+  /** Un arbre se dessine la tête levée. */
+  get looksUp(): boolean {
+    return !!this.session && isTree(this.session.kind);
+  }
+
   /** Assis, il regarde, puis il peint si on le lui demande, puis la page attend. */
-  get seated(): 'debout' | 'regarde' | 'bricole' | 'peint' | 'fini' | 'repose' {
+  get seated(): 'debout' | 'regarde' | 'bricole' | 'peint' | 'fini' | 'repose' | 'rencontre' {
     if (!this.player.sitting) return 'debout';
+    if (this.session) return 'rencontre';
     if (this.restLeft > 0) return 'repose';
     if (this.work) return 'bricole';
     return this.pageReady ? 'fini' : this.brushwork === null ? 'regarde' : 'peint';
@@ -702,6 +776,7 @@ export class Gameplay {
 
   /** Sort le carnet : à partir de là, le personnage ne bouge plus. */
   paint() {
+    if (this.session) return this.takePencil();
     if (this.seated !== 'regarde' || this.sat < 0.6 || this.frozen) return;
     // Plus une page blanche : il faut d'abord en sacrifier une.
     if (this.paper === 'plein') return this.openNotebook({ section: 'clairiere', full: true });
@@ -889,7 +964,7 @@ export class Gameplay {
     if (progress.asleep || this.frozen) return;
     if (progress.lamp < 0.35 && this.dry < 0.5) this.advise('lampe');
     else if (fieldHealth(progress) < 0.55) this.advise('terre');
-    else if (SPECIES_NAMES.some((s) => !isMushroom(s) && progress.herbier[s] >= 2 && this.wildLeft(s) === 0)) this.advise('eteinte');
+    else if (SPECIES_NAMES.some((s) => !isMushroom(s) && progress.herbier[s] && this.wildLeft(s) === 0)) this.advise('eteinte');
   }
 
   wildLeft(kind: Species | Tree) {
@@ -901,30 +976,18 @@ export class Gameplay {
   }
 
   /** Plante, arbre ou diodelle du géant : on choisit qui dessine, puis on s'approche. */
-  private observe(kind: Species | Tree, at: THREE.Vector3, asked = false) {
-    const wide = isTree(kind);
-    this.offerPencil({
-      byHand: () => this.kneel(at, 2, wide, () => this.openDesk({ subject: kind, ...(asked ? { asked } : { found: true }) })),
-      byHim: () => this.kneel(at, wide ? TREE_SECONDS : SKETCH_SECONDS, wide, () => {
-        this.progress.learned++;
-        this.record(kind, asked);
-      }),
-    });
-  }
-
   private pick(plant: Wild) {
-    const species = plant.kind as Species, first = this.progress.herbier[species] < 2, at = this.spotOf(plant).clone();
+    const species = plant.kind as Species, at = this.spotOf(plant).clone();
     const picked = pickPlant(this.progress, plant, this.freeHand(species));
     if (!picked) return this.refuse();
     this.audio.pluck();
     this.bareEarth(at);
     this.sendSeeds(SPECIES[species].seed, at, picked.seeds, picked.inHand);
-    if (first) this.showSoon({ section: 'herbier', species, fresh: 'couleur' });
   }
 
   /** Il cueille à pleine main ; le buisson reste, un peu secoué. */
   private pickBush(plant: Wild) {
-    const species = plant.kind as Species, first = this.progress.herbier[species] < 2, at = this.spotOf(plant).clone();
+    const species = plant.kind as Species, at = this.spotOf(plant).clone();
     const picked = pickBerries(this.progress, plant);
     if (!picked) return this.refuse();
     this.stale = true;
@@ -932,8 +995,7 @@ export class Gameplay {
     this.audio.rustle(0.3);
     atmosphere.uShake.value.set(plant.x, plant.z, 0.4, 0);
     this.sendSeeds(SPECIES[species].seed, at, picked.seeds, picked.inHand);
-    if (first) this.showSoon({ section: 'herbier', species, fresh: 'couleur' });
-    else this.advise('baie');
+    this.advise('baie');
   }
 
   private pull(plant: Wild) {
@@ -1445,13 +1507,8 @@ export class Gameplay {
       if (sad) this.advise('soif');
     }
     if (time > 75 && this.dry < 0.2) this.advise('loin');
-    if (progress.herbier.lueur >= 3 && this.sowing) this.advise('semer');
+    if (progress.herbier.lueur && progress.learned > 12 && this.sowing) this.advise('semer');
     if (countOf(progress.bag, 'branche') >= 2 && !progress.asleep) this.advise('houe');
-  }
-
-  /** Laisse la graine s'envoler avant d'ouvrir la page. */
-  private showSoon(view: NotebookView) {
-    setTimeout(() => !this.reading && this.openNotebook(view), 900);
   }
 
   /** Au pied du géant ou sous la voile : le grand coffre est à portée de main. */
@@ -1506,12 +1563,7 @@ export class Gameplay {
       });
     };
     if (this.progress.bestiaire[animal] === 2) return look(SKETCH_SECONDS, () => this.audio.pick(1));
-    // Le temps de répondre, la bête reste là.
-    this.detain(creature, 45);
-    this.offerPencil({
-      byHand: () => look(2, () => this.openDesk({ subject: animal, found: true })),
-      byHim: () => look(SKETCH_SECONDS, () => this.record(animal)),
-    });
+    look(SKETCH_SECONDS, () => this.record(animal));
   }
 
   /** Garde une bête sur place, le temps de la regarder. */
@@ -1548,17 +1600,8 @@ export class Gameplay {
   drawThrough() {
     const { scope } = this, c = scope?.subject;
     if (!scope || !c || this.progress.bestiaire[c.kind] === 2) return;
-    this.detain(c, 60);
-    this.offerPencil({
-      byHand: () => {
-        this.scope = null;
-        this.openDesk({ subject: c.kind, found: true });
-      },
-      byHim: () => {
-        this.scope = null;
-        this.record(c.kind);
-      },
-    });
+    this.scope = null;
+    this.record(c.kind);
   }
 
   /** Suit le regard : qui est au milieu du verre ? */
@@ -1697,8 +1740,20 @@ export class Gameplay {
     this.puffs.emit(at.clone().setY(at.y + 0.8), '#c9a878', 3, { size: 0.04, spread: 0.8, up: 0.6, gravity: 3 });
   }
 
-  /** Clavier : E gardé appuyé près d'une mangeoire ou d'un gîte. */
+  /** Un second geste attend-il ici ? E n'agit alors qu'une fois relâché, pour laisser le temps de choisir. */
+  get torn(): boolean {
+    return !!this.target && !this.reading && !!this.second();
+  }
+
+  private second() {
+    const p = this.player.position;
+    return this.targets().find((t) => t.second && Math.hypot(t.at.x - p.x, t.at.z - p.z) - t.extra < REACH);
+  }
+
+  /** Clavier : E gardé appuyé, près d'une mangeoire, d'un gîte ou d'un arbre chargé de fruits. */
   pry() {
+    const other = this.player.sitting ? undefined : this.second();
+    if (other) return this.perform(other);
     const p = this.player.position, target = this.targets().find((t) => t.slow && Math.hypot(t.at.x - p.x, t.at.z - p.z) < REACH);
     if (target && !this.player.busy) target.run();
   }
@@ -1974,7 +2029,7 @@ export class Gameplay {
 
     if (this.study) {
       this.study.clarity = Math.min(1, this.study.clarity + dt / SKETCH_SECONDS);
-      if (time > this.nextScratch) {
+      if (!this.session && time > this.nextScratch) {
         this.nextScratch = time + 0.13 + Math.random() * 0.22;
         this.audio.scratch();
       }
@@ -2029,7 +2084,8 @@ export class Gameplay {
     this.forestLife.update(dt, time, this.woodAround(time), threat);
     this.dowse(time);
     this.birds.update(dt, time, larder, threat, perches, progress.eco.birds + (perches.length ? 1 : 0));
-    this.watch(dt, time);
+    this.meet(dt, time);
+    if (!this.session) this.watch(dt, time);
     this.chatter(dt);
     this.beds.forEach((view, i) => {
       const bed = progress.beds[i];
@@ -2143,7 +2199,7 @@ export class Gameplay {
       // Il est toujours dans nos pattes : au clavier, on ne le nourrit que s'il en a besoin.
       if (target.key === 'nourrir' && this.progress.lamp > 0.4) continue;
       if (target.key === 'geant' && !this.calling) continue;
-      if (target.slow) continue;
+      if (target.slow || target.second) continue;
       const d = Math.hypot(target.at.x - p.x, target.at.z - p.z) - target.extra;
       if (d < nearest && target.ready()) {
         nearest = d;
@@ -2185,7 +2241,6 @@ export class Gameplay {
     this.beds.forEach((view, i) => {
       const bed = progress.beds[i];
       if (isRipe(bed)) offer(`butte-${i}`, view.at, () => {
-        const first = bed.species && progress.herbier[bed.species] < 3;
         const crop = harvest(progress, i, this.freeHand(bed.species!));
         if (crop) {
           this.audio.pluck();
@@ -2194,7 +2249,6 @@ export class Gameplay {
             this.layDown({ item: crop.item, count: crop.spilled });
             if (!progress.asleep) this.refuse();
           }
-          if (first) this.showSoon({ section: 'herbier', species: crop.species, fresh: 'usage' });
         }
         this.puffs.emit(view.at, '#7a5c40', 6);
       }, { lift: 0.3, light: infoOf(bed.species!).light > 0, label: `Récolter : ${SPECIES[bed.species!].name.toLowerCase()}` });
@@ -2276,12 +2330,12 @@ export class Gameplay {
         if (w.g < 0.35) continue;
         const known = progress.arbres.includes(kind), left = branchesLeft(w, progress.rules), extra = 0.42 * w.g + 0.1;
         const name = w.dead ? 'arbre mort' : TREES[kind].name.toLowerCase();
-        if (!known && !w.dead && w.g >= 0.6) offer(key, at, () => this.observe(kind, at.clone().setY(at.y + 1.5)), { extra, lift: 1.5, handsFree: true, unknown: true, grab: 1.2, label: 'Dessiner cet arbre' });
+        if (!known && !w.dead && w.g >= 0.6) offer(key, at, () => this.observe(kind, at.clone().setY(at.y + 1.5)), { extra, stand: 7.2, lift: 1.5, handsFree: true, unknown: true, grab: 1.2, label: "S'asseoir et dessiner cet arbre" });
         else if ((w.fruit ?? 0) >= 1 && !w.dead) {
-          // Des fruits mûrs : on vise le tronc ou le feuillage, c'est le même geste. Les branches attendront.
+          // Deux gestes : là-haut, on fait tomber les fruits ; au tronc, on casse une branche.
           const label = `Secouer l'arbre (${ITEMS[TREES[kind].fruit].name.toLowerCase()} × ${FRUITS})`;
-          offer(`fruit-${w.id}`, at, () => this.shakeTree(w), { extra, lift: 1.3, grab: 1.4, label });
-          offer(`cime-${w.id}`, at, () => this.shakeTree(w), { extra, lift: 3.3, grab: 2.1, label });
+          offer(`cime-${w.id}`, at, () => this.shakeTree(w), { extra, lift: 3.2, grab: 2.1, label });
+          if (left > 0) offer(key, at, () => this.snap(w), { extra, lift: 1.1, grab: 1.1, takes: true, second: true, label: `casser une branche (${name}, encore ${left})` });
         }
         else if (left > 0) offer(key, at, () => this.snap(w), { extra, lift: 1.5, grab: 1.1, takes: true, label: w.dead && left === 1 ? 'casser la dernière branche : il va tomber' : `casser une branche (${name}, encore ${left})` });
         else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 1.5, grab: 0.9, label: w.dead ? 'Arbre mort' : w.g < 0.6 ? `Jeune ${name}` : `${TREES[kind].name} : plus rien à prendre` });
@@ -2289,7 +2343,7 @@ export class Gameplay {
         // Un buisson se reconnaît tôt ; une fleur, seulement quand elle est presque ouverte.
         const enough = isBush(kind) ? 0.3 : 0.7;
         if (w.g <= enough) offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.3, grab: 0.6, label: 'Une jeune pousse que je ne connais pas. Trop petite pour la dessiner' });
-        else offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: 'Dessiner cette plante' });
+        else offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: "S'asseoir et dessiner cette plante" });
       } else if (isBush(kind)) {
         const { name } = SPECIES[kind], berry = ITEMS[SPECIES[kind].seed].name.toLowerCase();
         if (ripe(w) && (w.fruit ?? 0) >= 1) offer(key, at, () => this.pickBush(w), { lift: 0.55, extra: 0.4, grab: 1.2, takes: true, label: `cueillir des baies (${berry} × ${BERRIES})` });

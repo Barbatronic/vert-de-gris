@@ -16,7 +16,7 @@ describe('notes de terrain', () => {
     const p = newProgress();
     put(p, 'songe', 0);
     expect(writeNotes(p, scene, null).join(' ')).not.toContain('bleu');
-    p.herbier.songe = 2;
+    p.herbier.songe = 1;
     expect(writeNotes(p, scene, null)[0]).toContain('bleu');
   });
 
@@ -31,7 +31,7 @@ describe('notes de terrain', () => {
     put(p, 'lueur', 5);
     const before = surveyOf(p);
     put(p, 'lueur', 1);
-    p.herbier.lueur = 2;
+    p.herbier.lueur = 1;
     for (const bed of p.beds) bed.soil = 0;
     const notes = writeNotes(p, scene, before);
     expect(notes[0]).toContain('il manque des couleurs');

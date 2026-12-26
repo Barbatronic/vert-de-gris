@@ -6,7 +6,6 @@ import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
 import { journal } from './journal';
 import { Waking } from './waking';
-import { Pencil } from './pencil';
 import { Dialogue } from './dialogue';
 import { picturesOf } from './gameplay/intro';
 import { Notebook } from './notebook';
@@ -32,7 +31,6 @@ export class Ui {
   private desk: DrawingDesk;
   private dialogue: Dialogue;
   private waking: Waking;
-  private pencil: Pencil;
   private speech = $('speech');
   private seat = $('seat');
   private seatState = '';
@@ -55,7 +53,6 @@ export class Ui {
     this.desk = new DrawingDesk(game);
     this.debug = new Debug(game);
     this.scope = new Scope(game);
-    this.pencil = new Pencil(game);
     this.dialogue = new Dialogue(game);
     // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
     const logo = (bare: boolean) => void document.fonts.load('700 104px Caveat').finally(() => {
@@ -245,7 +242,6 @@ export class Ui {
     this.bubble.update(dt);
     this.debug.update(dt);
     this.dialogue.update(dt);
-    this.pencil.update();
     this.desk.update();
     this.notebook.update(dt);
     this.showSpeech();
@@ -293,19 +289,20 @@ export class Ui {
     this.pointed = { x, y };
     this.seatState = state;
     this.calm = stirred ? 0 : this.calm + dt;
-    const on = (state === 'regarde' || state === 'fini' || state === 'repose') && !gameplay.reading && this.calm < 5;
+    const on = ((state === 'rencontre' && gameplay.pencilFree) || state === 'regarde' || state === 'fini' || state === 'repose') && !gameplay.reading && this.calm < 5;
     this.seat.classList.toggle('on', on);
     this.seat.inert = !on;
     this.seat.classList.toggle('done', state === 'fini');
     if (state !== 'regarde') this.choosing = false;
-    $('seat-paint').hidden = $('seat-bag').hidden = state !== 'regarde' || this.choosing || gameplay.frozen;
+    $('seat-bag').hidden = state !== 'regarde' || this.choosing || gameplay.frozen;
+    $('seat-paint').hidden = state !== 'rencontre' && $('seat-bag').hidden;
     $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || !gameplay.home || gameplay.asleep || this.choosing;
     $('seat-rest').hidden = state !== 'regarde' || !gameplay.home || gameplay.frozen;
     $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
     for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;
     $('seat-rise').hidden = this.choosing;
     $('rest-turn').textContent = this.untilTurn().label;
-    this.seat.querySelector('#seat-paint span')!.textContent = { libre: 'Dessiner ce que je vois', refaire: 'Repeindre la page du jour', plein: 'Carnet plein : arracher une page' }[gameplay.paper];
+    this.seat.querySelector('#seat-paint span')!.textContent = state === 'rencontre' ? 'Prendre le crayon' : { libre: 'Dessiner ce que je vois', refaire: 'Repeindre la page du jour', plein: 'Carnet plein : arracher une page' }[gameplay.paper];
     this.seat.querySelector('#seat-rise span')!.textContent = state === 'fini' ? 'Se relever et voir la page' : state === 'repose' ? "S'arrêter là" : 'Se relever';
     const keys = this.seat.querySelectorAll('kbd');
     keys[0].textContent = input.usingPad ? 'X' : 'E';

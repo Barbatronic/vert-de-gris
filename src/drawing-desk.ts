@@ -119,7 +119,7 @@ export class DrawingDesk {
     // Un godet vide pour chaque jus qui reste à trouver.
     for (const cup of this.layer.querySelectorAll<HTMLButtonElement>('[data-bush]')) {
       const bush = cup.dataset.bush as (typeof BUSHES)[number];
-      cup.disabled = this.game.gameplay.progress.herbier[bush] < 2;
+      cup.disabled = !this.game.gameplay.progress.jus.includes(bush);
       cup.title = cup.disabled ? 'Un godet vide' : `Jus de ${ITEMS[SPECIES[bush].seed].name.toLowerCase()}`;
       cup.setAttribute('aria-label', cup.title);
     }
@@ -150,9 +150,9 @@ export class DrawingDesk {
     $('desk-close').textContent = this.quit;
   }
 
-  /** Devant une plante nouvelle, renoncer, c'est laisser faire le personnage. */
+  /** Devant une plante nouvelle, le crayon reposé, il dessine de lui-même. */
   private get quit() {
-    return this.desk?.asked || this.desk?.found ? 'Lui laisser' : 'Fermer';
+    return this.desk?.asked || this.desk?.found ? 'Poser le crayon' : 'Fermer';
   }
 
   private back() {

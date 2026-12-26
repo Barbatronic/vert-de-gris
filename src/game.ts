@@ -63,11 +63,14 @@ export class Game {
   private wasSitting = false;
   private posing = false;
   private pose = 0;
+  /** De combien la vue plonge vers la page, par radian tourné. */
+  private dip = 0.32;
   private nudge = 0;
   private around = 0;
   private stepBack = 0;
   private spy = 0;
   private prying = 0;
+  private torn = false;
   /** Dernier regard dans un verre : la caméra s'en éloigne doucement quand on le range. */
   private glass = { eye: new THREE.Vector3(), to: new THREE.Vector3(), fov: 24 };
   /** Cadrage du géant, de 0 à 1. */
@@ -107,6 +110,7 @@ export class Game {
     this.player = new Player(this.world);
     this.companion = new Companion(this.world);
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
+    this.gameplay.plates = (kind) => this.drawPlant(kind);
     this.scene.add(this.world.group, this.player.group, this.companion.group, this.gameplay.group);
     this.mouse = new MousePlay(this.world, this.player, this.companion, this.gameplay, this.camera);
     this.clicks = data.settings.clicks ?? (data.settings.split ? 'deux' : 'un');
@@ -253,13 +257,24 @@ export class Game {
     this.gameplay.update(dt, this.time, this.hour);
     // E gardé appuyé : démonter ce qu'on a posé, jamais par mégarde.
     this.prying = !sorting && input.isHeld('act') ? this.prying + dt : 0;
-    if (this.prying > 0.7 && this.prying - dt <= 0.7) this.gameplay.pry();
+    if (this.prying > 0.7 && this.prying - dt <= 0.7) {
+      this.torn = false;
+      this.gameplay.pry();
+    }
+    // Deux gestes possibles : bref, il se fait en relâchant ; gardé, c'est l'autre.
+    if (this.torn && !input.isHeld('act')) {
+      this.torn = false;
+      this.gameplay.act();
+    }
     if (scope && !this.gameplay.reading) {
       if (input.take('act')) this.gameplay.act();
       if (input.take('sit') || input.take('menu') || input.take('bag')) this.gameplay.closeScope();
     }
     if (!sorting) {
-      if (input.take('act')) this.gameplay.act();
+      if (input.take('act')) {
+        if (this.gameplay.torn && input.isHeld('act')) this.torn = true;
+        else this.gameplay.act();
+      }
       if (input.take('bag')) this.gameplay.openBag();
       if (input.take('book')) this.gameplay.openNotebook();
       if (input.take('sit')) this.gameplay.sit(orbit.turn + Math.PI);
@@ -424,11 +439,15 @@ export class Game {
   private contemplate(dt: number) {
     const { player, companion, orbit, input } = this, sitting = player.sitting && !this.gameplay.cinema, { scope } = this.gameplay;
     this.rest = damp(this.rest, sitting ? 1 : 0, sitting ? 1.7 : 2.6, dt);
-    const { seated } = this.gameplay, posing = seated === 'peint' || seated === 'fini' || seated === 'bricole';
+    const { seated, facing } = this.gameplay, posing = facing !== null || seated === 'peint' || seated === 'fini' || seated === 'bricole';
     if (posing && !this.posing) {
       // La caméra s'écarte d'elle-même pour montrer la page ; la souris garde la main.
-      this.pose = orbit.turn + Math.PI;
-      this.nudge = 0.72;
+      this.pose = facing ?? orbit.turn + Math.PI;
+      // Devant une plante, la vue vient d'abord se placer derrière lui.
+      const gap = this.pose - Math.PI - orbit.turn;
+      const up = this.gameplay.looksUp, aside = up ? 0.46 : facing === null ? 0.72 : 1;
+      this.nudge = aside + Math.atan2(Math.sin(gap), Math.cos(gap));
+      this.dip = (facing === null ? 0.23 : up ? 0.14 : 0.3) / (Math.abs(this.nudge) < 0.1 ? 0.1 : this.nudge);
     }
     this.posing = posing;
     this.around = damp(this.around, posing ? 1 : 0, 1.8, dt);
@@ -436,7 +455,7 @@ export class Game {
       const step = this.nudge * (1 - Math.exp(-1.8 * dt));
       this.nudge -= step;
       orbit.turn += step;
-      this.lift -= step * 0.32;
+      this.lift -= step * this.dip;
     }
     const view = orbit.turn + Math.PI, gaze = posing ? this.pose : view;
     if (sitting) {
