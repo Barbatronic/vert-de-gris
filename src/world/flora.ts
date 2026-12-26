@@ -49,7 +49,7 @@ export class Flora {
         body.customDepthMaterial = leaves.customDepthMaterial = shadow;
         const thinned = thinOut(shape.leaves), farThin = new THREE.InstancedBufferAttribute(new Float32Array(TREES_MAX).fill(1), 1);
         thinned.setAttribute('aThin', farThin);
-        const far = many(thinned, foliage, TREES_MAX), fruits = many(cluster(FRUITS[kind]), soft, TREES_MAX);
+        const far = many(thinned, foliage, TREES_MAX), fruits = many(hang(FRUITS[kind], shape.leaves), soft, TREES_MAX);
         far.castShadow = fruits.castShadow = false;
         return { kind, body, leaves, thin, far, farThin, fruits };
       }
@@ -203,13 +203,29 @@ export class Flora {
 /** Fruits de chaque arbre : couleur, et proportions. */
 const FRUITS: Record<Tree, [string, number, number]> = { tolier: ['#c8642e', 1, 1], ambrier: ['#f0c23a', 0.85, 1.35], blancfut: ['#a9dbe2', 1.1, 0.8], veilleur: ['#8a5a86', 0.9, 1.3] };
 
-/** Une grappe de fruits pendus dans le bas du feuillage, bien visibles. */
-function cluster([color, wide, tall]: [string, number, number]) {
+/** Fruits par arbre : autant qu'on en cueille. */
+const HUNG = 2;
+
+/** Les fruits tiennent au bord du feuillage, à mi-hauteur : la caméra regarde d'en haut, dessous on ne les verrait pas. */
+function hang([color, wide, tall]: [string, number, number], leaves: THREE.BufferGeometry) {
+  const p = leaves.attributes.position as THREE.BufferAttribute, tufts: THREE.Vector3[] = [];
+  // Une feuille, ce sont six sommets ; son milieu est entre le premier et le troisième.
+  for (let k = 0; k < p.count; k += 6) tufts.push(new THREE.Vector3().fromBufferAttribute(p, k).add(AT.fromBufferAttribute(p, k + 2)).multiplyScalar(0.5));
+  const heights = tufts.map((t) => t.y).sort((a, b) => a - b), at = (share: number) => heights[Math.floor(heights.length * share)];
+  const low = at(0.12), high = at(0.5), out = (t: THREE.Vector3) => Math.hypot(t.x, t.z);
+  const spots = tufts.filter((t) => t.y > low && t.y < high).map((t) => {
+    // Au moins quelques feuilles autour pour le porter, et presque aucune plus à l'extérieur pour le cacher.
+    const close = tufts.filter((o) => o !== t && o.distanceTo(t) < 0.5), over = close.filter((o) => out(o) > out(t) + 0.08 || o.y > t.y + 0.3).length;
+    return { t, score: Math.min(close.length, 4) * 1.5 - over * 1.4 + out(t) };
+  }).sort((a, b) => b.score - a.score);
+  const chosen: THREE.Vector3[] = [];
+  // De part et d'autre du tronc : il y en a toujours un qu'on voit.
+  for (const { t } of spots) if (chosen.length < HUNG && chosen.every((c) => c.x * t.x + c.z * t.z < -0.3 * out(c) * out(t))) chosen.push(t);
   const b = new MeshBuilder();
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.9 + 0.3, r = 0.95 + (i % 3) * 0.32, y = 2.35 + ((i * 5) % 4) * 0.22;
-    b.ball(0.15, color, { at: [Math.cos(a) * r, y, Math.sin(a) * r], scale: [wide, tall, wide] }, 0);
-    b.cylinder(0.012, 0.012, 0.34, 3, '#5b4531', { at: [Math.cos(a) * r, y + 0.28, Math.sin(a) * r] });
+  for (const { x, y, z } of chosen) {
+    const r = Math.hypot(x, z), ox = (x / r) * 0.1, oz = (z / r) * 0.1;
+    b.ball(0.2, color, { at: [x + ox, y - 0.1, z + oz], scale: [wide, tall, wide] }, 1);
+    b.tube([[x - ox * 2, y + 0.16, z - oz * 2], [x, y + 0.2, z], [x + ox, y + 0.05, z + oz]], 0.016, '#5b4531', 4, 4);
   }
   return b.build();
 }
