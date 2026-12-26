@@ -37,6 +37,11 @@ export interface Threat { at: THREE.Vector3; speed: number; calm: boolean; /** L
 /** Mangeoire garnie : les oiseaux s'y posent, plus nombreux et moins craintifs. */
 export interface Perch { index: number; species: Species; at: THREE.Vector3 }
 
+/** Gîte à insectes : ils s'y posent longtemps, presque sans bouger. `turn` : orientation du gîte. */
+export interface Home { at: THREE.Vector3; turn: number }
+/** Places sur le fagot, côté devant puis derrière : x, hauteur, sens. */
+const HOLES: readonly [number, number, number][] = [[-0.1, 0.7, 1], [0.11, 0.56, 1], [0.03, 0.62, -1], [-0.13, 0.52, -1]];
+
 const material = () => styledMaterial({ foliage: true, flutter: false, grain: 0.04 });
 
 // --- Papillons -------------------------------------------------------------
@@ -51,6 +56,9 @@ interface Insect extends Creature {
   on: Species | null;
   rest: number;
   errand: boolean;
+  /** Gîte où il se repose, et sa place dessus. */
+  home: number | null;
+  hole: number;
   afraid: number;
   landed: boolean;
   seed: number;
@@ -84,10 +92,11 @@ export class Butterflies {
     COLORS.forEach((color, i) => {
       const { group, wings } = createButterfly(color);
       group.position.set(i * 2 - 4, 2, i);
+      group.rotation.order = 'YXZ';
       this.group.add(group);
       this.insects.push({
         kind: 'papillon', key: `papillon-${i}`, position: group.position, group, wings, velocity: new THREE.Vector3(),
-        target: group.position.clone(), on: null, rest: i * 0.7, errand: false, afraid: 0, landed: false, seed: i * 7.3,
+        target: group.position.clone(), on: null, rest: i * 0.7, errand: false, home: null, hole: 0, afraid: 0, landed: false, seed: i * 7.3,
       });
     });
   }
@@ -106,22 +115,22 @@ export class Butterflies {
     const insect = this.insects.find((i) => i.key === key);
     if (!insect) return;
     insect.target.copy(insect.position);
-    insect.rest = seconds;
+    insect.rest = Math.max(insect.rest, seconds);
     insect.afraid = 0;
   }
 
   /** Envoie le plus proche porter du pollen à cet endroit. */
   visit(at: THREE.Vector3) {
-    const free = this.insects.filter((i) => !i.errand);
+    const free = this.insects.filter((i) => !i.errand && i.home === null);
     const chosen = (free.length ? free : this.insects).sort((a, b) => a.position.distanceTo(at) - b.position.distanceTo(at))[0];
     chosen.target.copy(at).y += 0.35;
-    chosen.on = null;
+    chosen.on = chosen.home = null;
     chosen.errand = true;
     chosen.rest = 0;
   }
 
   /** `room` : insectes que la prairie nourrit en ce moment. */
-  update(dt: number, time: number, flowers: Flower[], threat: Threat, room: number) {
+  update(dt: number, time: number, flowers: Flower[], threat: Threat, room: number, homes: Home[] = []) {
     // La nuit ils se font rares, sous la pluie ou le grand vent ils s'abritent.
     const out = flowers.length ? (1 - atmosphere.uNight.value * 0.55) * (1 - Math.min(1, atmosphere.uRain.value * 4)) : 0;
     this.presence = damp(this.presence, out * Math.min(this.insects.length, room), 1, dt);
@@ -135,11 +144,16 @@ export class Butterflies {
       if (!group.visible) return;
 
       insect.afraid -= dt;
-      if (insect.afraid <= 0 && Math.hypot(group.position.x - threat.at.x, group.position.z - threat.at.z) < alarm) {
+      // Gîte repris ou déplacé : il cherche ailleurs.
+      if (insect.home !== null && !(homes[insect.home] && insect.target.distanceTo(homes[insect.home].at) < 1.2)) insect.home = null;
+      const settled = insect.home !== null && insect.landed;
+      // Sur son gîte, il se sent chez lui : il faut courir droit dessus pour le déranger.
+      const wary = !settled ? alarm : threat.calm || threat.gentle || threat.speed < 2.5 ? 0 : threat.speed > 4 ? 1.3 : 0.5;
+      if (insect.afraid <= 0 && Math.hypot(group.position.x - threat.at.x, group.position.z - threat.at.z) < wary) {
         const away = group.position.clone().sub(threat.at).setY(0).normalize();
         target.copy(group.position).addScaledVector(away, 7).y = threat.at.y + 3.2;
         insect.afraid = 3.5;
-        insect.on = null;
+        insect.on = insect.home = null;
         insect.landed = false;
         this.onFlee();
       }
@@ -150,7 +164,7 @@ export class Butterflies {
         if (!insect.landed && insect.on) this.onVisit(insect.on, group.position);
         insect.rest -= dt;
         velocity.multiplyScalar(1 - Math.min(1, dt * 8));
-        if (insect.rest <= 0 && flowers.length) this.choose(insect, flowers, threat);
+        if (insect.rest <= 0 && flowers.length) this.choose(insect, flowers, threat, homes);
       } else {
         const speed = insect.afraid > 0 ? 4.4 : Math.min(2.6, 0.6 + gap * 0.9);
         const wander = Math.min(1, gap);
@@ -159,10 +173,21 @@ export class Butterflies {
         want.y += (Math.sin(time * 3.7 + insect.seed * 2) * 0.9 + Math.min(1.2, gap * 0.12)) * wander;
         want.z += Math.cos(time * 1.9 + insect.seed) * 1.1 * wander;
         velocity.lerp(want, Math.min(1, dt * 4));
-        if (insect.afraid > 0 && gap < 1.5 && flowers.length) this.choose(insect, flowers, threat);
+        if (insect.afraid > 0 && gap < 1.5 && flowers.length) this.choose(insect, flowers, threat, []);
       }
       insect.landed = landed;
       group.position.addScaledVector(velocity, dt);
+      if (insect.home !== null && landed) {
+        // Accroché au fagot, tête en haut, les ailes presque closes.
+        const [, , side] = HOLES[insect.hole];
+        group.rotation.y = dampAngle(group.rotation.y, homes[insect.home].turn + (side > 0 ? Math.PI : 0), 6, dt);
+        group.rotation.x = damp(group.rotation.x, -1.35, 5, dt);
+        const breath = 0.95 + Math.sin(time * 0.6 + insect.seed) * 0.12 + Math.pow(Math.max(0, Math.sin(time * 0.37 + insect.seed)), 30) * -0.5;
+        insect.wings[0].rotation.z = -breath;
+        insect.wings[1].rotation.z = breath;
+        return;
+      }
+      group.rotation.x = damp(group.rotation.x, 0, 6, dt);
       if (velocity.lengthSq() > 0.05) group.rotation.y = dampAngle(group.rotation.y, Math.atan2(velocity.x, velocity.z), 6, dt);
       const flap = landed ? 0.75 + Math.sin(time * 2.2 + insect.seed) * 0.5 : Math.sin(time * (insect.afraid > 0 ? 34 : 24) + insect.seed) * 1.05 + 0.2;
       insect.wings[0].rotation.z = -flap;
@@ -170,8 +195,23 @@ export class Butterflies {
     });
   }
 
-  private choose(insect: Insect, flowers: Flower[], threat: Threat) {
+  private choose(insect: Insect, flowers: Flower[], threat: Threat, homes: Home[]) {
     insect.errand = false;
+    // Un gîte avec de la place : il y va souvent, et il y reste.
+    const left = insect.home !== null;
+    insect.home = null;
+    const open = left ? [] : homes.flatMap((_, home) => HOLES.map((__, hole) => ({ home, hole }))).filter(({ home, hole }) => !this.insects.some((i) => i.home === home && i.hole === hole));
+    const deserted = homes.some((_, home) => !this.insects.some((i) => i.home === home));
+    if (open.length && Math.random() < (deserted ? 0.75 : 0.3)) {
+      const { home, hole } = open.find((o) => !this.insects.some((i) => i.home === o.home)) ?? open[0];
+      const [x, y, side] = HOLES[hole], { at, turn } = homes[home], z = side * 0.2;
+      insect.target.set(at.x + Math.cos(turn) * x + Math.sin(turn) * z, at.y + y, at.z - Math.sin(turn) * x + Math.cos(turn) * z);
+      insect.on = null;
+      insect.home = home;
+      insect.hole = hole;
+      insect.rest = 25 + Math.random() * 35;
+      return;
+    }
     insect.rest = 1.5 + Math.random() * 4;
     const range = (f: Flower) => Math.hypot(f.at.x - threat.at.x, f.at.z - threat.at.z);
     // Quand on se tient tranquille, ils finissent par venir tout près.
@@ -255,7 +295,8 @@ export class Birds {
     const weather = atmosphere.uNight.value < 0.5 && atmosphere.uRain.value < 0.5;
     this.birds.forEach((bird, rank) => {
       if (rank >= Math.round(room) && bird.state === 'absent') return;
-      bird.timer -= dt * (perches.length ? 1.7 : 1);
+      // La mangeoire les fait venir plus vite, et une fois dessus, ils prennent leur temps.
+      bird.timer -= dt * (perches.length && bird.state === 'absent' ? 1.7 : 1);
       const { group } = bird;
       const range = Math.hypot(group.position.x - threat.at.x, group.position.z - threat.at.z);
 
@@ -266,7 +307,7 @@ export class Birds {
             const d = Math.hypot(p.at.x - threat.at.x, p.at.z - threat.at.z);
             return d > (threat.calm ? 4.5 : 9) && d < 20;
           });
-          const open = perches.filter((p) => Math.hypot(p.at.x - threat.at.x, p.at.z - threat.at.z) > (threat.calm ? 1.5 : 5) && this.birds.filter((b) => b.perch === p.index && b.state !== 'absent' && b.state !== 'fuite').length < 3);
+          const open = perches.filter((p) => Math.hypot(p.at.x - threat.at.x, p.at.z - threat.at.z) > (threat.calm ? 1 : 2.5) && this.birds.filter((b) => b.perch === p.index && b.state !== 'absent' && b.state !== 'fuite').length < 3);
           if (weather && open.length && Math.random() < 0.8) this.arriveOnPerch(bird, open[Math.floor(Math.random() * open.length)]);
           else if (weather && far.length) this.arrive(bird, far[Math.floor(Math.random() * far.length)]);
         }
@@ -281,7 +322,7 @@ export class Birds {
         this.flap(bird, time, 1 - s * 0.4);
         if (t >= 1) {
           bird.state = 'sol';
-          bird.timer = 9 + Math.random() * 12;
+          bird.timer = bird.perch !== null ? 35 + Math.random() * 30 : 9 + Math.random() * 12;
           bird.peck = 1.2;
         }
         return;
@@ -303,7 +344,7 @@ export class Birds {
 
       // Au sol : petits bonds, coups de bec.
       const empty = bird.perch !== null && !perches.some((p) => p.index === bird.perch);
-      const scare = threat.calm ? 0 : (threat.speed > 4 ? 8.5 : 6) * (bird.perch !== null ? 0.55 : 1);
+      const scare = threat.calm ? 0 : (threat.speed > 4 ? 8.5 : 6) * (bird.perch === null ? 1 : threat.speed > 4 ? 0.4 : threat.speed > 2.5 ? 0.25 : 0);
       if (range < scare || bird.timer <= 0 || !weather || empty) {
         if (range < scare) this.onFlee();
         bird.state = 'fuite';
@@ -314,8 +355,10 @@ export class Birds {
       bird.peck -= dt;
       bird.hop = Math.max(0, bird.hop - dt * 4);
       if (bird.peck <= 0) {
-        if (Math.random() < 0.55) {
-          bird.peck = 0.9 + Math.random();
+        // Sur la mangeoire, ils picorent posément et ne sautillent presque plus.
+        const settled = bird.perch !== null;
+        if (Math.random() < (settled ? 0.85 : 0.55)) {
+          bird.peck = settled ? 2.4 + Math.random() * 2.6 : 0.9 + Math.random();
           if (bird.species) this.onPeck(bird.species, group.position, bird.perch);
         } else {
           bird.peck = 0.5 + Math.random() * 0.8;
@@ -329,7 +372,7 @@ export class Birds {
       }
       if (bird.hop > 0 && bird.perch === null) group.position.addScaledVector(bird.from, dt * 1.1);
       group.position.y = (bird.perch === null ? this.groundAt(group.position.x, group.position.z) : bird.spot.y - 0.06) + Math.sin(bird.hop * Math.PI) * 0.13 + 0.06;
-      const down = bird.hop <= 0 && bird.peck > 0.45 ? Math.max(0, Math.sin(bird.peck * 11)) : 0;
+      const down = bird.hop <= 0 && bird.peck > 0.45 && (bird.perch === null || bird.peck < 1.3) ? Math.max(0, Math.sin(bird.peck * 11)) : 0;
       bird.body.rotation.x = down * 0.95;
       bird.wings.forEach((w, k) => w.rotation.set(0, (k ? 1 : -1) * 1.35, (k ? -1 : 1) * 0.35));
     });

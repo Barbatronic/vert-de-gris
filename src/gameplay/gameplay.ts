@@ -15,7 +15,7 @@ import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
 import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, branchesLeft, breakBranch, countKind, isTreeKind, lifeAt, ripe, sowAt, stepEco, HABITS } from './eco';
 import { Recipe, craft, hasRoom } from './crafting';
-import { Animal, Birds, Butterflies, Creature, FAUNA, Flower, Perch, Threat } from './fauna';
+import { Animal, Birds, Butterflies, Creature, FAUNA, Flower, Home, Perch, Threat } from './fauna';
 import { pictures } from '../settings';
 import { keepPage, nextPage, tearPage } from './album';
 import { TREES, Tree, isTree } from './trees';
@@ -214,7 +214,7 @@ export class Gameplay {
     this.butterflies.onVisit = (species, at) => this.witness('papillon', species, at);
     this.birds.onPeck = (species, at, perch) => {
       this.witness('oiseau', species, at);
-      if (perch !== null && Math.random() < 0.3) this.feedBird(perch);
+      if (perch !== null && Math.random() < 0.06) this.feedBird(perch);
     };
     this.group.add(this.butterflies.group, this.birds.group);
 
@@ -1401,7 +1401,8 @@ export class Gameplay {
       const view = this.shelters.find((v) => v.data === s);
       return s.food && view ? [{ index, species: s.food.species, at: view.at.clone().setY(view.at.y + 0.98) }] : [];
     });
-    this.butterflies.update(dt, time, flowers.filter((f) => HABITS[f.species].nectar > 0), threat, progress.eco.insects);
+    const homes: Home[] = this.shelters.filter((s) => s.data.kind === 'gite').map((s) => ({ at: s.at, turn: s.group.rotation.y }));
+    this.butterflies.update(dt, time, flowers.filter((f) => HABITS[f.species].nectar > 0), threat, progress.eco.insects + (homes.length ? 1 : 0), homes);
     this.birds.update(dt, time, flowers.filter((f) => BIRD_FOOD.includes(f.species)), threat, perches, progress.eco.birds + (perches.length ? 1 : 0));
     this.watch(dt, time);
     this.chatter(dt);

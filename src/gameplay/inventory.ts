@@ -17,8 +17,8 @@ export const ITEMS = {
   pince: { name: 'Pince de bois', text: 'En main, elle permet de saisir ce qui pique sans y laisser les doigts.', stack: 1 },
   loupe: { name: 'Loupe', text: 'En main, on avance à petits pas. Les insectes ne remarquent presque rien.', stack: 1 },
   longuevue: { name: 'Longue-vue', text: "En main, elle rapproche ce qui s'enfuirait. À pointer sur un animal, de loin.", stack: 1 },
-  mangeoire: { name: 'Mangeoire', text: "À prendre en main et à poser. Garnie de graines, elle fait venir les oiseaux.", stack: 3 },
-  gite: { name: 'Gîte à insectes', text: "Des tiges creuses bien serrées. À poser près des fleurs : plus d'insectes y resteront.", stack: 3 },
+  mangeoire: { name: 'Mangeoire', text: "À prendre en main et à poser. Garnie de graines, elle fait venir les oiseaux. Ils y restent longtemps, et se laissent regarder.", stack: 3 },
+  gite: { name: 'Gîte à insectes', text: "Des tiges creuses bien serrées. À poser près des fleurs : les insectes s'y posent sans bouger, et on peut enfin s'approcher.", stack: 3 },
   toile: { name: 'Voile', text: "Un grand triangle de filasse tressée. À prendre en main, et à tendre entre l'épaule du géant et le vieux pylône.", stack: 1 },
 } as const;
 
