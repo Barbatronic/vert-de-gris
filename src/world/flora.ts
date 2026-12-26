@@ -7,7 +7,8 @@ import { FRUITS as FRUITS_EACH } from '../gameplay/progress';
 import { thinOut, treeShape } from './plants';
 import type { Tree } from '../gameplay/trees';
 import { MeshBuilder } from '@shared/mesh-builder';
-import { buildGlowStem, buildSpecies, buildTuft, glowBulb } from './species-models';
+import { isBush } from '../gameplay/species';
+import { buildBerries, buildGlowStem, buildSpecies, buildTuft, glowBulb } from './species-models';
 import type { Terrain } from './terrain';
 
 const HERBS_MAX = 520, TREES_MAX = 90;
@@ -58,6 +59,11 @@ export class Flora {
         const bulbs = many(glowBulb(), new THREE.MeshBasicMaterial({ fog: false }), HERBS_MAX);
         bulbs.castShadow = bulbs.receiveShadow = false;
         return { kind, body: many(buildGlowStem(), soft, HERBS_MAX), bulbs };
+      }
+      if (isBush(kind)) {
+        const fruits = many(buildBerries(kind), soft, HERBS_MAX);
+        fruits.castShadow = false;
+        return { kind, body: many(buildSpecies(kind, false), soft, HERBS_MAX), fruits };
       }
       const body = many(kind === 'herbe' ? buildTuft() : buildSpecies(kind, true), soft, HERBS_MAX);
       // La filasse est partout : son ombre coûterait autant qu'elle, pour presque rien.
@@ -185,6 +191,12 @@ export class Flora {
           batch.fruits!.setColorAt(f, color.copy(UNRIPE).lerp(WELL, smoothstep(0.5, 1, p.fruit!)));
         }
       }
+      if (batch.fruits && !tree && (p.fruit ?? 0) > 0.25) {
+        const f = fruitCount.get(p.kind) ?? 0;
+        fruitCount.set(p.kind, f + 1);
+        batch.fruits.setMatrixAt(f, m);
+        batch.fruits.setColorAt(f, color.copy(UNRIPE).lerp(WELL, smoothstep(0.5, 1, p.fruit!)));
+      }
       if (batch.bulbs) {
         batch.bulbs.setMatrixAt(i, m);
         // Sa lumière faiblit avec elle.
@@ -201,8 +213,8 @@ export class Flora {
         thin!.needsUpdate = true;
         show(far!, farCount.get(kind) ?? 0);
         farThin!.needsUpdate = true;
-        show(fruits!, fruitCount.get(kind) ?? 0);
       }
+      if (fruits) show(fruits, fruitCount.get(kind) ?? 0);
     }
   }
 }

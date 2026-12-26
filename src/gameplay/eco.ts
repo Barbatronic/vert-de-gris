@@ -5,7 +5,7 @@
  * d'autres plantes ; et plus l'ensemble est équilibré, plus la vie déborde sur la terre sèche.
  * Le jeu et le labo de réglage font tourner exactement ce même code.
  */
-import { SPECIES_NAMES, Species } from './species';
+import { SPECIES_NAMES, Species, isBush } from './species';
 import { TREE_NAMES, Tree } from './trees';
 import { GIANTS, PONDS, giantAt } from '../world/clearing';
 
@@ -30,7 +30,7 @@ export interface Plant {
   wood?: number;
   /** Touffe coupée : elle repousse sur place, plus lentement qu'une jeune pousse. */
   cut?: boolean;
-  /** Arbres : fruits qui mûrissent, de 0 à 1. */
+  /** Arbres et buissons : fruits qui mûrissent, de 0 à 1. */
   fruit?: number;
   /** Arbre mort sur pied. */
   dead?: boolean;
@@ -137,6 +137,10 @@ export const HABITS: Record<Kind, Habit> = {
   tournevisol: { radius: 3.2, power: 0.45, soil: 0.28, grow: 0.35, span: 10, seeds: 0.34, fling: 4, by: 'insectes', nectar: 1.7 },
   coqueliclic: { radius: 2.9, power: 0.36, soil: 0.16, grow: 0.18, span: 6, seeds: 0.6, fling: 6, by: 'vent', nectar: 1 },
   edelvis: { radius: 3.4, power: 0.62, soil: 0.12, grow: 0.4, span: 16, seeds: 0.3, fling: 5, by: 'insectes', nectar: 0.8 },
+  // Les buissons : longs à venir, mais ils restent, et serrés ils coupent le vent.
+  framboulon: { radius: 3.4, power: 0.55, soil: 0.24, grow: 0.8, span: 80, seeds: 0.1, fling: 6, by: 'oiseaux', nectar: 0.9, after: { birds: 1 } },
+  myrtivet: { radius: 3.2, power: 0.5, soil: 0.38, grow: 0.8, span: 80, seeds: 0.1, fling: 5, by: 'oiseaux', nectar: 0.7, needs: 'ombre', after: { birds: 1.4 } },
+  soudemure: { radius: 3.6, power: 0.65, soil: 0.1, grow: 0.9, span: 80, seeds: 0.09, fling: 8, by: 'oiseaux', nectar: 0.9, after: { birds: 1.8 } },
   tolier: { radius: 6.5, power: 0.9, soil: 0.42, grow: 2.4, span: 400, seeds: 0.16, fling: 9, by: 'oiseaux', nectar: 0.4, tree: true },
   ambrier: { radius: 6, power: 0.85, soil: 0.5, grow: 2.6, span: 400, seeds: 0.14, fling: 9, by: 'insectes', nectar: 1.6, tree: true },
   blancfut: { radius: 5.5, power: 0.8, soil: 0.3, grow: 1.8, span: 400, seeds: 0.2, fling: 13, by: 'vent', nectar: 0, tree: true },
@@ -151,13 +155,15 @@ export const BANDS: readonly [Kind, number, number][] = [
   ['candeline', 13, 19], ['quenouille', 15, 24], ['braisette', 17, 23], ['ronce', 20, 26],
   ['crosse', 24, 31], ['songe', 26, 32],
 ];
+/** Les buissons viennent à part, chacun à la suite d'une fleur : ils n'en font attendre aucune. */
+const BUSH_BANDS: readonly [Kind, number, number, Kind][] = [['framboulon', 14, 25, 'quenouille'], ['myrtivet', 13, 31, 'braisette'], ['soudemure', 22, 35, 'ronce']];
 /** Au-delà, on a quitté la clairière. */
 const FAR = 42;
 /** Espèces d'un seul biome, et le géant qui veille dessus. */
 const homeOf = new Map<Kind, string>(GIANTS.flatMap((g) => [[g.tree, g.id], ...(g.flower ? [[g.flower, g.id]] : [])] as [Kind, string][]));
 /** Pied du géant : le centre des bandes. */
 const CENTRE = { x: -5, z: -7 };
-const bandOf = new Map(BANDS.map(([kind, near, far]) => [kind, { near, far }]));
+const bandOf = new Map(([...BANDS, ...BUSH_BANDS] as const).map(([kind, near, far]) => [kind, { near, far }]));
 
 /** Cette espèce peut-elle pousser d'elle-même à cet endroit ? Le joueur, lui, sème où il veut. */
 export function inBand(kind: Kind, x: number, z: number): boolean {
@@ -172,7 +178,8 @@ export function inBand(kind: Kind, x: number, z: number): boolean {
 function missing(eco: Eco): Kind[] {
   const met = eco.met ?? [], home = BANDS.find(([kind]) => !met.includes(kind))?.[0];
   const away = GIANTS.filter((g) => eco.woken?.includes(g.id)).flatMap((g) => [g.flower, g.tree].find((k) => k && !met.includes(k)) ?? []);
-  return home ? [home, ...away] : away;
+  const bush = BUSH_BANDS.find(([kind, , , after]) => !met.includes(kind) && met.includes(after))?.[0];
+  return [home, bush, ...away].filter((k) => k !== undefined);
 }
 
 /** Les espèces qui peuvent arriver maintenant ; vide s'il faut encore patienter. */
@@ -222,6 +229,14 @@ export const HAVEN = { x: -2.6, z: 1.6, r: 7.5, life: 0.32 };
 export const AWAY_HAVEN = 9.5;
 /** Jours pour que les fruits d'un arbre mûrissent. */
 const FRUIT_DAYS = 1.4;
+/** Jours pour que les baies d'un buisson reviennent. */
+const BERRY_DAYS = 0.7;
+/** Jusqu'où une haie abrite, en mètres, et combien de buissons il lui faut. */
+const HEDGE_REACH = 5, HEDGE = 3;
+
+/** Abri donné par les buissons voisins, de 0 (plein vent) à 1 (derrière une vraie haie). */
+export const hedgeAt = (eco: Eco, x: number, z: number) =>
+  Math.min(1, eco.plants.filter((p) => isBush(p.kind) && p.g > 0.6 && Math.hypot(p.x - x, p.z - z) < HEDGE_REACH).length / HEDGE);
 /** Le campement, à côté du géant. */
 const CAMP = { x: -9.7, z: -1.3, r: 4 };
 const floors = new Map<string, number[]>();
@@ -278,7 +293,7 @@ export interface Around { /** Gîtes à insectes et mangeoires garnies posés pa
 const ALONE: Around = { gites: 0, feeders: 0, beds: 0 };
 const MAX_PLANTS = 1500, MAX_TREES = 240;
 
-const cover = new Float64Array(SIZE * SIZE), crowdHere = new Uint16Array(SIZE * SIZE), shaded = new Uint8Array(SIZE * SIZE);
+const cover = new Float64Array(SIZE * SIZE), crowdHere = new Uint16Array(SIZE * SIZE), shaded = new Uint8Array(SIZE * SIZE), hedged = new Uint8Array(SIZE * SIZE);
 
 /** Avance de `days` jours. Renvoie ce qui vient de germer. */
 export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number, site: Site = OPEN_SITE, around: Around = ALONE): Sprout[] {
@@ -293,6 +308,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   cover.fill(0);
   crowdHere.fill(0);
   shaded.fill(0);
+  hedged.fill(0);
   // Un champ en fleur, serré, attire deux fois mieux qu'un pied isolé.
   let nectar = around.beds * 2, roost = 0, trees = 0;
   const nourish = (x: number, z: number, radius: number, force: number, tree: boolean) => {
@@ -306,6 +322,12 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
       if (tree) shaded[j * SIZE + i] = 1;
     }
   };
+  const shield = (x: number, z: number) => {
+    const cell = cellOf(x, z), r = Math.ceil(HEDGE_REACH / CELL), ci = cell % SIZE, cj = Math.floor(cell / SIZE);
+    if (cell < 0) return;
+    for (let j = Math.max(0, cj - r); j <= Math.min(SIZE - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(SIZE - 1, ci + r); i++)
+      if (Math.hypot((i + 0.5) * CELL - HALF - x, (j + 0.5) * CELL - HALF - z) < HEDGE_REACH) hedged[j * SIZE + i]++;
+  };
   for (const b of around.field ?? []) nourish(b.x, b.z, 2.8, 0.34 * b.g, false);
   for (const p of plants) {
     const h = HABITS[p.kind], cell = cellOf(p.x, p.z);
@@ -314,8 +336,10 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     if (p.dead) continue;
     const force = h.power * p.g * (h.tree ? 0.3 + 0.7 * (p.wood ?? 1) : 1);
     nourish(p.x, p.z, h.radius, force, !!h.tree && p.g > 0.5);
+    if (isBush(p.kind) && p.g > 0.6) shield(p.x, p.z);
     if (p.g >= 1) {
       nectar += h.nectar;
+      if (isBush(p.kind)) roost += 0.3;
       if (h.tree) roost += 0.4 + 0.6 * (p.wood ?? 1);
     }
   }
@@ -328,7 +352,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     const i = k % SIZE;
     const near = Math.max(i ? before[k - 1] : 0, i < SIZE - 1 ? before[k + 1] : 0, before[k - SIZE] ?? 0, before[k + SIZE] ?? 0);
     const goal = Math.max(1 - Math.exp(-1.7 * cover[k]), near * spill, floor[k]);
-    const rate = goal > before[k] ? rules.soilUp : rules.soilDown;
+    const rate = goal > before[k] ? rules.soilUp : rules.soilDown * (1 - 0.75 * Math.min(1, hedged[k] / HEDGE));
     life[k] = before[k] + (goal - before[k]) * Math.min(1, rate * dt);
     if (life[k] < 0.004) life[k] = 0;
   }
@@ -380,6 +404,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
       else if (p.kind !== 'herbe' && p.g > 0 && soil >= h.soil && rng() < rules.reborn) {
         p.g = 0.04;
         p.age = 0;
+        delete p.fruit;
       } else plants.splice(n, 1);
       continue;
     }
@@ -387,6 +412,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     if (p.cut) delete p.cut;
     // Un arbre en bonne santé porte des fruits ; ceux du laitonnier attendent les insectes.
     if (h.tree && (p.wood ?? 1) > 0.35) p.fruit = Math.min(1, (p.fruit ?? 0) + (dt / FRUIT_DAYS) * (h.by === 'insectes' ? 0.3 + 0.7 * pollen : 1));
+    if (isBush(p.kind)) p.fruit = Math.min(1, (p.fruit ?? 0) + (dt / BERRY_DAYS) * (0.5 + 0.5 * pollen));
     const help = h.by === 'vent' ? 1 : h.by === 'insectes' ? pollen : 0.1 + 0.9 * carried;
     if (rng() < h.seeds * rules.seeds * help * (0.3 + 0.7 * drive) * dt) {
       const a = rng() * Math.PI * 2, d = 0.7 + rng() * h.fling * rules.reach;
@@ -431,7 +457,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
       if (!sprout(kind, x, z, HABITS[kind].by)) continue;
       delete eco.wish;
       met.push(kind);
-      eco.news = eco.age;
+      if (!isBush(kind)) eco.news = eco.age;
       break;
     }
   }

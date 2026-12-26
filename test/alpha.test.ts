@@ -5,6 +5,8 @@ import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS } from '../src/world/clearing';
+import { cellOf, hedgeAt } from '../src/gameplay/eco';
+import { pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
@@ -187,4 +189,31 @@ it('le jeu ne s\'allège que si la lenteur dure', () => {
   expect(run(40, 130)).toBe(false);
   expect(run(40, 240)).toBe(true);
   expect(s.level).toBe(1);
+});
+
+it('un buisson donne ses baies sans disparaître, et pas sur une butte', () => {
+  const p = newProgress(), bush = { id: 9001, kind: 'framboulon' as const, x: 3, z: 3, g: 1, age: 0, fruit: 1 };
+  p.eco.plants.push(bush);
+  expect(pickBerries(p, bush)).toBeNull();
+  p.herbier.framboulon = 1;
+  expect(pickBerries(p, bush)?.seeds).toBe(3);
+  expect(p.eco.plants).toContain(bush);
+  expect(pickBerries(p, bush)).toBeNull();
+  p.bag[HAND] = { item: 'framboulon', count: 1 };
+  expect(kindInHand(p)).toBe('framboulon');
+  expect(sow(p, 0)).toBe(false);
+});
+
+it('trois buissons serrés font une haie, et la terre derrière tient mieux', () => {
+  const left = (hedge: boolean) => {
+    const p = newProgress(), { eco } = p;
+    eco.plants = hedge ? [0, 1, 2].map((i) => ({ id: 9100 + i, kind: 'soudemure' as const, x: 46.3 + i * 0.7, z: 40.4, g: 1, age: 0 })) : [];
+    if (hedge) expect(hedgeAt(eco, 47, 42)).toBe(1);
+    eco.bank = [];
+    const k = cellOf(46, 44.5);
+    eco.life[k] = 1;
+    for (let i = 0; i < 20; i++) stepEco(eco, 0.02, { ...p.rules, seeds: 0, wind: 0, arrive: 0 }, () => 1);
+    return eco.life[k];
+  };
+  expect(left(true)).toBeGreaterThan(left(false) + 0.1);
 });

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { createRng } from '@shared/rng';
-import type { Species } from '../gameplay/species';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Bush, Species, isBush } from '../gameplay/species';
 import { LeafCloud } from './leaf-cloud';
 
 const STEM = '#5d7030', LEAF = '#718a3c';
@@ -11,6 +12,7 @@ const STEM = '#5d7030', LEAF = '#718a3c';
  * `full` : le beau pied qu'on observe et qu'on cueille ; sinon une version légère pour le décor.
  */
 export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean): THREE.BufferGeometry {
+  if (isBush(species)) return full ? mergeGeometries([buildBush(species), buildBerries(species)]) : buildBush(species);
   const b = new MeshBuilder();
   switch (species) {
     case 'candeline': {
@@ -139,6 +141,35 @@ export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean):
       }
       return cloud.build();
     }
+  }
+  return b.build();
+}
+
+/** Buissons : touffes de feuilles (x, y, z, rayon), tons, bois et baies. */
+const BUSH: Record<Bush, { clumps: [number, number, number, number][]; tones: string[]; wood: string; berry: string; cap: string }> = {
+  framboulon: { clumps: [[0, 0.46, 0, 0.27], [0.27, 0.31, 0.09, 0.22], [-0.24, 0.33, 0.13, 0.22], [0.03, 0.29, -0.27, 0.21]], tones: ['#7fa044', '#93b352', '#668a38'], wood: '#8a5a3c', berry: '#e0426d', cap: '#f07c98' },
+  myrtivet: { clumps: [[0, 0.27, 0, 0.27], [0.3, 0.2, 0.05, 0.2], [-0.27, 0.21, 0.12, 0.21], [-0.02, 0.2, -0.29, 0.2], [0.07, 0.2, 0.3, 0.19]], tones: ['#4f7a4c', '#628f56', '#8a5b4a'], wood: '#5f4636', berry: '#4a5fc0', cap: '#8fa0e0' },
+  soudemure: { clumps: [[0, 0.5, 0, 0.25], [0.36, 0.34, 0.1, 0.23], [-0.34, 0.37, 0.07, 0.23], [0.06, 0.28, 0.32, 0.2], [-0.05, 0.3, -0.33, 0.22]], tones: ['#4c6b38', '#5d7d40', '#3d5932'], wood: '#5a3342', berry: '#43204a', cap: '#7a4a80' },
+};
+
+function buildBush(kind: Bush): THREE.BufferGeometry {
+  const { clumps, tones, wood } = BUSH[kind], b = new MeshBuilder(), cloud = new LeafCloud(createRng(kind.length * 13));
+  for (const [x, y, z, r] of clumps) {
+    b.tube([[x * 0.15, -0.04, z * 0.15], [x * 0.75, y * 0.5, z * 0.75], [x, y, z]], 0.018, wood, 5, 4);
+    cloud.blob(new THREE.Vector3(x, y, z), r, 34, tones, 0.85, 0.19);
+  }
+  return mergeGeometries([cloud.build(), b.build()]);
+}
+
+/** Les baies, à part : elles disparaissent à la cueillette et reviennent en mûrissant. */
+export function buildBerries(kind: Bush): THREE.BufferGeometry {
+  const { clumps, berry, cap } = BUSH[kind], b = new MeshBuilder(), rng = createRng(kind.length * 31);
+  for (const [x, y, z, r] of clumps) for (let i = 0; i < 5; i++) {
+    // Vers l'extérieur et le dessus : c'est de là qu'on regarde.
+    const a = (i / 5) * 6.283 + rng() * 0.8, up = 0.1 + rng() * 0.75, flat = Math.sqrt(1 - up * up), d = r * 1.06;
+    const at: [number, number, number] = [x + Math.cos(a) * flat * d, y + up * d * 0.85, z + Math.sin(a) * flat * d];
+    if (kind === 'soudemure') for (const [u, v] of [[0, 0], [0.026, 0.02], [-0.024, 0.022], [0, 0.04]]) b.ball(0.029, v ? cap : berry, { at: [at[0] + u, at[1] + v - 0.01, at[2] + (v ? 0 : 0.02)] }, 0);
+    else b.ball(0.044, berry, { at, scale: [1, kind === 'framboulon' ? 1.2 : 0.9, 1] }, 0).cylinder(0.022, 0.026, 0.018, 6, cap, { at: [at[0], at[1] + 0.046, at[2]] });
   }
   return b.build();
 }

@@ -1,4 +1,4 @@
-import { SPECIES, Species } from './species';
+import { SPECIES, Species, infoOf } from './species';
 import { TREES, Tree, isTree } from './trees';
 import type { Progress } from './progress';
 import { Animal, FAUNA, animalInfo } from './bestiary';
@@ -58,7 +58,7 @@ export interface Croquis {
 export type Subject = Species | Tree | Animal;
 export const isAnimal = (kind: Subject): kind is Animal => kind in FAUNA;
 /** « le » ou « la » : seules les plantes de l'herbier sont féminines. */
-export const isMale = (kind: Subject) => (isAnimal(kind) ? !animalInfo(kind).female : false) || isTree(kind);
+export const isMale = (kind: Subject) => (isAnimal(kind) ? !animalInfo(kind).female : isTree(kind) || !!infoOf(kind).male);
 /** « Diodelle », « Tôlier », « Voltillon »… */
 export const nameOf = (kind: Subject) => (isAnimal(kind) ? FAUNA[kind].name : isTree(kind) ? TREES[kind].name : SPECIES[kind].name);
 /** « une diodelle », « un tôlier »… */

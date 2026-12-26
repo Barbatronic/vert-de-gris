@@ -44,6 +44,7 @@ export function createItem(item: Item): THREE.Mesh {
   const seeds: Partial<Record<Item, [string, number, number]>> = {
     candeline: ['#efe2bd', 1.15, 0.8], braisette: ['#a8501e', 0.85, 1.0], songe: ['#7d79c4', 0.75, 1.1],
     tournevisol: ['#5b4a30', 0.7, 1.35], coqueliclic: ['#3a3430', 0.75, 0.75], edelvis: ['#d9dcd2', 0.95, 0.9],
+    framboulon: ['#d8406a', 1.15, 1.35], myrtivet: ['#4c5fb5', 1.2, 1.05], soudemure: ['#4a2146', 1.15, 1.3],
     billotte: ['#c8642e', 1.6, 1.6], huilette: ['#f0c23a', 1.35, 2.1], boitelle: ['#a9dbe2', 1.75, 1.3], ecaillon: ['#8a5a86', 1.45, 2],
     quenouille: ['#b99a6a', 0.55, 1.6], crosse: ['#6b5232', 1, 0.75], ronce: ['#8a5a86', 1, 1.05],
   };

@@ -14,7 +14,7 @@ import { Page } from './album';
 import type { Clue } from './clues';
 import { TREES, Tree, isTree, treeOfFruit } from './trees';
 import { PLACES } from '../world/beacons';
-import { SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
+import { SPECIES, SPECIES_NAMES, Species, infoOf, isBush, speciesOfSeed } from './species';
 
 export const PARTS = ['roue', 'engrenage', 'bobine'] as const;
 export type Part = (typeof PARTS)[number];
@@ -247,7 +247,7 @@ function store(p: Progress, item: Item, count: number, byHand: boolean) {
 /** Cueille un pied adulte et connu. Il n'existe plus : la prairie devra faire sans. */
 export function pickPlant(p: Progress, plant: Plant, byHand = false): { inHand: number; seeds: number } | null {
   const species = plant.kind as Species;
-  if (!ripe(plant) || !p.herbier[species]) return null;
+  if (isBush(species) || !ripe(plant) || !p.herbier[species]) return null;
   const before = p.bag.map((s) => s && { ...s }), seeds = Math.round(p.rules.seedsPicked);
   const { inHand, left } = store(p, SPECIES[species].seed, seeds, byHand);
   if (left === seeds) {
@@ -257,6 +257,20 @@ export function pickPlant(p: Progress, plant: Plant, byHand = false): { inHand: 
   uproot(p.eco, plant.id);
   p.herbier[species] = Math.max(2, p.herbier[species]) as Knowledge;
   return { inHand, seeds: seeds - left };
+}
+
+/** Baies par buisson mûr. */
+export const BERRIES = 3;
+
+/** Cueille les baies d'un buisson connu. Lui reste en place, et en refera. */
+export function pickBerries(p: Progress, plant: Plant): { inHand: number; seeds: number } | null {
+  if (!isBush(plant.kind) || !ripe(plant) || (plant.fruit ?? 0) < 1 || !p.herbier[plant.kind]) return null;
+  const { inHand, left } = gather(p.bag, SPECIES[plant.kind].seed, BERRIES);
+  if (left === BERRIES) return null;
+  plant.fruit = 0;
+  // Rien à apprendre sur une butte : la cueillette dit tout.
+  p.herbier[plant.kind] = 3;
+  return { inHand, seeds: BERRIES - left };
 }
 
 /** Coupe une touffe d'herbe : un peu de ficelle, et un pied ras qui repousse sur place. */
@@ -395,12 +409,12 @@ export const kindInHand = (p: Progress): Species | Tree | null => seedInHand(p) 
 /** La graine ou le fruit d'une espèce. */
 export const seedOf = (kind: Species | Tree): Item => (isTree(kind) ? TREES[kind].fruit : SPECIES[kind].seed);
 export const seedInHand = (p: Progress): Species | null => speciesOfSeed(p.bag[HAND]?.item);
-export const seedsInBag = (p: Progress): Item | null => p.bag.find((s, i) => i !== HAND && speciesOfSeed(s?.item))?.item ?? null;
+export const seedsInBag = (p: Progress): Item | null => p.bag.find((s, i) => i !== HAND && speciesOfSeed(s?.item) && !isBush(speciesOfSeed(s?.item)!))?.item ?? null;
 
 /** On ne sème que ce qu'on tient en main. */
 export function sow(p: Progress, index: number): boolean {
   const bed = p.beds[index], species = seedInHand(p);
-  if (bed.growth !== null || !species || !useOne(p.bag, SPECIES[species].seed)) return false;
+  if (bed.growth !== null || !species || isBush(species) || !useOne(p.bag, SPECIES[species].seed)) return false;
   bed.species = species;
   bed.growth = 0;
   return true;

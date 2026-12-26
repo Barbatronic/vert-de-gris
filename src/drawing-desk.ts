@@ -1,4 +1,6 @@
 import type { Game } from './game';
+import { BUSHES, SPECIES } from './gameplay/species';
+import { ITEMS } from './gameplay/inventory';
 import type { Desk } from './gameplay/gameplay';
 import { isAnimal, isMale, nameOf } from './gameplay/intro';
 import { PaintBox, SHEET, Tool } from './paint-box';
@@ -33,7 +35,8 @@ export class DrawingDesk {
     this.box = new PaintBox(this.sheet.getContext('2d')!);
 
     for (const tool of this.layer.querySelectorAll<HTMLButtonElement>('[data-tool]')) tool.onclick = () => this.take(tool.dataset.tool as Tool);
-    COLORS.forEach(([color, name]) => {
+    const juices = BUSHES.map((bush) => [SPECIES[bush].juice, `Jus de ${ITEMS[SPECIES[bush].seed].name.toLowerCase()}`, bush] as const);
+    for (const [color, name, bush] of [...COLORS, ...juices]) {
       const cup = document.createElement('button');
       cup.type = 'button';
       cup.dataset.color = color;
@@ -43,8 +46,9 @@ export class DrawingDesk {
         this.box.color = color;
         this.take('aquarelle');
       };
+      if (bush) cup.dataset.bush = bush;
       $('desk-colors').append(cup);
-    });
+    }
     SIZES.forEach((name, i) => {
       const size = document.createElement('button');
       size.type = 'button';
@@ -112,6 +116,13 @@ export class DrawingDesk {
     this.repaint();
     this.box.clear();
     this.sure = false;
+    // Un godet vide pour chaque jus qui reste à trouver.
+    for (const cup of this.layer.querySelectorAll<HTMLButtonElement>('[data-bush]')) {
+      const bush = cup.dataset.bush as (typeof BUSHES)[number];
+      cup.disabled = this.game.gameplay.progress.herbier[bush] < 2;
+      cup.title = cup.disabled ? 'Un godet vide' : `Jus de ${ITEMS[SPECIES[bush].seed].name.toLowerCase()}`;
+      cup.setAttribute('aria-label', cup.title);
+    }
     const { subject } = desk;
     $('desk-title').textContent = subject ? nameOf(subject) : 'Page blanche';
     $('desk-hint').textContent = desk.asked ? "Regarde-la bien. Le crayon d'abord, puis un peu de couleur. Pas besoin que ce soit parfait."

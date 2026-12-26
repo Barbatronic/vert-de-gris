@@ -346,8 +346,9 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #desk-model[hidden] { display: none; }
 #desk-sheet { grid-area: sheet; position: relative; width: var(--side); height: var(--side); background: #fbf5e4; box-shadow: 0 2px 9px rgb(60 42 14 / .35); touch-action: none; cursor: crosshair; }
 #desk-tools { grid-area: tools; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-#desk-colors { grid-area: side; align-self: end; position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+#desk-colors { grid-area: side; align-self: end; position: relative; display: grid; width: 100%; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 #desk-colors button { min-height: 0; aspect-ratio: 1; padding: 0; border: 0; border-image: none; background: radial-gradient(circle closest-side, color-mix(in srgb, var(--cup) 80%, #fff) 0, var(--cup) 62%, color-mix(in srgb, var(--cup) 70%, #2b1f10) 90%, transparent 97%); }
+#desk-colors button:disabled { opacity: 1; cursor: default; background: radial-gradient(circle closest-side, transparent 80%, color-mix(in srgb, var(--ink, #4a3a2a) 45%, transparent) 84%, transparent 94%); }
 #desk-end { position: relative; grid-area: tools; justify-self: end; display: flex; gap: 6px; }
 #desk [aria-pressed=true] { position: relative; color: var(--red); }
 #desk [aria-pressed=true]::after { content: ''; position: absolute; inset: -4%; background: var(--ring) 0 0 / 300% 100%; animation: boil .54s steps(3) infinite; pointer-events: none; }
@@ -365,6 +366,11 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #plate.empty img { visibility: hidden; }
 #plate.sketch img { background: #fbf5e4; }
 #plate.sketch #plate-color { display: none; }
+@media (max-height: 660px) and (min-width: 761px) {
+  #desk-tools > button, #desk-end button { padding: 0 2px; font-size: 20px; }
+  #desk-sizes { margin: 0; }
+  #desk-sizes button { width: 34px; }
+}
 @media (max-width: 760px) {
   #dialogue-text { font-size: 26px; }
   #desk-book { --side: min(calc(100vw - 52px), calc(100dvh - 390px)); grid-template: "side" auto "sheet" auto "colors" auto "tools" auto "end" auto / var(--side); justify-items: center; gap: 8px; padding: 26px 20px 20px; }
@@ -372,7 +378,7 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
   #desk-side h2 { font-size: 27px; }
   #desk-side p { display: none; }
   #desk-model { width: 84px; height: 84px; order: -1; }
-  #desk-colors { grid-area: colors; width: 100%; grid-template-columns: repeat(10, 1fr); }
+  #desk-colors { grid-area: colors; width: 100%; grid-template-columns: repeat(13, 1fr); }
   #desk-tools { justify-content: center; }
   #desk-tools > button { padding: 0 2px; font-size: 21px; }
   #desk-sizes button { width: 34px; }

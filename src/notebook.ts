@@ -1,7 +1,7 @@
 import { personalDrawings } from './drawings';
 import { Game } from './game';
 import { ANIMALS, Animal, FAUNA } from './gameplay/bestiary';
-import { SHEETS, isAnimal, nameOf } from './gameplay/intro';
+import { SHEETS, isAnimal, nameOf, isMale } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
@@ -295,7 +295,7 @@ export class Notebook {
       this.color.src = own ?? drawn!.color;
       this.plate.classList.toggle('own', !!own && !this.mine[species]);
       this.draw.hidden = gameplay.progress.croquis.length >= SHEETS;
-      this.draw.textContent = this.mine[species] ? 'La redessiner' : 'La dessiner moi-même';
+      this.draw.textContent = `${isMale(species) ? 'Le' : 'La'} ${this.mine[species] ? 'redessiner' : 'dessiner moi-même'}`;
       this.pencil.alt = `Dessin : ${info.name}`;
     }
 

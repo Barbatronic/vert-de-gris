@@ -17,7 +17,7 @@ import { World } from '../world/world';
 import { WALK_RADIUS } from '../world/terrain';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
-import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, thirstOf, HABITS } from './eco';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, thirstOf, hedgeAt, HABITS } from './eco';
 import { Recipe, craft, hasRoom } from './crafting';
 import { Birds, Creature, Flower, Hedgehog, Home, Insects, Perch, Threat } from './fauna';
 import { Animal, FAUNA } from './bestiary';
@@ -29,10 +29,10 @@ import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlacea
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
-  REPAIR, careOf, kindInHand, missingFor, shakeFruit, FRUITS, pylonState, repairPylon, seedOf, wake, wokenBy,
+  REPAIR, careOf, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, seedOf, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
-import { SPECIES, SPECIES_NAMES, Species, infoOf, speciesOfSeed } from './species';
+import { SPECIES, SPECIES_NAMES, Species, infoOf, isBush, speciesOfSeed } from './species';
 import { Aura, Auras, Plant, Puffs, buildShelter, createItem, createPart, createPlant } from './things';
 import { Waterer } from './waterer';
 
@@ -99,7 +99,7 @@ const AWARE = 17;
 /** La prairie avance par petits pas, en secondes. Un jour de jeu dure 12 minutes. */
 const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80;
 /** Hauteur où un insecte se pose, quand ce n'est pas celle des autres fleurs. */
-const PERCH_HEIGHT: Partial<Record<Wild['kind'], number>> = { ronce: 0.42, crosse: 0.4, edelvis: 0.4, tournevisol: 1.3, quenouille: 1.1 };
+const PERCH_HEIGHT: Partial<Record<Wild['kind'], number>> = { ronce: 0.42, crosse: 0.4, edelvis: 0.4, tournevisol: 1.3, quenouille: 1.1, framboulon: 0.95, myrtivet: 0.65, soudemure: 1 };
 /** Gestes qui remplissent la malle. */
 const CARRIES = /^(sol-|cable-|fusible-|cache-|butte-|abri-|oeil|tete-|roue-|engrenage-|bobine-)/;
 /** Particules réservées aux plantes proches. */
@@ -865,6 +865,20 @@ export class Gameplay {
     if (first) this.showSoon({ section: 'herbier', species, fresh: 'couleur' });
   }
 
+  /** Il cueille à pleine main ; le buisson reste, un peu secoué. */
+  private pickBush(plant: Wild) {
+    const species = plant.kind as Species, first = this.progress.herbier[species] < 2, at = this.spotOf(plant).clone();
+    const picked = pickBerries(this.progress, plant);
+    if (!picked) return this.refuse();
+    this.stale = true;
+    this.audio.pluck();
+    this.audio.rustle(0.3);
+    atmosphere.uShake.value.set(plant.x, plant.z, 0.4, 0);
+    this.sendSeeds(SPECIES[species].seed, at, picked.seeds, picked.inHand);
+    if (first) this.showSoon({ section: 'herbier', species, fresh: 'couleur' });
+    else this.advise('baie');
+  }
+
   private pull(plant: Wild) {
     const at = this.spotOf(plant).clone();
     if (!pullTuft(this.progress, plant)) return this.refuse();
@@ -1019,6 +1033,7 @@ export class Gameplay {
       this.stale = true;
       this.audio.plant();
       this.puffs.emit(at, '#7a5c40', 6);
+      if (isBush(species) && progress.eco.plants.filter((w) => isBush(w.kind) && Math.hypot(w.x - x, w.z - z) < 5).length >= 3) this.advise('haie');
     });
   }
 
@@ -1178,7 +1193,8 @@ export class Gameplay {
       p.z -= (p.z / out) * edge * edge * 6.4 * dt;
       if (edge > 0.3) this.advise('bord');
     }
-    const force = Math.max(edge, dry * (1 - atmosphere.uRain.value * 0.5));
+    // Derrière une haie, le vent sec ne passe presque plus.
+    const force = Math.max(edge, dry * (1 - 0.9 * hedgeAt(progress.eco, p.x, p.z)) * (1 - atmosphere.uRain.value * 0.5));
     uDust.value = damp(uDust.value, force, 1.6, dt);
     if (this.pace > 1) progress.grit = 0;
     else gritty(progress, dt, force);
@@ -1889,8 +1905,10 @@ export class Gameplay {
     this.insects.update(dt, time, [...around.flowers, ...around.trees.filter((t) => t.species === 'ambrier').map((t) => ({ ...t, at: t.at.clone().setY(t.at.y + 2.6) }))], threat, progress.eco.insects + (homes.length ? 1 : 0), homes);
     const pond = pondAt(here.x, here.z), close = progress.ponds.includes(pond.id) && Math.hypot(pond.x - here.x, pond.z - here.z) < 30;
     this.pondLife.update(dt, time, close ? pond : null, { frogs: Math.min(4, (progress.eco.frogs ?? 0) / Math.max(1, progress.ponds.length * 0.6)), fish: Math.min(4, (progress.eco.fish ?? 0) / Math.max(1, progress.ponds.length * 0.6)) }, threat);
-    this.hedgehog.update(dt, time, around.trees, threat);
-    this.birds.update(dt, time, around.trees, threat, perches, progress.eco.birds + (perches.length ? 1 : 0));
+    // Les buissons attirent comme les arbres, à hauteur de bec.
+    const larder = [...around.trees, ...around.flowers.filter((f) => isBush(f.species))];
+    this.hedgehog.update(dt, time, larder, threat);
+    this.birds.update(dt, time, larder, threat, perches, progress.eco.birds + (perches.length ? 1 : 0));
     this.watch(dt, time);
     this.chatter(dt);
     this.beds.forEach((view, i) => {
@@ -1968,7 +1986,7 @@ export class Gameplay {
     for (const slot of this.nearbyAuras()) list.push({ at: slot.at, power: slot.power > 0 ? calm(slot.at, slot.power) : 0, tall: 0.9 });
     this.beds.forEach((view, i) => {
       const ready = isRipe(progress.beds[i]);
-      put(view.at, ready || (progress.beds[i].growth === null && !!seed), ready ? 0.35 : 0.1, ready ? 0.9 : 0.5);
+      put(view.at, ready || (progress.beds[i].growth === null && !!seed && !isBush(seed)), ready ? 0.35 : 0.1, ready ? 0.9 : 0.5);
     });
     if (!progress.camp.hatch) put(this.camp.hatchMouth, true, 0.35, 0.8, false);
     if (!progress.camp.tent && progress.bag[HAND]?.item === 'toile') put(this.camp.tentAt, true, 0.9, 1.6, true);
@@ -2064,7 +2082,8 @@ export class Gameplay {
         // Des graines, mais dans la malle : le compagnon l'ouvre pour que tu les prennes en main.
         const stored = seedsInBag(progress);
         if (stored) offer(`butte-${i}`, view.at, () => this.openBag(stored), { handsFree: true, cursor: 'malle', label: 'Prendre une graine pour semer' });
-      } else if (bed.growth === null) offer(`butte-${i}`, view.at, () => {
+      } else if (bed.growth === null && isBush(seed!)) offer(`butte-${i}`, view.at, () => {}, { ready: () => false, cursor: 'oeil', label: 'Un buisson ne tiendrait pas sur une butte : à planter en pleine terre' });
+      else if (bed.growth === null) offer(`butte-${i}`, view.at, () => {
         sow(progress, i);
         this.audio.plant();
         this.puffs.emit(view.at, '#7a5c40', 5);
@@ -2143,6 +2162,10 @@ export class Gameplay {
         else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 1.5, grab: 0.9, label: w.dead ? 'Arbre mort' : w.g < 0.6 ? `Jeune ${name}` : `${TREES[kind].name} : plus rien à prendre` });
       } else if (!progress.herbier[kind]) {
         if (w.g > 0.7) offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: 'Dessiner cette plante' });
+      } else if (isBush(kind)) {
+        const { name } = SPECIES[kind], berry = ITEMS[SPECIES[kind].seed].name.toLowerCase();
+        if (ripe(w) && (w.fruit ?? 0) >= 1) offer(key, at, () => this.pickBush(w), { lift: 0.55, extra: 0.4, grab: 1.2, takes: true, label: `cueillir des baies (${berry} × ${BERRIES})` });
+        else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.55, grab: 0.8, label: ripe(w) ? `${name} : les baies reviennent` : `Jeune ${name.toLowerCase()}` });
       } else if (ripe(w)) {
         // La toute dernière : la malle l'arrête, et il décide.
         const name = SPECIES[kind].name.toLowerCase(), alone = this.wildLeft(kind) === 1;
