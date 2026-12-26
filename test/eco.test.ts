@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRng } from '@shared/rng';
-import { BANDS, inBand, breakBranch, branchesLeft, defaultRules, isTreeKind, lifeAt, newEco, sowAt, stepEco } from '../src/gameplay/eco';
+import { BANDS, countKind, inBand, breakBranch, branchesLeft, defaultRules, isTreeKind, lifeAt, newEco, sowAt, stepEco } from '../src/gameplay/eco';
 import { Scenario, simulate } from '../src/gameplay/eco-lab';
 
 const play = (scenario: Scenario, days = 20) => {
@@ -27,6 +27,19 @@ describe('prairie', () => {
     const care = play('jardinier', 10).at(-1)!, alone = play('rien', 10).at(-1)!, greed = play('cueilleur', 10).at(-1)!;
     expect(care.area).toBeGreaterThan(alone.area * 1.5);
     expect(greed.plants).toBeLessThan(alone.plants / 2);
+  }, 60000);
+
+  it('des diodelles semées sur une bonne terre durent, même si on ne fait plus rien', () => {
+    let before = 0, after = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const eco = newEco(createRng(seed)), rng = createRng(seed), rules = defaultRules();
+      for (const [x, z] of [[-3, 2], [-1, 3], [-2, 0], [0, 2], [-4, 3], [-3, 0.5]]) sowAt(eco, 'lueur', x, z);
+      before += countKind(eco, 'lueur');
+      for (let d = 0; d < 20; d += 0.04) stepEco(eco, 0.04, rules, rng);
+      after += countKind(eco, 'lueur');
+    }
+    expect(after).toBeGreaterThan(before * 0.75);
+    expect(after).toBeLessThan(before * 4);
   }, 60000);
 
   it('les espèces nouvelles viennent une par une, dans leur bande', () => {

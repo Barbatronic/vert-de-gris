@@ -103,6 +103,10 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 
 Près du géant, il ne pousse que de l'herbe et des diodelles. Les autres espèces viennent une par une, dans un ordre fixe, chacune dans sa bande autour de lui, et seulement sur de la terre regagnée. Compter deux à trois jours de jeu entre deux espèces. Le joueur, lui, sème où il veut, mais hors de sa bande une plante ne se ressème pas. Ordre et distances : `BANDS` dans `src/gameplay/eco.ts`.
 
+## Vie des fleurs
+
+Une fleur vit une dizaine de jours de jeu. Quand elle meurt de vieillesse sur une bonne terre, sa graine repart presque toujours au même endroit : on revoit une petite pousse. Une fleur ne se perd vraiment que si la terre sèche autour d'elle, ou si on la cueille.
+
 ## Observer les bêtes
 
 Dehors, insectes et oiseaux bougent et fuient. Sur un gîte ou une mangeoire garnie, ils se posent longtemps, presque sans bouger, et se laissent approcher en marchant. Seule une course les fait partir. Fabriquer ces abris, c'est se donner le temps de les observer et de les dessiner.

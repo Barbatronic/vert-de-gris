@@ -60,6 +60,7 @@ export const RULES = {
   radiate: { group: 'Équilibre', label: 'Rayonnement', hint: "Jusqu'où une zone équilibrée déborde sur la terre sèche.", min: 0.4, max: 0.98, step: 0.01, value: 0.88 },
   growth: { group: 'Plantes', label: 'Croissance', hint: 'Vitesse à laquelle tout pousse.', min: 0.25, max: 4, step: 0.05, value: 1 },
   seeds: { group: 'Plantes', label: 'Graines semées', hint: 'Combien de jeunes pousses chaque plante essaie de faire.', min: 0.1, max: 4, step: 0.05, value: 1 },
+  reborn: { group: 'Plantes', label: 'Retour des fleurs', hint: "Chance qu'une fleur morte de vieillesse repousse au même endroit, si la terre est bonne.", min: 0, max: 1, step: 0.05, value: 0.9 },
   reach: { group: 'Plantes', label: 'Distance des graines', hint: 'À quelle distance une plante peut se ressemer.', min: 0.4, max: 3, step: 0.05, value: 1 },
   crowd: { group: 'Plantes', label: 'Densité', hint: 'Nombre de plantes que 4 m² de bonne terre supportent.', min: 0.5, max: 5, step: 0.25, value: 1.75 },
   wind: { group: 'Plantes', label: 'Graines du vent', hint: "Arrivées par jour, d'on ne sait où. Évite qu'une prairie meure pour toujours.", min: 0, max: 3, step: 0.1, value: 0.6 },
@@ -111,15 +112,15 @@ export interface Habit {
 
 export const HABITS: Record<Kind, Habit> = {
   herbe: { radius: 2.6, power: 0.3, soil: 0.14, grow: 0.15, span: 5, seeds: 1.3, fling: 2.8, by: 'vent', nectar: 0 },
-  lueur: { radius: 2.8, power: 0.34, soil: 0.26, grow: 0.3, span: 5, seeds: 0.32, fling: 4, by: 'insectes', nectar: 1 },
+  lueur: { radius: 2.8, power: 0.34, soil: 0.26, grow: 0.3, span: 10, seeds: 0.2, fling: 4, by: 'insectes', nectar: 1 },
   // Elle enrichit la terre plus que les autres.
-  candeline: { radius: 3.4, power: 0.6, soil: 0.2, grow: 0.25, span: 4, seeds: 0.6, fling: 3, by: 'insectes', nectar: 1, after: { insects: 2.2 } },
-  braisette: { radius: 2.8, power: 0.34, soil: 0.32, grow: 0.22, span: 3.5, seeds: 0.7, fling: 3.5, by: 'insectes', nectar: 1.4, after: { insects: 4 } },
-  songe: { radius: 2.8, power: 0.38, soil: 0.42, grow: 0.3, span: 5, seeds: 0.55, fling: 3.5, by: 'insectes', nectar: 1.1, after: { insects: 6 } },
-  quenouille: { radius: 3.2, power: 0.5, soil: 0.25, grow: 0.35, span: 7, seeds: 0.7, fling: 4, by: 'vent', nectar: 0.2, needs: 'eau', after: { insects: 3.2 } },
-  crosse: { radius: 3.4, power: 0.5, soil: 0.45, grow: 0.5, span: 9, seeds: 0.6, fling: 3, by: 'vent', nectar: 0, needs: 'ombre', after: { insects: 5 } },
+  candeline: { radius: 3.4, power: 0.6, soil: 0.2, grow: 0.25, span: 8, seeds: 0.35, fling: 3, by: 'insectes', nectar: 1, after: { insects: 2.2 } },
+  braisette: { radius: 2.8, power: 0.34, soil: 0.32, grow: 0.22, span: 8, seeds: 0.4, fling: 3.5, by: 'insectes', nectar: 1.4, after: { insects: 4 } },
+  songe: { radius: 2.8, power: 0.38, soil: 0.42, grow: 0.3, span: 10, seeds: 0.32, fling: 3.5, by: 'insectes', nectar: 1.1, after: { insects: 6 } },
+  quenouille: { radius: 3.2, power: 0.5, soil: 0.25, grow: 0.35, span: 12, seeds: 0.42, fling: 4, by: 'vent', nectar: 0.2, needs: 'eau', after: { insects: 3.2 } },
+  crosse: { radius: 3.4, power: 0.5, soil: 0.45, grow: 0.5, span: 14, seeds: 0.4, fling: 3, by: 'vent', nectar: 0, needs: 'ombre', after: { insects: 5 } },
   // La pionnière : presque rien ne lui suffit, et elle prépare la terre pour les autres.
-  ronce: { radius: 3.8, power: 0.75, soil: 0.07, grow: 0.35, span: 8, seeds: 0.4, fling: 7, by: 'oiseaux', nectar: 1.2, after: { birds: 0.8 } },
+  ronce: { radius: 3.8, power: 0.75, soil: 0.07, grow: 0.35, span: 14, seeds: 0.28, fling: 7, by: 'oiseaux', nectar: 1.2, after: { birds: 0.8 } },
   tolier: { radius: 6.5, power: 0.9, soil: 0.42, grow: 2.4, span: 400, seeds: 0.16, fling: 9, by: 'oiseaux', nectar: 0.4, tree: true },
   ambrier: { radius: 6, power: 0.85, soil: 0.5, grow: 2.6, span: 400, seeds: 0.14, fling: 9, by: 'insectes', nectar: 1.6, tree: true, after: { insects: 7, birds: 1.4 } },
   blancfut: { radius: 5.5, power: 0.8, soil: 0.3, grow: 1.8, span: 400, seeds: 0.2, fling: 13, by: 'vent', nectar: 0, tree: true, after: { birds: 1 } },
@@ -314,7 +315,11 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     else if (p.g < 1) p.g = Math.min(1, p.g + (dt / h.grow) * rules.growth * (0.35 + 0.65 * Math.min(1, soil * 1.3)));
     if (p.g <= 0 || p.age > h.span * (0.7 + ((p.id * 7919) % 100) / 166)) {
       if (h.tree && p.g > 0) p.dead = true;
-      else plants.splice(n, 1);
+      // Morte de vieillesse sur une bonne terre : sa graine repart presque toujours au même endroit.
+      else if (p.kind !== 'herbe' && p.g > 0 && soil >= h.soil && rng() < rules.reborn) {
+        p.g = 0.04;
+        p.age = 0;
+      } else plants.splice(n, 1);
       continue;
     }
     if (p.g < 1) continue;
