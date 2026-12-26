@@ -49,10 +49,10 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Butte ou pleine terre : sur une butte, une fleur pousse vite et rend jusqu'à trois graines, mais ne s'étend pas. En pleine terre, elle n'en rend qu'une, mais fait avancer le vert et se ressème seule. On multiplie sur les buttes, on étend dehors. Quelques vieilles buttes au départ, puis une houe pour en creuser. Une butte vide s'aplatit dès le deuxième jour et disparaît au bout de trois.
 - Graine, houe ou objet en main : un lavis d'aquarelle au sol montre jusqu'où la plante nourrira la terre ; ce qui gêne se teinte de rouille. La plante qu'on va cueillir est cernée d'un trait blanc, plus franc pendant l'appui. Le curseur change de forme selon ce qui est possible.
 - Ordre des arrivées : les lueurs font revenir des insectes ; assez d'insectes, et candeline, quenouille, braisette, songe et crosse arrivent ; une mangeoire garnie attire des oiseaux, qui apportent la ronce et les autres arbres. Seuils dans `HABITS` (`after`).
-- Machines : les trois pièces de l'arroseur n'apparaissent que lorsque les oiseaux sont revenus et que la prairie dépasse 500 m². Le coffre le signale. Réparé, il travaille à la place du joueur : il arrose, récolte les fleurs déjà cultivées une première fois, laisse reposer la terre, ressème, et range les graines dans le grand coffre.
+- Machines : les trois pièces de l'arroseur n'apparaissent que lorsque les oiseaux sont revenus et que la prairie dépasse 500 m². Le coffre le signale. Réparé, il arrose les buttes, puis les fleurs assoiffées à moins de 12 m du jardin. Récolter et ressemer seront le métier d'un autre robot, plus tard (décidé).
 - Tout ce qui pousse est réel et se prélève : fleurs, touffes, branches. Tout prendre laisse un désert, et ça se voit, jusque sur la mousse du géant.
 - Équilibre : les plantes nourrissent le sol, la variété, les insectes et les arbres font monter l'équilibre. Passé le point de bascule, la prairie déborde seule sur la terre sèche ; en dessous, il faut semer au bord du vert.
-- Arbres : environ cinq branches chacun. Le feuillage s'éclaircit à chaque prise ; nu, l'arbre finit par mourir debout. Les arbres morts donnent aussi du bois, une seule fois.
+- Arbres : environ cinq branches chacun. Le feuillage s'éclaircit à chaque prise ; nu, l'arbre finit par mourir debout. Les arbres morts donnent aussi du bois, une seule fois. Leur dernière branche prise, ils tombent et disparaissent (idée d'Adrien) : la place est libre.
 - Souris et doigt : un appui court marche ou regarde, un appui maintenu prélève, sème ou pose.
 - Labo de réglage (Options, ou adresse terminée par #reglages) : curseurs, joueurs types, courbes et carte, avec le même code que le jeu.
 - Ronce-voile : elle pique et renverse, sauf entre 11 h et 14 h ou avec une pince. Elle supporte une terre pauvre et nourrit les oiseaux.
@@ -145,3 +145,7 @@ Peindre fait remarquer une chose, prise d'abord dans la vue : la dernière fleur
 ## Mode débogage
 
 F3, ou la case dans les options. Il montre l'état de la prairie, l'objet le plus proche du curseur et les derniers événements (germinations, morts et leur cause, arroseur, lieux). « Copier » prend tout, avec le journal des erreurs. Textes : `src/gameplay/inspect.ts`.
+
+## L'herbier dit les effets
+
+Chaque fleur a trois lignes, toujours dans le même ordre : « Dehors » (dès le dessin), « Lanterne » (après une cueillette), « Sur une butte » (après une récolte au champ). Ce qu'on ignore encore est écrit en gris. Les arbres disent ce qu'ils apportent dès le dessin. Textes : `species.ts` et `trees.ts`.
