@@ -27,6 +27,10 @@ export interface SpeciesInfo {
   thirsty?: boolean;
   /** Garde l'humidité de tout le champ. */
   shade?: boolean;
+  /** Pour les articles : « un tournevisol ». */
+  male?: boolean;
+  /** Buisson : il garde sa place et donne des baies. La couleur est celle de leur jus. */
+  juice?: string;
   /** Blesse qui s'approche sans précaution. */
   thorns?: boolean;
 }
@@ -82,25 +86,46 @@ export const SPECIES = {
     use: "Fatigue un peu la terre. Mieux vaut la semer dehors.",
   },
   tournevisol: {
-    name: 'Tournevisol', seed: 'tournevisol', grow: 58, light: 0.3, soil: -0.15, when: 'jour',
+    name: 'Tournevisol', male: true, seed: 'tournevisol', grow: 58, light: 0.3, soil: -0.15, when: 'jour',
     habitat: "Une grande tête dorée qui suit le soleil, cran par cran. J'ai cherché le moteur. Il n'y a qu'une tige.",
     wild: "Ne pousse seule qu'autour du géant du sud. Elle appelle les cigalvanos, et il en vient de loin.",
     lamp: "Une belle lumière dorée.",
     use: "Ne pousse que le jour. Fatigue un peu la terre.",
   },
   coqueliclic: {
-    name: 'Coqueliclic', seed: 'coqueliclic', grow: 38, light: 0.08, soil: 0.1,
+    name: 'Coqueliclic', male: true, seed: 'coqueliclic', grow: 38, light: 0.08, soil: 0.1,
     habitat: "Rouge comme un voyant d'alerte, mais tout va bien. Quand le vent passe, les capsules font clic. Clic.",
     wild: "Ne pousse seul qu'autour du géant de l'ouest. Le vent l'emporte loin : c'est lui qui couvre le plus vite. Il attire les coccibilles.",
     lamp: 'Presque rien.',
     use: "La plus rapide de toutes. Laisse la terre un peu plus riche.",
   },
   edelvis: {
-    name: 'Édelvis', seed: 'edelvis', grow: 70, light: 0.22, soil: 0.05, when: 'nuit',
+    name: 'Édelvis', male: true, seed: 'edelvis', grow: 70, light: 0.22, soil: 0.05, when: 'nuit',
     habitat: "Une étoile de feutre gris, vissée au ras du sol. On ne la déviderait pas. Elle attend la nuit pour s'ouvrir.",
     wild: "Ne pousse seule qu'autour du géant de l'est. Tient dans une terre presque sèche et la nourrit bien. Les phalampes viennent la voir la nuit.",
     lamp: 'Une bonne lumière, un peu froide.',
     use: "Ne pousse que la nuit. N'abîme pas la terre.",
+  },
+  framboulon: {
+    name: 'Framboulonnier', male: true, seed: 'framboulon', grow: 80, light: 0, soil: 0, juice: '#d8406a',
+    habitat: "Un buisson couvert de petits boulons roses, un peu mous. Un quart de tour, et ils viennent.",
+    wild: "Ses baies reviennent. Les gorge-rouilles s'y régalent. Trois buissons serrés font une haie : le vent sec ne passe plus.",
+    lamp: 'Rien. Mais son jus fait un beau rose.',
+    use: 'Trop grand. Une baie se plante en pleine terre.',
+  },
+  myrtivet: {
+    name: 'Myrtivetier', male: true, seed: 'myrtivet', grow: 80, light: 0, soil: 0, juice: '#43529f',
+    habitat: "Bas et rond, plein de têtes de rivet bleues. Personne ne les a posées. J'ai la langue bleue, paraît-il.",
+    wild: "Seulement à l'ombre d'un arbre. Les mésancles viennent de loin pour ses baies. Trois buissons serrés coupent le vent.",
+    lamp: 'Rien. Mais son jus fait un bleu de soir.',
+    use: "Trop grand. Une baie se plante en pleine terre.",
+  },
+  soudemure: {
+    name: 'Soudemûrier', male: true, seed: 'soudemure', grow: 80, light: 0, soil: 0, juice: '#5d2350',
+    habitat: "Des petites gouttes noires, soudées ensemble. Du travail propre. Le vent, il s'en moque.",
+    wild: "Tient dans une terre presque sèche : idéal pour une haie contre le vent. Les pinsondes aiment ses baies.",
+    lamp: 'Rien. Mais son jus est sombre comme de l\'encre.',
+    use: 'Trop grand. Une baie se plante en pleine terre.',
   },
 } as const satisfies Record<string, SpeciesInfo>;
 
@@ -108,3 +133,8 @@ export type Species = keyof typeof SPECIES;
 export const SPECIES_NAMES = Object.keys(SPECIES) as Species[];
 export const infoOf = (species: Species): SpeciesInfo => SPECIES[species];
 export const speciesOfSeed = (item: Item | undefined): Species | null => SPECIES_NAMES.find((s) => SPECIES[s].seed === item) ?? null;
+
+/** Les buissons à baies : on cueille sans les arracher, et ils repartent. */
+export const BUSHES = ['framboulon', 'myrtivet', 'soudemure'] as const satisfies readonly Species[];
+export type Bush = (typeof BUSHES)[number];
+export const isBush = (kind: string): kind is Bush => BUSHES.includes(kind as Bush);

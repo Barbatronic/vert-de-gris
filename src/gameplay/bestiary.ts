@@ -81,25 +81,25 @@ export const FAUNA = {
     role: "Il vit dans l'est, et ne sort que la nuit, quand les édelvis s'ouvrent.",
   },
   oiseau: {
-    ...FAR_BIRD, family: 'oiseau', likes: ['tolier'],
+    ...FAR_BIRD, family: 'oiseau', likes: ['tolier', 'framboulon'],
     glimpse: 'Gris, avec une tache de rouille devant. Il picore au pied des arbres, puis il file.',
     name: 'Gorge-rouille',
     portrait: 'Le dos gris comme une vieille tôle, la gorge couleur de rouille. La sienne ne gratte pas. Il penche la tête avant de picorer.',
-    role: "Il vit près des tôliers et mange leurs billottes. Il en laisse tomber en vol. Des arbres arrivent comme ça.",
+    role: "Il vit près des tôliers et mange leurs billottes. Il en laisse tomber en vol. Des arbres arrivent comme ça. Il aime aussi les framboulons.",
   },
   pinson: {
-    ...FAR_BIRD, family: 'oiseau', likes: ['ambrier'],
+    ...FAR_BIRD, family: 'oiseau', likes: ['ambrier', 'soudemure'],
     glimpse: 'Jaune et vif. Il descend du feuillage doré, et on ne les distingue plus.',
     name: 'Pinsonde',
     portrait: "Un pinsonde. Doré dessous, brun dessus, et un bec fin qui mesure tout ce qu'il touche.",
-    role: "Il vit dans les laitonniers et boit leurs huilettes. Là où il chante, il y a du sucre.",
+    role: "Il vit dans les laitonniers et boit leurs huilettes. Les soudemûres lui vont bien aussi. Là où il chante, il y a du sucre.",
   },
   mesange: {
-    ...FAR_BIRD, family: 'oiseau', likes: ['blancfut'], female: true,
+    ...FAR_BIRD, family: 'oiseau', likes: ['blancfut', 'myrtivet'], female: true,
     glimpse: "Toute petite, bleue et blanche. La tête en bas, je crois.",
     name: 'Mésancle',
     portrait: "Une mésancle. Une calotte bleue, les joues blanches. Elle s'accroche n'importe où, dans n'importe quel sens, et ça tient.",
-    role: "Elle vit dans les chromeaux et ouvre leurs boîtelles d'un coup de bec.",
+    role: "Elle vit dans les chromeaux et ouvre leurs boîtelles d'un coup de bec. Pour un myrtivet, elle vient jusque chez nous.",
   },
   pic: {
     ...FAR_BIRD, family: 'oiseau', likes: ['veilleur'],
@@ -136,13 +136,13 @@ export const FAUNA = {
     role: "Elle glisse d'un bord à l'autre et sent tout ce qui tombe à la surface. Quand il pleut, elle se cache.",
   },
   herisson: {
-    family: 'bete', likes: ['tolier', 'ambrier', 'blancfut', 'veilleur'],
+    family: 'bete', likes: ['tolier', 'ambrier', 'blancfut', 'veilleur', 'framboulon', 'myrtivet', 'soudemure'],
     unknown: 'Une bête ?',
     glimpse: "Quelque chose de rond, qui trottine sous les arbres au soir. En me voyant courir, c'est devenu une boule.",
     want: "Il faudrait s'approcher tout doucement, ou l'attendre assis.",
     name: 'Hérivis',
     portrait: "Un hérivis. Des pointes sur tout le dos, un museau mouillé. Quand il a peur, il se referme. Quand il a compris qu'on ne bouge pas, il ressort le nez.",
-    role: "Il sort le soir et ramasse les fruits tombés au pied des arbres. S'il y en a un chez nous, c'est qu'on y mange bien.",
+    role: "Il sort le soir et ramasse les fruits tombés au pied des arbres et des buissons. S'il y en a un chez nous, c'est qu'on y mange bien.",
   },
 } as const satisfies Record<string, AnimalInfo>;
 

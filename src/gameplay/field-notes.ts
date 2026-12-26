@@ -32,6 +32,9 @@ const ABSENCE: Record<Species, string> = {
   tournevisol: 'Plus une tête dorée pour suivre le soleil.',
   coqueliclic: "Le vent passe, et plus rien ne fait clic.",
   edelvis: 'Les étoiles grises ont disparu du sol.',
+  framboulon: 'Plus de buisson à boulons roses. Mes doigts sont propres, et ça me rend triste.',
+  myrtivet: 'Sous les arbres, plus un seul rivet bleu.',
+  soudemure: "Au bord, plus de haie noire. Le vent est revenu.",
 };
 
 const RARE: Record<Species, string> = {
@@ -45,6 +48,9 @@ const RARE: Record<Species, string> = {
   tournevisol: 'Un tournevisol ou deux, qui se tiennent compagnie.',
   coqueliclic: 'Quelques taches rouges, très espacées.',
   edelvis: "Il faut se baisser et chercher pour trouver un édelvis.",
+  framboulon: 'Un seul buisson à boulons roses. Je connais le chemin par cœur.',
+  myrtivet: "Un buisson bleu à l'ombre, tout seul.",
+  soudemure: 'Un seul soudemûrier. Ça ne fait pas une haie.',
 };
 
 const EXCUSES = [
@@ -167,6 +173,8 @@ export const ADVICE = {
   mare: ["Tu entends ? De l'eau, sous la terre. Le creux se remplit !", "Une mare… Si les insectes viennent boire, d'autres viendront pour eux."],
   piece: ["Oh, ça vient d'un pylône. Garde-le, il en manque un pareil quelque part.", "Un câble et un fusible, et un pylône repart. J'ai de la place, ramassons tout."],
   fruit: ["Il est lourd, ce fruit. En terre, il donnerait un arbre.", "Dans une mangeoire, un fruit appelle l'oiseau de son arbre. J'aimerais bien voir ça."],
+  baie: ["Tes doigts ! Ils sont tout colorés. On dirait de la peinture.", "Garde ce jus pour ta boîte de couleurs. Tu dessineras avec.", "Dans une mangeoire, des baies feraient venir du monde."],
+  haie: ["Tu sens ? Derrière ces buissons, le vent sec ne passe plus."],
   route: ["Ici, ça tient tout seul, maintenant. Tu as vu ?", "Si on suivait les pylônes ? Le géant dit qu'il n'était pas le seul.", "Il y a trois routes. Au bout de chacune, j'ai cru voir une grande forme assise."],
   bord: ["Ce vent-là, je ne le connais pas. Il nous repousse.", "On n'ira pas plus loin par ici. Pas aujourd'hui."],
   tombe: ["Oh. Il ne tenait plus qu'à cette branche.", "La place est libre, maintenant. Si le vert revient, autre chose y poussera."],
