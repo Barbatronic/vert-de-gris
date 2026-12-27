@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { clamp, damp, dampAngle } from '@shared/math';
 import { FoxBody, type Mood } from '../actors/fox';
+import { SquirrelBody } from '../actors/squirrel';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import type { Snag } from '../world/scenery';
 import type { Animal } from './bestiary';
@@ -16,26 +17,8 @@ const solid = (b: MeshBuilder, m: THREE.Material) => {
 
 // --- Modèles -----------------------------------------------------------------
 
-/** Queue en ressort, un écrou au bout. */
-export function createSquirrel() {
-  const group = new THREE.Group(), m = matter(), fur = '#a3552c', b = new MeshBuilder();
-  b.ball(0.12, fur, { at: [0, 0.14, -0.02], scale: [0.85, 1.1, 1.05] }).ball(0.085, '#e8d5b0', { at: [0, 0.15, 0.06], scale: [0.75, 1.05, 0.7] }).ball(0.08, fur, { at: [0, 0.31, 0.09], scale: [0.9, 0.9, 1.1] });
-  b.ball(0.016, '#1c1512', { at: [0, 0.3, 0.182] }, 0);
-  for (const s of [-1, 1]) {
-    b.cylinder(0, 0.026, 0.085, 4, fur, { at: [s * 0.05, 0.4, 0.06], rot: [0, 0, -s * 0.15] }).ball(0.014, '#17120f', { at: [s * 0.056, 0.33, 0.145] }, 0);
-    b.tube([[s * 0.07, 0.2, 0.06], [s * 0.075, 0.17, 0.13], [s * 0.03, 0.19, 0.16]], 0.018, fur, 4, 4).box(0.045, 0.03, 0.12, fur, { at: [s * 0.07, 0.02, 0.03] });
-  }
-  const tail = new THREE.Group(), t = new MeshBuilder(), coil: [number, number, number][] = [];
-  for (let i = 0; i <= 44; i++) {
-    const k = i / 44, r = 0.035 + Math.sin(k * Math.PI) * 0.055, a = k * 34;
-    coil.push([Math.cos(a) * r, k * 0.42, -0.02 - Math.sin(k * 2.6) * 0.13 + Math.sin(a) * r]);
-  }
-  t.tube(coil, 0.02, '#c06a34', 88, 4).add(new THREE.TorusGeometry(0.038, 0.018, 4, 6), '#c9a24a', { at: [0, 0.45, -0.1], rot: [0.5, 0, 0] });
-  tail.add(solid(t, m));
-  tail.position.set(0, 0.08, -0.12);
-  group.add(solid(b, m), tail);
-  return { group, tail };
-}
+/** Fin et roux, une queue plus grande que lui. */
+export const createSquirrel = () => new SquirrelBody(matter());
 
 /** Deux gros yeux ronds comme des phares, une tête montée sur un axe. */
 export function createOwl() {
@@ -183,15 +166,18 @@ const dry = (ground: Ground, x: number, z: number) => ground(x, z) > -0.7 && Mat
 class Squirrel extends Beast {
   readonly kind = 'ecureuil';
   private climb = 0;
+  /** Une fois sur deux, il a gardé quelque chose à grignoter. */
+  private hungry = false;
   private home: { x: number; z: number } | null = null;
   onBury: (at: THREE.Vector3) => void = () => {};
 
-  constructor(ground: Ground, private view: ReturnType<typeof createSquirrel>, readonly key: string) {
-    super(view.group, ground, 1.35);
+  constructor(ground: Ground, private body: SquirrelBody, readonly key: string) {
+    super(body.group, ground, 1.35);
+    body.group.rotation.order = 'YXZ';
   }
 
-  update(dt: number, time: number, wood: Wood, threat: Threat) {
-    const out = wood.share > 0.4 && atmosphere.uNight.value < 0.6 && atmosphere.uRain.value < 0.7, { group, position } = this;
+  update(dt: number, _time: number, wood: Wood, threat: Threat) {
+    const out = wood.share > 0.4 && atmosphere.uNight.value < 0.6 && atmosphere.uRain.value < 0.7, { group, position, body } = this;
     if (!group.visible) {
       if ((this.rest -= dt) > 0 || !out) return;
       const tree = any(wood.trees.filter((t) => flat(t, threat.at) > 7 && flat(t, threat.at) < 17));
@@ -212,24 +198,28 @@ class Squirrel extends Beast {
       return;
     }
     if (this.climb > 0) {
-      // Au pied du tronc, puis droit vers le haut.
-      if (flat(this.goal, position) > 0.5) this.walk(dt, 5.2);
+      // Au pied du tronc, puis droit vers le haut, le ventre contre l'écorce.
+      const high = flat(this.goal, position) <= 0.5 || this.climb > 0.02;
+      if (!high) this.walk(dt, 5.2);
       else {
         this.climb += dt * 2.6;
+        const x = position.x - this.goal.x, z = position.z - this.goal.z, d = Math.hypot(x, z) || 1, near = damp(d, 0.3, 12, dt) / d;
+        position.set(this.goal.x + x * near, 0, this.goal.z + z * near);
         position.y = this.ground(position.x, position.z) + this.climb;
-        group.rotation.x = -1.35;
+        group.rotation.y = dampAngle(group.rotation.y, Math.atan2(-x, -z), 16, dt);
+        group.rotation.x = damp(group.rotation.x, -1.5, 16, dt);
       }
+      body.pose(dt, (high ? 2.6 : 5.2) / this.scale, 'ecoute', high ? 1 : 0);
       return;
     }
     group.rotation.x = 0;
-    const gap = this.walk(dt, 2.3);
-    this.view.tail.rotation.x = Math.sin(time * 2.4) * 0.1 - (gap > 0.15 ? 0.7 : 0);
-    if (gap > 0.15) position.y += Math.abs(Math.sin(this.stride * 5)) * 0.09;
-    else {
-      // Il gratte la terre, puis se redresse pour écouter.
-      group.rotation.x = this.rest > 2.2 ? Math.max(0, Math.sin(time * 9)) * 0.35 : 0;
+    const gap = this.walk(dt, 2.3), moving = gap > 0.15;
+    // Il gratte la terre, puis il se redresse pour écouter, ou pour grignoter.
+    body.pose(dt, moving ? 2.3 / this.scale : 0, this.rest > 2.2 ? 'gratte' : this.hungry ? 'grignote' : 'ecoute');
+    if (!moving) {
       if ((this.rest -= dt) <= 0) {
-        this.rest = 3.5 + Math.random() * 4;
+        this.hungry = Math.random() < 0.5;
+        this.rest = (this.hungry ? 5 : 3.5) + Math.random() * 4;
         if (Math.random() < 0.3) this.onBury(position);
         const tree = any(wood.trees.filter((t) => flat(t, position) < 9 && flat(t, position) > 1.5));
         if (tree) {

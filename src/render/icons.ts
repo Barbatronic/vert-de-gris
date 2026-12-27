@@ -57,7 +57,6 @@ export function drawAnimal(renderer: THREE.WebGLRenderer, animal: Animal): strin
     const wild = { ecureuil: createSquirrel, hibou: createOwl, renard: createFox, cerf: createStag } as Partial<Record<Animal, () => { group: THREE.Group }>>;
     const beast = wild[animal] ? wild[animal]!().group : animal === 'grenouille' ? createFrog().group : animal === 'poisson' ? createFish().group : animal === 'gerris' ? createSkater() : createHedgehog().group;
     beast.rotation.set(animal === 'gerris' ? 0.7 : animal === 'poisson' ? 0.12 : 0.2, animal === 'poisson' ? 1.25 : animal === 'hibou' ? 0.35 : 0.9, 0);
-    if (animal === 'herisson') beast.children[1].removeFromParent();
     group.add(beast);
   } else {
     const { group: bird } = createBird(animal);

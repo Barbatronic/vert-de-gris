@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { damp, dampAngle, smoothstep } from '@shared/math';
 import { BirdBody, type BirdKind } from '../actors/bird';
+import { HedgehogBody } from '../actors/hedgehog';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import type { Species } from './species';
 import { Tree, isTree } from './trees';
@@ -485,32 +486,7 @@ export class Birds {
 
 // --- Hérivis ---------------------------------------------------------------
 
-export function createHedgehog(): { group: THREE.Group; walk: THREE.Object3D; ball: THREE.Object3D } {
-  const group = new THREE.Group(), m = styledMaterial({ grain: 0.12 }), rng = (n: number) => ((Math.sin(n * 127.1) * 43758.5) % 1 + 1) % 1;
-  const spines = (b: MeshBuilder, y: number, r: number, whole: boolean) => {
-    for (let i = 0; i < 46; i++) {
-      const a = rng(i) * 6.283, up = whole ? rng(i + 60) * 1.7 - 0.5 : 0.12 + rng(i + 60) * 0.9, flat = Math.sqrt(Math.max(0, 1 - Math.min(1, up * up)));
-      const d: [number, number, number] = [Math.cos(a) * flat, Math.min(1, up), Math.sin(a) * flat * (whole ? 1 : 1.2)];
-      if (!whole && d[2] > 0.75) continue;
-      b.cylinder(0, 0.014, 0.1, 3, i % 3 ? '#8a7a62' : '#c9b48a', { at: [d[0] * r, y + d[1] * r * 0.9, d[2] * r], rot: [d[2] * 1.3, 0, -d[0] * 1.3] });
-    }
-  };
-  const b = new MeshBuilder();
-  b.ball(0.17, '#5b4a38', { at: [0, 0.15, -0.02], scale: [0.95, 0.85, 1.2] }).ball(0.085, '#c2a37c', { at: [0, 0.12, 0.19], scale: [1, 0.95, 1.15] });
-  b.cylinder(0.008, 0.045, 0.1, 5, '#b8946a', { at: [0, 0.105, 0.29], rot: [Math.PI / 2, 0, 0] }).ball(0.018, '#1d1815', { at: [0, 0.108, 0.345] }, 0);
-  for (const s of [-1, 1]) {
-    b.box(0.016, 0.02, 0.016, '#15110e', { at: [s * 0.05, 0.16, 0.255] }).ball(0.026, '#a07f5c', { at: [s * 0.065, 0.2, 0.17] }, 0);
-    for (const z of [-0.1, 0.1]) b.box(0.04, 0.06, 0.05, '#6d5540', { at: [s * 0.08, 0.025, z] });
-  }
-  spines(b, 0.15, 0.17, false);
-  const c = new MeshBuilder().ball(0.17, '#5b4a38', { at: [0, 0.16, 0] });
-  spines(c, 0.16, 0.17, true);
-  const walk = new THREE.Mesh(b.build(), m), ball = new THREE.Mesh(c.build(), m);
-  walk.castShadow = ball.castShadow = true;
-  ball.visible = false;
-  group.add(walk, ball);
-  return { group, walk, ball };
-}
+export const createHedgehog = () => new HedgehogBody(styledMaterial({ grain: 0.08 }));
 
 /** Un hérivis sort le soir, d'arbre en arbre. Effrayé, il se met en boule ; au calme, il repart. */
 export class Hedgehog implements Creature {
@@ -518,7 +494,7 @@ export class Hedgehog implements Creature {
   readonly key = 'herisson-0';
   readonly group: THREE.Group;
   readonly position: THREE.Vector3;
-  private view = createHedgehog();
+  private body = createHedgehog();
   private target = new THREE.Vector3();
   private rest = 20;
   /** Temps qu'il reste roulé en boule. */
@@ -526,7 +502,7 @@ export class Hedgehog implements Creature {
   private shown = 0;
 
   constructor(private groundAt: (x: number, z: number) => number) {
-    this.group = this.view.group;
+    this.group = this.body.group;
     this.position = this.group.position;
     this.group.visible = false;
   }
@@ -543,7 +519,7 @@ export class Hedgehog implements Creature {
   update(dt: number, time: number, trees: Flower[], threat: Threat) {
     const near = trees.filter((t) => Math.hypot(t.at.x - threat.at.x, t.at.z - threat.at.z) < 20);
     const out = near.length >= 3 && (atmosphere.uNight.value > 0.25 || atmosphere.uRain.value > 0.3);
-    const { group, position } = this, { walk, ball } = this.view;
+    const { group, position } = this;
     if (!group.visible) {
       this.rest -= dt;
       if (!out || this.rest > 0) return;
@@ -565,24 +541,22 @@ export class Hedgehog implements Creature {
     // Courir vers lui le ferme ; marcher doucement, à peine.
     if (!threat.calm && range < (threat.speed > 3.6 ? 5.5 : threat.speed > 1 ? 1.5 : 0)) this.curled = 4.5;
     this.curled = Math.max(0, this.curled - dt);
-    walk.visible = !(ball.visible = this.curled > 0);
     const gap = Math.hypot(this.target.x - position.x, this.target.z - position.z);
-    if (this.curled > 0) ball.rotation.z = Math.sin(time * 22) * 0.03 * Math.max(0, this.curled - 3.5);
-    else if (gap > 0.15) {
+    const ball = this.curled > 0, moving = !ball && gap > 0.15;
+    if (moving) {
       const dx = (this.target.x - position.x) / gap, dz = (this.target.z - position.z) / gap;
       position.x += dx * dt * 0.55;
       position.z += dz * dt * 0.55;
       group.rotation.y = dampAngle(group.rotation.y, Math.atan2(dx, dz), 5, dt);
-      walk.rotation.z = Math.sin(time * 13) * 0.07;
-    } else {
-      // Il fouille le sol du museau.
-      walk.rotation.set(Math.max(0, Math.sin(time * 5)) * 0.16, 0, 0);
+    } else if (!ball) {
       if ((this.rest -= dt) <= 0 && near.length) {
         this.rest = 3 + Math.random() * 6;
         const tree = near[Math.floor(Math.random() * near.length)], a = Math.random() * 6.283;
         this.target.set(tree.at.x + Math.cos(a) * 1.2, 0, tree.at.z + Math.sin(a) * 1.2);
       }
     }
+    // Rassuré, il ressort d'abord le nez. Arrêté, il fouille les feuilles, puis il écoute.
+    this.body.pose(dt, { speed: moving ? 0.45 : 0, ball, peek: ball && this.curled < 1.9, dig: !moving && Math.sin(time * 0.8) > -0.35 });
     position.y = this.groundAt(position.x, position.z);
   }
 }

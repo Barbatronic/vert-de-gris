@@ -71,17 +71,18 @@ export class Soft {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
-  /** Enfile le manchon `i` sur cette ligne, un point par anneau. `right` oriente le premier. */
-  lay(i: number, line: readonly THREE.Vector3[], right: THREE.Vector3) {
+  /** Enfile le manchon `i` sur cette ligne, un point par anneau. `right` oriente le premier, `fat` gonfle chacun. */
+  lay(i: number, line: readonly THREE.Vector3[], right: THREE.Vector3, fat?: (ring: number) => number) {
     const { rings, sides, at, from } = this.parts[i], last = rings.length - 1;
     R.copy(right);
     for (let r = 0; r <= last; r++) {
       T.copy(line[Math.min(last, r + 1)]).sub(line[Math.max(0, r - 1)]).normalize();
       R.addScaledVector(T, -R.dot(T)).normalize();
       U.crossVectors(T, R);
+      const wide = fat ? fat(r) : 1;
       for (let k = 0; k < sides; k++) {
         const a = ((k + 0.5) / sides) * Math.PI * 2;
-        O.copy(line[r]).addScaledVector(R, Math.cos(a) * rings[r][0]).addScaledVector(U, Math.sin(a) * rings[r][1]).toArray(at, (r * sides + k) * 3);
+        O.copy(line[r]).addScaledVector(R, Math.cos(a) * rings[r][0] * wide).addScaledVector(U, Math.sin(a) * rings[r][1] * wide).toArray(at, (r * sides + k) * 3);
       }
     }
     let w = from;
@@ -130,4 +131,19 @@ export function along(points: readonly THREE.Vector3[], u: number, out: THREE.Ve
   const a = points[Math.max(0, i - 1)], b = points[i], c = points[i + 1], d = points[Math.min(points.length - 1, i + 2)];
   const mix = (p: number, q: number, r: number, s: number) => 0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (3 * q - p - 3 * r + s) * t * t * t);
   return out.set(mix(a.x, b.x, c.x, d.x), mix(a.y, b.y, c.y, d.y), mix(a.z, b.z, c.z, d.z));
+}
+
+const D1 = new THREE.Vector3(), D2 = new THREE.Vector3();
+/** Plie une patte de `length` entre `from` et `to`, qu'elle rapproche si c'est trop loin. `way` : de quel côté part le genou. */
+export function knee(from: THREE.Vector3, to: THREE.Vector3, length: number, way: THREE.Vector3, out: THREE.Vector3) {
+  D1.copy(to).sub(from);
+  const d = D1.length();
+  if (d > length * 0.985) {
+    D1.multiplyScalar((length * 0.985) / d);
+    to.copy(from).add(D1);
+  }
+  const sag = Math.sqrt(Math.max(0, length * length - D1.lengthSq())) / 2;
+  D1.normalize();
+  D2.copy(way).addScaledVector(D1, -way.dot(D1)).normalize();
+  return out.copy(from).add(to).multiplyScalar(0.5).addScaledVector(D2, sag);
 }
