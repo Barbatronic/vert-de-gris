@@ -239,8 +239,10 @@ Dans le carnet, on ne fait jamais défiler un texte : s'il est trop long, on tou
 
 ## Se promener à deux
 
-Première étape (demandée par Adrien) : l'hôte invite quelqu'un depuis les options, avec un lien. L'invité se promène dans sa clairière, en tunique couleur brique, et regarde seulement : ni malle à ouvrir, ni plante à cueillir. Une seule malle pour deux, celle de l'hôte. La partie de l'invité n'est jamais touchée, et rien de la balade n'est gardé chez lui.
+Première étape (demandée par Adrien) : l'hôte ouvre « Jouer à deux » dans le menu pause et donne un code de six signes. L'autre l'entre au même endroit, et la clairière de l'hôte s'ouvre dans un second onglet (idée d'Adrien). L'invité se promène dans sa clairière, en tunique couleur brique, et regarde seulement : ni malle à ouvrir, ni plante à cueillir. Une seule malle pour deux, celle de l'hôte. La partie de l'invité n'est jamais touchée, et rien de la balade n'est gardé chez lui.
 
 L'hôte seul fait vivre la clairière (`src/duo/stroll.ts`). Il envoie quinze fois par seconde sa position, celle de la malle, l'heure et le ciel, et toutes les deux secondes et demie ce qui a changé dans la prairie (`messages.ts`). Le carnet, les dessins et le contenu de la malle ne partent pas. Les insectes, les oiseaux et les bêtes sont inventés de chaque côté : aussi nombreux, mais pas aux mêmes places.
 
-Les deux navigateurs se parlent directement (PeerJS, chargé seulement quand on invite ou qu'on rejoint). Un service gratuit extérieur sert à se trouver. Le lien marche tant que le jeu de l'hôte reste ouvert, pour un seul invité à la fois.
+Les deux navigateurs se parlent directement (PeerJS, chargé seulement quand on invite ou qu'on rejoint). Un service gratuit extérieur sert à se trouver. Le code marche tant que le jeu de l'hôte reste ouvert, pour un seul invité à la fois.
+
+Pour la suite, décidé par Adrien : une seule malle pour les deux. Quand l'invité pourra cueillir, il ne pourra ni détruire un arbre, ni prendre la dernière fleur d'une espèce.

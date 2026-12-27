@@ -446,8 +446,6 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #gate { position: fixed; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; font-size: 30px; background: #f6edd6; }
 #gate p { max-width: 24em; margin: 0; text-wrap: balance; }
 #gate[hidden], .visiting .own { display: none; }
-#invite-link { box-sizing: border-box; width: 100%; min-height: 46px; margin-top: 6px; padding: 0 6px; border: 12px solid transparent; border-image: var(--ink-button) 34 fill / 17px; background: none; font-size: 19px; }
-#invite-link[hidden] { display: none; }
 
 /* On a de quoi réparer : les pièces, dans une bulle au-dessus de la machine. */
 .mend { position: fixed; translate: -50% -100%; display: flex; border: 13px solid transparent; border-image: var(--ink-tag) 34 fill / 18px; pointer-events: none; opacity: 0; transition: opacity .3s; }
@@ -505,6 +503,13 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #pause h2 { margin: 0 0 6px; font-size: 64px; line-height: 1; }
 #pause div { display: flex; justify-content: center; gap: 10px; }
 #pause button { min-height: 48px; font-size: 27px; }
+#pause div { flex-wrap: wrap; }
+body:not(.visiting) #pause-home, #pause [hidden] { display: none; }
+#pause #duo:not([hidden]) { display: grid; justify-items: center; gap: 8px; max-width: 480px; margin-top: 14px; }
+#duo p, #duo form { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin: 0; font-size: 25px; line-height: 1.1; }
+#duo-code { font-size: 46px; font-weight: 700; letter-spacing: .06em; color: var(--red); user-select: all; white-space: nowrap; }
+#duo-other { width: 6.2em; min-height: 46px; padding: 0 6px; border: 12px solid transparent; border-image: var(--ink-button) 34 fill / 17px; background: none; text-align: center; text-transform: uppercase; }
+#duo-other::placeholder { opacity: .4; }
 
 /* Trop de texte pour une page : on la tourne, on ne la fait pas défiler. */
 #turn { position: relative; grid-area: 1 / 2; place-self: end; min-height: 40px; padding: 0 6px; font-size: 22px; }

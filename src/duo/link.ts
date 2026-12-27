@@ -10,10 +10,15 @@ const PATIENCE = 20000;
 
 export interface Wire { send(message: unknown): void; close(): void; onMessage: (message: unknown) => void; onClose: () => void }
 
-export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => LETTERS[n % LETTERS.length]).join('');
-export const isCode = (text: string | null): text is string => !!text && /^[a-z0-9]{12}$/.test(text);
+/** Six lettres ou chiffres : assez court pour se dicter, sans ceux qu'on confond (i, l, o, 0, 1). */
+export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => LETTERS[n % LETTERS.length]).join('');
+export const isCode = (text: string | null): text is string => !!text && text.length === 6 && [...text].every((c) => LETTERS.includes(c));
+/** « K7M 2QX » */
+export const spell = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`.toUpperCase();
+/** Ce que quelqu'un a tapé ou collé, lien entier compris. */
+export const readCode = (typed: string) => (/[?&]visite=([^&#\s]*)/.exec(typed)?.[1] ?? typed).toLowerCase().replace(/[^a-z0-9]/g, '');
 
-export const inviteLink = (code: string) => {
+export const visitUrl = (code: string) => {
   const url = new URL(location.href);
   url.search = '';
   url.hash = '';

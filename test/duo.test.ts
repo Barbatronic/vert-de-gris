@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Gazette, pack, readHostPose, readStance, towardHour, unpack, visitOf } from '../src/duo/messages';
-import { isCode, newCode } from '../src/duo/link';
+import { isCode, newCode, readCode, spell } from '../src/duo/link';
 import { newProgress } from '../src/gameplay/progress';
 
 const stance = { x: 1, y: 0, z: 2, vx: 0, vy: 0, vz: 0, turn: 1, look: 0, grounded: true, sitting: false, bench: false, painting: false };
@@ -45,7 +45,14 @@ describe('balade à deux', () => {
     expect(towardHour(10, 12, 0.5)).toBeCloseTo(11);
   });
 
-  it('donne des codes de lien valides', () => {
+  it('comprend un code dicté, tapé ou collé avec son lien', () => {
+    const code = newCode();
+    expect(readCode(spell(code))).toBe(code);
+    expect(readCode(` ${spell(code).replace(' ', '-')} `)).toBe(code);
+    expect(readCode(`https://exemple.fr/jeu/?visite=${code}#x`)).toBe(code);
+  });
+
+  it('donne des codes valides', () => {
     expect(isCode(newCode())).toBe(true);
     expect(newCode()).not.toBe(newCode());
     expect(isCode('../../x')).toBe(false);

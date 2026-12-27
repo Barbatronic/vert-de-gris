@@ -30,8 +30,8 @@ async function start() {
   if (code !== null) {
     document.body.classList.add('visiting');
     paintKit();
-    $('gate-home').onclick = () => (location.href = location.pathname);
-    if (!isCode(code)) return gate('Ce lien est incomplet. Demande à ton ami de te le renvoyer.', true);
+    for (const id of ['gate-home', 'pause-home']) $(id).onclick = () => (location.href = location.pathname);
+    if (!isCode(code)) return gate('Ce code n\'est pas complet : il a six lettres ou chiffres.', true);
     gate('En route vers la clairière de ton ami…', false);
     try {
       visit = await Visit.join(code);

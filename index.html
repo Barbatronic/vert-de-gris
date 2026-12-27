@@ -132,7 +132,13 @@
     <div id="pause" role="dialog" aria-labelledby="pause-title" inert>
       <section>
         <h2 id="pause-title">Pause</h2>
-        <div><button id="pause-go" type="button">Reprendre</button><button id="pause-options" type="button">Options</button></div>
+        <div><button id="pause-go" type="button">Reprendre</button><button id="pause-options" type="button">Options</button><button id="pause-duo" class="own" type="button" aria-expanded="false" aria-controls="duo">Jouer à deux</button><button id="pause-home" type="button">Rentrer chez moi</button></div>
+        <div id="duo" class="own" hidden>
+          <p id="duo-text" role="status">Donne ton code à un ami, ou entre le sien.</p>
+          <p id="duo-mine" hidden><span>Ton code</span> <output id="duo-code"></output> <button id="duo-copy" type="button">Copier</button> <button id="duo-end" type="button">Fermer la porte</button></p>
+          <button id="duo-open" type="button">Avoir un code à donner</button>
+          <form id="duo-join"><label for="duo-other">Code de ton ami</label> <input id="duo-other" type="text" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC DEF" /> <button type="submit">Rejoindre</button></form>
+        </div>
       </section>
     </div>
 
@@ -167,12 +173,6 @@
         <p>Textures en pixels, feuillages plus fins, rayons de soleil. Le jeu se recharge, ta partie reste.</p>
         <label class="check"><span>Alléger l'image si le jeu ralentit</span><input id="adapt" type="checkbox" /></label>
         <p>Choisis « Légère » si l'image saccade encore.</p>
-      </div>
-      <div class="field own">
-        <span>Se promener à deux</span>
-        <p id="duo-text">Invite quelqu'un dans ta clairière : il s'y promène avec toi, sans rien pouvoir changer.</p>
-        <div class="row"><button id="invite" type="button">Inviter quelqu'un</button><button id="invite-copy" type="button" hidden>Copier le lien</button><button id="invite-end" type="button" hidden>Fermer la porte</button></div>
-        <input id="invite-link" type="text" readonly hidden aria-label="Lien d'invitation" />
       </div>
       <div class="field own">
         <button id="open-lab" type="button">Régler l'équilibre de la prairie</button>

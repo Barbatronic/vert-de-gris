@@ -61,7 +61,7 @@ export interface Stroll {
 /** Chez soi : on ouvre la porte, on raconte la clairière. */
 export class Hosting implements Stroll {
   friend: Friend | null = null;
-  readonly code = newCode();
+  code = '';
   onChange: () => void = () => {};
   private door: Door | null = null;
   private wire: Wire | null = null;
@@ -73,7 +73,15 @@ export class Hosting implements Stroll {
   constructor(private game: Game) {}
 
   async open() {
-    this.door = await openDoor(this.code, (wire) => this.greet(wire));
+    // Un code déjà pris par quelqu'un d'autre : on en tire un nouveau.
+    for (let tries = 0; !this.door; tries++) {
+      this.code = newCode();
+      try {
+        this.door = await openDoor(this.code, (wire) => this.greet(wire));
+      } catch (error) {
+        if ((error as { type?: string }).type !== 'unavailable-id' || tries > 3) throw error;
+      }
+    }
   }
 
   private get pose(): HostPose {
@@ -169,7 +177,7 @@ export class Visit implements Stroll {
   /** Lève une erreur lisible si on ne peut pas entrer. */
   static async join(code: string): Promise<Visit> {
     const wire = await knock(code).catch(() => {
-      throw new Error("Personne ne répond. Demande un nouveau lien : l'ancien s'éteint quand ton ami ferme le jeu.");
+      throw new Error("Personne ne répond. Vérifie le code avec ton ami : il change chaque fois que son jeu se ferme.");
     });
     return new Promise((resolve, reject) => {
       const fail = (text: string) => {

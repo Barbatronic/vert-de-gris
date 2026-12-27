@@ -13,7 +13,10 @@ export class Pause {
     this.go.onclick = () => this.set(false);
     $('pause-options').onclick = () => this.options();
     // Un clic à côté des boutons reprend aussi : c'est le geste qui vient tout seul.
-    this.layer.onclick = (e) => e.target === this.layer && this.set(false);
+    // Rien à renvoyer : un `false` ici empêcherait d'envoyer le code d'un ami.
+    this.layer.onclick = (e) => {
+      if (e.target === this.layer) this.set(false);
+    };
     // Onglet quitté, téléphone rangé : la partie attend.
     document.addEventListener('visibilitychange', () => document.hidden && this.set(true));
   }

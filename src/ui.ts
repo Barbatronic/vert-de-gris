@@ -9,8 +9,7 @@ import { Scope } from './scope';
 import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
 import { journal } from './journal';
-import { inviteLink } from './duo/link';
-import { Hosting } from './duo/stroll';
+import { DuoMenu } from './duo/menu';
 import { MorningTag } from './morning';
 import { Waking } from './waking';
 import { Dialogue } from './dialogue';
@@ -254,53 +253,9 @@ export class Ui {
       }
     };
     $('open-lab').onclick = () => this.openLab();
-    this.welcomeFriends();
+    new DuoMenu(game);
     if (location.hash === '#reglages' && !game.gameplay.visiting) this.openLab();
     $('reset').onclick = () => this.restart(saves.defaults());
-  }
-
-  /** Inviter quelqu'un : un lien à envoyer, valable tant que le jeu reste ouvert. */
-  private welcomeFriends() {
-    const { game } = this, invite = $('invite'), copy = $('invite-copy'), end = $('invite-end'), link = $<HTMLInputElement>('invite-link'), text = $('duo-text'), usual = text.textContent!;
-    let host: Hosting | null = null;
-    const show = (open: boolean, words: string) => {
-      invite.hidden = open;
-      copy.hidden = end.hidden = link.hidden = !open;
-      text.textContent = words;
-    };
-    const WAIT = "Envoie ce lien à ton ami. Il marche tant que ton jeu reste ouvert, et ton ami arrivera à côté de toi.";
-    invite.onclick = async () => {
-      if (game.gameplay.frozen) return (text.textContent = "D'abord, écoute le géant : tu pourras inviter quelqu'un juste après.");
-      if (window.self !== window.top) return (text.textContent = 'Cela ne marche que sur le site du jeu, pas dans cet aperçu.');
-      const next = (host = new Hosting(game));
-      invite.hidden = true;
-      text.textContent = 'Un instant…';
-      try {
-        await next.open();
-      } catch {
-        host = null;
-        return show(false, "Impossible d'ouvrir la porte pour l'instant. Vérifie ta connexion et réessaie.");
-      }
-      game.stroll = next;
-      link.value = inviteLink(next.code);
-      next.onChange = () => (text.textContent = next.friend ? 'Ton ami est là. Bonne balade !' : `Ton ami est reparti. ${WAIT}`);
-      show(true, WAIT);
-    };
-    copy.onclick = async () => {
-      link.select();
-      try {
-        await navigator.clipboard.writeText(link.value);
-        copy.textContent = 'Lien copié';
-        setTimeout(() => (copy.textContent = 'Copier le lien'), 2000);
-      } catch {
-        text.textContent = 'Copie refusée par le navigateur : le lien est sélectionné, copie-le à la main.';
-      }
-    };
-    end.onclick = () => {
-      host?.close();
-      host = game.stroll = null;
-      show(false, usual);
-    };
   }
 
   private showFriend() {
