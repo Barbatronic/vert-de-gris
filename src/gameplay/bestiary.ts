@@ -168,7 +168,7 @@ export const FAUNA = {
     glimpse: "Une forme couleur de rouille, loin derrière. Quand je me retourne, elle s'assoit.",
     want: "Il faudrait s'asseoir et patienter. Ou tenir quelque chose qui sent bon.",
     name: 'Rouenard',
-    portrait: "Un rouenard. Tout en rouille, sauf le bout de la queue. Il a une petite roue sur l'épaule. Il me regardait déjà avant que je le voie.",
+    portrait: "Un rouenard. Tout en rouille, sauf le bout de la queue. Il me regardait déjà avant que je le voie.",
     role: "Il nous suit dans la forêt, toujours à la même distance. Pour une roulemelle, il oublie d'être prudent.",
   },
   cerf: {

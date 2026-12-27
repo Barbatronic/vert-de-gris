@@ -205,7 +205,9 @@ Idée d'Adrien : des lieux très marqués. Chacun a son relief, son herbe, sa lu
 
 Les champignons n'attendent rien de la terre : ils sortent au pied des arbres, même morts, après la pluie, et vivent un jour ou deux. Leurs fils nourrissent les arbres voisins, et luisent la nuit (`threads.ts`). L'aimanite montre les pièces perdues, la roulemelle attire le rouenard, la chantournelle nourrit la lanterne.
 
-Quatre bêtes (`forest-life.ts`) : l'écroureuil enterre des écaillons et en oublie ; le hiboulon veille la nuit sur les troncs cassés ; le rouenard suit de loin ; le cervo ne vient que si la forêt a repris, à l'aube, au soir ou dans le brouillard.
+Quatre bêtes (`forest-life.ts`) : l'écroureuil enterre des écaillons et en oublie ; le hiboulon veille la nuit sur les troncs cassés ; le rouenard suit de loin, s'assoit quand on s'arrête, flaire, bondit dans l'herbe, et finit par dormir en boule près de qui reste assis (`actors/fox.ts`) ; le cervo ne vient que si la forêt a repris, à l'aube, au soir ou dans le brouillard.
+
+Le vivant a sa direction artistique : une seule peau souple (`actors/soft.ts`), grosse tête et pattes courtes, trois couleurs au plus, des yeux sombres avec un éclat. Premier refait : le rouenard, validé par Adrien, sans pièce de machine.
 
 ## Rejoindre un géant
 
