@@ -6,7 +6,7 @@ import { GIANTS, Obstacle, PONDS, PYLONS, homeland, toRoad } from './clearing';
 import { scatter } from './plants';
 import type { Terrain } from './terrain';
 
-const IRON = '#4b4a48', RUST = '#8a4b2c', BARK = '#4d4238', PALE = '#c8cdc8', STRAW = '#c79a45', STRAW_DARK = '#a67c33';
+const IRON = '#4b4a48', RUST = '#8a4b2c', BARK = '#4d4238', PALE = '#c8cdc8', STRAW = '#c79a45', STRAW_DARK = '#a67c33', EARTH = '#8f7350', PRESS = '#7f5943';
 
 /** Au-delà, la brume et l'horizon cachent tout. */
 const SIGHT = 24;
@@ -15,7 +15,7 @@ const SIGHT = 24;
 export interface Snag { x: number; y: number; z: number }
 
 /**
- * Le décor propre à chaque biome, le même dans toutes les parties : bottes de paille au sud,
+ * Le décor propre à chaque biome, le même dans toutes les parties : cercles de fer et blé sauvage au sud,
  * éoliennes et tôles dressées à l'ouest, souches et troncs couchés dans la forêt de l'est.
  */
 export class Scenery {
@@ -51,8 +51,8 @@ export class Scenery {
     }
   }
 
-  private put(geometry: THREE.BufferGeometry, places: { x: number; z: number; turn: number; size: number }[], moss: number, sink = 0) {
-    this.land.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true, stump: true, matter: 'ecorce', px: 20 }), places, this.terrain, sink));
+  private put(geometry: THREE.BufferGeometry, places: { x: number; z: number; turn: number; size: number }[], moss: number, sink = 0, matter: 'ecorce' | 'terre' = 'ecorce') {
+    this.land.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true, stump: true, matter, px: 20 }), places, this.terrain, sink));
   }
 
   private forest(spots: (rng: Rng, biome: string, count: number, room: number, near?: number, far?: number) => { x: number; z: number }[]) {
@@ -89,22 +89,69 @@ export class Scenery {
 
   private meadow(spots: (rng: Rng, biome: string, count: number, room: number, near?: number, far?: number) => { x: number; z: number }[]) {
     const rng = createRng(922), { terrain } = this;
-    // Grosses bottes rondes, cerclées de fer, que personne n'est venu chercher.
-    const bale = new MeshBuilder().cylinder(1.05, 1.05, 1.5, 14, STRAW, { at: [0, 0.92, 0], rot: [0, 0, Math.PI / 2] });
-    for (const s of [-1, 1]) for (const [r, c] of [[0.86, STRAW_DARK], [0.56, STRAW], [0.28, STRAW_DARK]] as const) bale.cylinder(r, r, 0.03, 12, c, { at: [s * (0.755 + (1 - r) * 0.03), 0.92, 0], rot: [0, 0, Math.PI / 2] });
-    for (const x of [-0.45, 0.45]) bale.add(new THREE.TorusGeometry(1.06, 0.03, 4, 18).rotateY(Math.PI / 2), RUST, { at: [x, 0.92, 0] });
-    for (let i = 0; i < 16; i++) bale.box(0.02, 0.02, 0.5, '#dcb964', { at: [between(rng, -0.9, 0.9), 0.03 + rng() * 0.04, between(rng, -1.3, 1.3)], rot: [0, rng() * 3, 0] });
+    // Des bottes de paille, il ne reste que les cercles de fer, sur la bosse de terre qu'elles ont faite en pourrissant.
+    const hoop = (b: MeshBuilder, at: [number, number, number], rot: [number, number, number]) => b.add(new THREE.TorusGeometry(1.06, 0.045, 5, 22), RUST, { at, rot });
+    const mound = () => new MeshBuilder().ball(1, EARTH, { at: [0, -0.08, 0], scale: [1.3, 0.21, 0.9] }, 2).ball(1, EARTH, { at: [0.75, -0.08, 0.35], rot: [0, 0.6, 0], scale: [0.75, 0.2, 0.55] }, 2).ball(1, EARTH, { at: [-0.7, -0.08, -0.3], rot: [0, -0.4, 0], scale: [0.7, 0.18, 0.6] }, 2);
+    // Encore debout, à moitié enfoncés ; ou l'un debout, l'autre tombé.
+    const upright = hoop(hoop(mound(), [-0.42, 0.5, 0], [0.05, Math.PI / 2 - 0.12, 0]), [0.5, 0.34, 0.1], [-0.3, Math.PI / 2 + 0.25, 0]).build();
+    const fallen = hoop(hoop(mound(), [-0.3, 0.42, 0], [-0.22, Math.PI / 2 + 0.1, 0]), [0.75, 0.13, 0.25], [Math.PI / 2 - 0.16, 0.1, 0]).build();
+    // Les places d'avant, pour ne rien poser sur les plantations des parties en cours.
+    for (let i = 0; i < 64; i++) rng();
     const list = spots(rng, 'sud', 26, 2.3).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.8, 1.12) }));
-    this.put(bale.build(), list, 0.18, 0.06);
-    for (const { x, z, size } of list) this.obstacles.push({ x, z, r: 1.02 * size, top: terrain.heightAt(x, z) + 1.85 * size });
-    // Javelles debout : trois gerbes appuyées l'une contre l'autre.
-    const sheaf = new MeshBuilder();
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * 6.283, r = 0.34 + (i % 3) * 0.05;
-      sheaf.tube([[Math.cos(a) * r, 0, Math.sin(a) * r], [Math.cos(a) * 0.09, 0.62, Math.sin(a) * 0.09], [Math.cos(a) * 0.3, 1.12 + (i % 4) * 0.05, Math.sin(a) * 0.3]], 0.024, i % 2 ? STRAW : '#dcb964', 4, 3);
+    this.put(upright, list.filter((_, i) => i % 2), 0, 0, 'terre');
+    this.put(fallen, list.filter((_, i) => !(i % 2)), 0, 0, 'terre');
+    // On passe à côté des cercles dressés, on enjambe celui qui est tombé.
+    list.forEach(({ x, z, turn, size }, i) => {
+      for (const at of i % 2 ? [-0.42, 0.5] : [-0.3]) for (const k of [-0.7, 0, 0.7]) {
+        const lx = at * size, lz = k * size;
+        this.obstacles.push({ x: x + Math.cos(turn) * lx + Math.sin(turn) * lz, z: z - Math.sin(turn) * lx + Math.cos(turn) * lz, r: 0.22 * size });
+      }
+    });
+
+    // Le blé que personne ne sème plus : des touffes folles, jamais liées.
+    const wheat = new MeshBuilder();
+    for (let i = 0; i < 17; i++) {
+      const a = i * 2.4, r = 0.05 + (i / 17) * 0.3, lean = 0.1 + ((i * 7) % 5) * 0.07, h = 0.72 + ((i * 5) % 7) * 0.09;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, tx = x + Math.cos(a) * lean, tz = z + Math.sin(a) * lean;
+      wheat.tube([[x, -0.05, z], [x + (tx - x) * 0.35, h * 0.55, z + (tz - z) * 0.35], [tx, h, tz]], 0.014, i % 3 ? STRAW : STRAW_DARK, 3, 3);
+      wheat.ball(0.05, i % 2 ? '#dcb964' : STRAW, { at: [tx + Math.cos(a) * 0.03, h + 0.08, tz + Math.sin(a) * 0.03], rot: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], scale: [0.7, 2.6, 0.7] }, 0);
     }
-    sheaf.add(new THREE.TorusGeometry(0.13, 0.035, 4, 9).rotateX(Math.PI / 2), RUST, { at: [0, 0.62, 0] });
-    this.put(sheaf.build(), spots(rng, 'sud', 34, 1).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.8, 1.2) })), 0);
+    const tufts = spots(rng, 'sud', 34, 1).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.8, 1.25) }));
+
+    // La presse qui roulait les bottes : une chambre vide, une roue par terre, le timon dans l'herbe.
+    const press = new MeshBuilder();
+    press.group({ at: [0, 0.82, 0], rot: [0.1, 0, 0.13] }, () => {
+      const around = (a: number, r: number): [number, number, number] => [0, Math.sin(a) * r, Math.cos(a) * r];
+      press.cylinder(1.04, 1.04, 0.07, 16, PRESS, { at: [-0.78, 0, 0], rot: [0, 0, Math.PI / 2] }).cylinder(0.3, 0.3, 0.12, 9, RUST, { at: [-0.84, 0, 0], rot: [0, 0, Math.PI / 2] });
+      // L'autre flanc a perdu sa tôle : il ne reste que l'armature.
+      press.add(new THREE.TorusGeometry(1, 0.055, 5, 18), RUST, { at: [0.78, 0, 0], rot: [0, Math.PI / 2, 0] });
+      for (const a of [0.3, 1.35, 2.4]) press.box(0.05, 1.98, 0.09, RUST, { at: [0.78, 0, 0], rot: [a, 0, 0] });
+      // Capot crevé, par lames.
+      for (const i of [1, 2, 3, 5, 6, 8]) {
+        const a = 0.25 + i * 0.36, [, y, z] = around(a, 1.03);
+        press.box(1.52, 0.05, 0.36, i % 3 ? PRESS : RUST, { at: [0, y, z], rot: [Math.PI / 2 - a, 0, 0] });
+      }
+      // Rouleaux.
+      for (const a of [3.5, 4.1, 4.7, 5.3, 0.1]) { const [, y, z] = around(a, 0.86); press.cylinder(0.08, 0.08, 1.52, 7, IRON, { at: [0, y, z], rot: [0, 0, Math.PI / 2] }); }
+      press.cylinder(0.05, 0.05, 2.5, 6, IRON, { at: [0, -0.42, -0.25], rot: [0, 0, Math.PI / 2] });
+      press.add(new THREE.TorusGeometry(0.42, 0.11, 6, 13), IRON, { at: [-1.15, -0.42, -0.25], rot: [0, Math.PI / 2, 0] }).cylinder(0.32, 0.32, 0.08, 9, RUST, { at: [-1.15, -0.42, -0.25], rot: [0, 0, Math.PI / 2] });
+      // Ramasseur, avec ses dents.
+      press.cylinder(0.11, 0.11, 1.5, 7, RUST, { at: [0, -0.52, 1.18], rot: [0, 0, Math.PI / 2] });
+      for (let i = 0; i < 9; i++) if (i !== 3 && i !== 6) press.box(0.025, 0.34, 0.025, IRON, { at: [-0.64 + i * 0.16, -0.42, 1.32], rot: [0.7 + (i % 3) * 0.25, 0, 0] });
+    });
+    press.tube([[-0.45, 0.6, 0.9], [-0.1, 0.42, 2], [0, 0.05, 3.1]], 0.06, RUST, 6, 5).tube([[0.45, 0.6, 0.9], [0.1, 0.42, 2], [0, 0.05, 3.1]], 0.06, RUST, 6, 5);
+    press.group({ at: [1.75, 0.12, -0.5], rot: [Math.PI / 2 - 0.14, 0.1, 0] }, () => void press.add(new THREE.TorusGeometry(0.42, 0.11, 6, 13), IRON).cylinder(0.32, 0.32, 0.08, 9, RUST, { rot: [Math.PI / 2, 0, 0] }));
+    const wrecks = spots(rng, 'sud', 2, 3.4, 12, 34).map((s) => ({ ...s, turn: rng() * 6.28, size: 1 }));
+    // Le blé pousse au travers.
+    for (const { x, z } of wrecks) for (let i = 0; i < 7; i++) {
+      const a = i * 0.9 + rng() * 0.5, d = between(rng, 0.5, 1.7);
+      tufts.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, turn: rng() * 6.28, size: between(rng, 0.7, 1.2) });
+    }
+    this.land.add(scatter(wheat.build(), styledMaterial({ grain: 0.2, sway: true }), tufts, terrain));
+    this.land.add(scatter(press.build(), styledMaterial({ moss: 0.45, grain: 0.22, seeThrough: true, stump: true, matter: 'metal' }), wrecks, terrain, 0.1));
+    for (const { x, z, turn } of wrecks) for (const [lx, lz, r] of [[-0.45, -0.3, 0.75], [0.45, -0.3, 0.75], [-0.4, 0.6, 0.7], [0.4, 0.6, 0.7], [0, 2, 0.3]]) {
+      this.obstacles.push({ x: x + Math.cos(turn) * lx + Math.sin(turn) * lz, z: z - Math.sin(turn) * lx + Math.cos(turn) * lz, r });
+    }
   }
 
   private moor(spots: (rng: Rng, biome: string, count: number, room: number, near?: number, far?: number) => { x: number; z: number }[]) {

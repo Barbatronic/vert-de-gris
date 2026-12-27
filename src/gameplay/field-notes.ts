@@ -182,7 +182,7 @@ export const ADVICE = {
   foret: ["Il fait sombre, ici. Et ça sent la terre mouillée. Ça sentait comme ça, avant.", "Regarde tous ces vieux troncs. Morts, peut-être. Mais je crois que quelqu'un s'en sert encore."],
   champignon: ["Ils sont sortis avec la pluie ! Hier, il n'y avait rien.", "Ils poussent sur le bois mort. Rien ne se perd, on dirait.", "Tu vois ces fils, la nuit ? Ils vont d'un arbre à l'autre. Je crois qu'ils se passent quelque chose."],
   aimant: ["Il tire ta main ! Suis-le, pour voir."],
-  sudSec: ["Il fait bon, ici. J'ai le cuivre tout chaud.", "Quelqu'un avait tout moissonné. Il n'est jamais venu chercher ses bottes."],
+  sudSec: ["Il fait bon, ici. J'ai le cuivre tout chaud.", "Des cercles de fer, vides. Ils devaient tenir quelque chose."],
   ouestVent: ["Tiens-moi bien. Ça souffle, par ici !", "Ces hélices tournent encore. Elles n'ont personne à qui envoyer leur courant.", "Le vent sec est plus méchant ici qu'ailleurs. Une haie nous aiderait bien."],
   souche: ["Au pied d'un arbre, tout contre. Même mort, ça lui ira."],
   route: ["Ici, ça tient tout seul, maintenant. Tu as vu ?", "Si on suivait les pylônes ? Le géant dit qu'il n'était pas le seul.", "Il y a trois routes. Au bout de chacune, j'ai cru voir une grande forme assise."],

@@ -211,7 +211,7 @@ Seules les plantes visibles sont dessinées, les arbres lointains sont allégés
 Idée d'Adrien : des lieux très marqués. Chacun a son relief, son herbe, sa lumière (`climate.ts`), son décor (`scenery.ts`) et sa règle (`NATURE` dans `eco.ts`).
 
 - **La maison** : la clairière, douce, sans excès.
-- **Le sud** : une plaine de blés hauts, dorée et chaude, avec de vieilles bottes de paille. Tout y pousse plus vite.
+- **Le sud** : une plaine de blés hauts, dorée et chaude. Pas de bottes de paille : depuis le temps, elles auraient pourri (remarque d'Adrien). Il en reste les cercles de fer, vides, sur une bosse de terre, du blé redevenu sauvage, et deux carcasses de la presse qui les roulait. Tout y pousse plus vite.
 - **L'ouest** : une lande rase, pâle, tachée de bruyère, avec des tôles dressées et des éoliennes qui tournent pour personne. Le vent sème plus loin, et le vent sec y grippe plus vite : les haies y servent vraiment.
 - **L'est** : la forêt. Grands fûts morts serrés, souches, troncs couchés, brume basse. La terre y sèche lentement.
 
