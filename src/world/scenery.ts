@@ -52,7 +52,7 @@ export class Scenery {
   }
 
   private put(geometry: THREE.BufferGeometry, places: { x: number; z: number; turn: number; size: number }[], moss: number, sink = 0) {
-    this.land.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true, matter: 'ecorce', px: 20 }), places, this.terrain, sink));
+    this.land.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true, stump: true, matter: 'ecorce', px: 20 }), places, this.terrain, sink));
   }
 
   private forest(spots: (rng: Rng, biome: string, count: number, room: number, near?: number, far?: number) => { x: number; z: number }[]) {

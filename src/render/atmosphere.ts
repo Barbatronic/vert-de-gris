@@ -118,6 +118,8 @@ export interface StyleOptions {
   sway?: boolean;
   /** Feuillage qui s'éclaircit : attribut `aThin` par arbre, de 0 (nu) à 1. */
   thin?: boolean;
+  /** Effacé, l'arbre laisse une souche : on sait qu'il est là, et qu'il faut le contourner. */
+  stump?: boolean;
   /** Silhouette blanche unie, pour tracer un contour. */
   silhouette?: boolean;
   /** Jaunit quand la terre meurt en dessous. */
@@ -140,7 +142,8 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
   const material = new THREE.MeshLambertMaterial({
     vertexColors: true,
     flatShading: options.flat ?? !foliage,
-    side: foliage ? THREE.DoubleSide : THREE.FrontSide,
+    side: foliage || options.stump ? THREE.DoubleSide : THREE.FrontSide,
+    shadowSide: options.stump ? THREE.BackSide : null,
     fog: false,
   });
   const matter: Matter = options.matter ?? (options.ground ? 'terre' : moss >= 0.3 ? 'metal' : 'uni'), px = (options.px ?? 28).toFixed(1), cards = PIXEL && !!options.cards && !options.silhouette, painted = PIXEL && !foliage && !options.silhouette;
@@ -181,7 +184,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
         ${ATMOSPHERE_GLSL}
         ${options.ground ? `uniform sampler2D uData;\n${CRACKS}` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${seeThrough ? SEE_THROUGH : ''}
+        ${seeThrough ? SEE_THROUGH.replace('/*souche*/', options.stump ? STUMP : '') : ''}
         ${options.thin ? 'if (hash31(floor(vL * 1.9 + 0.31)) > vThin) discard;' : ''}
         ${cards ? 'vec4 leafPx = texture2D(uLeafPx, vCard); if (leafPx.a < 0.5) discard; diffuseColor.rgb *= pow(leafPx.rgb * 2.0, vec3(1.25)) * 1.04;' : ''}
         ${options.ground ? GROUND : ''}
@@ -205,6 +208,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
           outgoingLight += uFogColor * uWet * facingSky * (0.035 + rim * ${foliage ? '0.10' : '0.42'});
         }
         ${PIXEL && !options.silhouette ? RIM(foliage) : ''}
+        ${options.stump ? CUT : ''}
         ${options.silhouette ? 'outgoingLight = vec3(1.0);' : 'outgoingLight = applyAir(outgoingLight, vW);'}
         #include <opaque_fragment>`);
   };
@@ -338,13 +342,31 @@ const BACKLIGHT = /* glsl */ `
   outgoingLight += diffuseColor.rgb * diffuseColor.rgb * uSunColor * through * 0.85 * cloudShade(vW);
 `;
 
+/** Coupé net au-dessus des racines ; par le haut, on voit l'intérieur du tronc : du bois clair. */
+const STUMP = /* glsl */ `
+    if (vL.y + vL.x * 0.16 < 0.55) hide *= 1.0 - smoothstep(1.2, 2.4, distance(vW, uCam));
+`;
+
+/** Le bois coupé : clair, avec ses cernes, éclairé comme un dessus. */
+const CUT = /* glsl */ `
+  if (!gl_FrontFacing) {
+    float ring = step(0.55, fract(length(vL.xz) * 13.0));
+    outgoingLight = vec3(0.62, 0.43, 0.21) * (1.0 - ring * 0.24) * (uFogColor * 0.55 + uSunColor * 0.16 + 0.02);
+  }
+`;
+
 const SEE_THROUGH = /* glsl */ `
   {
     vec3 a = uPlayer + vec3(0.0, 0.9, 0.0) - uCam;
     float along = dot(vW - uCam, a) / dot(a, a);
     float off = length(vW - uCam - a * along);
     // Une vraie fenêtre : rien du tout au milieu, et un bord tramé très court.
-    float hide = (1.0 - smoothstep(3.3, 4.3, off)) * step(along, 0.965) * step(0.0, along);
+    // Elle se resserre près de lui, pour ne pas couper en deux les arbres qui sont à ses côtés.
+    float wide = mix(1.8, 5.2, smoothstep(0.98, 0.72, along));
+    float hide = (1.0 - smoothstep(wide, wide + 1.1, off)) * step(along, 0.98) * step(0.0, along);
+    // Et rien ne vient se coller à la caméra.
+    hide = max(hide, (1.0 - smoothstep(4.5, 6.0, distance(vW, uCam))) * (1.0 - uRest));
+    /*souche*/
     float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     // Assis, la caméra est tout près : ce qui la gêne disparaît tout à fait.
     float close = uRest * (1.0 - smoothstep(0.7, 1.1, distance(vW, uCam)));

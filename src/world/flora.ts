@@ -31,7 +31,7 @@ export class Flora {
 
   constructor(private terrain: Terrain, detail: number) {
     const soft = styledMaterial({ foliage: true, flutter: false, grain: 0.05 });
-    const wood = styledMaterial({ moss: 0.35, seeThrough: true, sway: true, matter: 'ecorce', px: 20 });
+    const wood = styledMaterial({ moss: 0.35, seeThrough: true, sway: true, stump: true, matter: 'ecorce', px: 20 });
     const foliage = styledMaterial({ foliage: true, seeThrough: true, grain: 0.05, thin: true, cards: true });
     // Un fruit ne doit pas rester suspendu devant le personnage quand son arbre s'efface.
     const ripe = styledMaterial({ foliage: true, flutter: false, grain: 0.05, seeThrough: true });

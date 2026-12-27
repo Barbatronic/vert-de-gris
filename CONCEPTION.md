@@ -233,4 +233,4 @@ Une butte est un petit volcan, la plante au creux (idée d'Adrien). Sèche : rie
 
 À voir ensuite (demandé par Adrien le 27 décembre) : stabilité et fluidité avant les quatre biomes. Trois questions : installer quelque chose sur le PC du joueur pour accélérer le rendu ? Toute la carte est-elle chargée en continu ? Que peut-on ne charger ou n'animer qu'autour du joueur ?
 
-Rendu ++ (idée d'Adrien, en option) : mêmes modèles et même jeu, mais des textures peintes pixel par pixel, des feuillages découpés, et une lumière moderne (rayons, ombres des creux). Réglé dans les options, éteint au départ. Dans les deux rendus, une large fenêtre s'ouvre dans les arbres qui cachent le personnage.
+Rendu ++ (idée d'Adrien, en option) : mêmes modèles et même jeu, mais des textures peintes pixel par pixel, des feuillages découpés, et une lumière moderne (rayons, ombres des creux). Réglé dans les options, éteint au départ. Dans les deux rendus, une large fenêtre s'ouvre dans les arbres qui cachent le personnage. Leur souche reste toujours visible (idée d'Adrien) : on sait qu'il y a un arbre, et qu'il faut le contourner.
