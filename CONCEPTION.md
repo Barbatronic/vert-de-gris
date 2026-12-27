@@ -176,6 +176,8 @@ Le courant part du géant de la maison. Chaque pylône demande un câble et un f
 
 Son dernier courant (idée d'Adrien) : après le premier dessin, le géant dit qu'il lui reste assez d'énergie pour en envoyer à un autre, plus loin, mais que les pylônes sont à réparer. Au début, leurs lampes sont très faibles, rousses, et grésillent de temps en temps, avec quelques étincelles. Chaque pylône réparé éclaircit un peu tout le réseau, et chaque géant réveillé bien plus, parce qu'il rend de son courant. Quand les quatre sont debout, plus rien ne tremble. Force du courant : `currentOf` dans `progress.ts`. Le géant de la maison le sent dans le fil, et le dit quand on vient le voir (`FIL` dans `voix.ts`). La protection autour d'un pylône, elle, ne change pas.
 
+À décider : ce qui change vraiment, ce n'est pas le réveil des quatre géants, c'est d'arriver à 100 % de vert sur toute la zone (idée d'Adrien). Quoi, on verra plus tard.
+
 Quand la clairière tient toute seule, le géant de la maison raconte les autres et montre la route : la partie ne s'arrête plus à 100 %.
 
 ## Qui mange qui

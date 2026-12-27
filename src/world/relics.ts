@@ -16,6 +16,8 @@ export class Sleeper {
   readonly face = new THREE.Vector3();
   /** Creux de la main ouverte : on peut y grimper. */
   readonly palm = new THREE.Vector3();
+  /** À côté de la main, là où attend la malle. */
+  readonly beside = { x: 0, z: 0 };
   /** Hublot du ventre : le grand coffre s'ouvre là. */
   readonly belly = new THREE.Group();
   private stirred = 0;
@@ -110,9 +112,9 @@ export class Sleeper {
         });
       }
       hands.box(0.34, 0.3, 0.9, IRON, { at: [-0.95, 0.12, 0.05], rot: [-0.3, -0.9, 0] });
-      // Un peu de terre au creux de la main, bien plate : on s'y assoit sans s'y enfoncer.
-      hands.cylinder(0.66, 0.78, 0.09, 9, '#54432c', { at: [0, 0.235, 0] });
     });
+    // Un peu de terre au creux de la main, parfaitement plate : on s'y assoit sans s'y enfoncer.
+    hands.cylinder(0.7, 0.74, 0.14, 11, '#54432c', { at: [3.15, 0.53, 5.1] });
     hands.group({ at: [-4.3, 0.2, 1.1], rot: [0.5, 0.2, 0.08] }, () => {
       hands.box(1.7, 1.0, 1.0, RUST);
       for (let i = 0; i < 4; i++) hands.box(0.2, 0.55, 0.2, IRON, { at: [-0.66 + i * 0.44, -0.6, 0.35], rot: [0.3, 0, 0] });
@@ -177,10 +179,18 @@ export class Sleeper {
     foliage.castShadow = foliage.receiveShadow = true;
     this.torso.add(foliage);
 
-    const sprout = new LeafCloud(rng);
-    sprout.blob(new THREE.Vector3(0, 0.75, 0), 0.32, 26, ['#a3b944', '#c0c653'], 1, 0.28);
+    // Une pousse contre le poignet, à l'écart de celui qui s'assoit dans la main.
+    const sprout = new LeafCloud(rng), stems = new MeshBuilder(), shoot = new THREE.Vector3(4.02, 0.1, 4.42);
+    for (const [sx, sy, sz, size] of [[0.02, 0.86, -0.02, 0.15], [0.17, 0.62, 0.1, 0.11], [-0.1, 0.56, 0.12, 0.1]]) {
+      stems.tube([[0, 0, 0], [sx * 0.3, sy * 0.5, sz * 0.4], [sx, sy, sz]], 0.018, '#5b4531', 6, 5);
+      sprout.blob(new THREE.Vector3(sx, sy, sz), size, 15, ['#a3b944', '#c0c653'], 1, 0.15);
+    }
+    const twig = new THREE.Group();
+    twig.position.copy(shoot);
+    solid(stems, twig);
+    this.group.add(twig);
     const sproutMesh = new THREE.Mesh(sprout.build(), leafMaterial);
-    sproutMesh.position.set(3.86, 0.36, 4.82);
+    sproutMesh.position.copy(shoot);
     sproutMesh.castShadow = true;
     this.group.add(sproutMesh, this.torso);
 
@@ -188,12 +198,14 @@ export class Sleeper {
     this.group.rotation.y = turn;
     this.group.updateMatrixWorld(true);
     this.head.getWorldPosition(this.face);
-    this.obstacles = ([[0, 0, 2.3], [2.15, 0.7, 0.95, 1.36], [2.2, 2.0, 0.9, 1.06], [2.35, 3.3, 0.9, 1.06], [-2.15, 0.7, 0.95, 1.36], [-2.2, 2.0, 0.9, 1.06], [-2.35, 3.3, 0.9, 1.06], [3.5, 3.4, 0.7], [3.15, 5.2, 1.2, 0.62], [-4.3, 1.0, 1.15]] as [number, number, number, number?][])
+    this.obstacles = ([[0, 0, 2.3], [2.15, 0.7, 0.95, 1.36], [2.2, 2.0, 0.9, 1.06], [2.35, 3.3, 0.9, 1.06], [-2.15, 0.7, 0.95, 1.36], [-2.2, 2.0, 0.9, 1.06], [-2.35, 3.3, 0.9, 1.06], [3.5, 3.4, 0.7], [3.15, 5.2, 1.2, 0.6], [-4.3, 1.0, 1.15]] as [number, number, number, number?][])
       .map(([ox, oz, r, top]) => {
         const p = this.group.localToWorld(new THREE.Vector3(ox, 0, oz));
         return { x: p.x, z: p.z, r, top: top === undefined ? undefined : this.group.position.y + top };
       });
-    this.palm.copy(this.group.localToWorld(new THREE.Vector3(3.15, 0.62, 5.1)));
+    this.palm.copy(this.group.localToWorld(new THREE.Vector3(3.15, 0.6, 5.1)));
+    const { x: bx, z: bz } = this.group.localToWorld(new THREE.Vector3(0.75, 0, 6.5));
+    Object.assign(this.beside, { x: bx, z: bz });
   }
 
   /** S'éveille un instant, même si personne n'est près de lui. */
