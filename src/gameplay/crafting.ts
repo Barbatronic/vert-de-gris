@@ -1,20 +1,25 @@
 import { Bag, Item, add, countOf, useOne } from './inventory';
 
 /** Ce que le coffre sait fabriquer. Du bois tombé, des herbes sèches : rien de compliqué. */
-export interface Recipe { makes: Item; needs: Partial<Record<Item, number>>; /** Temps de fabrication, assis. */ seconds: number }
+export interface Recipe { makes: Item; needs: Partial<Record<Item, number>>; /** Temps de fabrication, assis. */ seconds: number; /** Heures qui passent dehors pendant ce temps (idée d'Adrien). */ hours: number }
 
 export const RECIPES: readonly Recipe[] = [
-  { makes: 'houe', needs: { branche: 2, fibre: 1 }, seconds: 7 },
-  { makes: 'pince', needs: { branche: 2, fibre: 1 }, seconds: 6 },
-  { makes: 'mangeoire', needs: { branche: 3, fibre: 1 }, seconds: 10 },
-  { makes: 'gite', needs: { branche: 2, fibre: 2 }, seconds: 10 },
+  { makes: 'houe', needs: { branche: 2, fibre: 1 }, seconds: 7, hours: 1 },
+  { makes: 'pince', needs: { branche: 2, fibre: 1 }, seconds: 6, hours: 0.5 },
+  { makes: 'mangeoire', needs: { branche: 3, fibre: 1 }, seconds: 10, hours: 2 },
+  { makes: 'gite', needs: { branche: 2, fibre: 2 }, seconds: 10, hours: 2 },
   // Le reste du travail, ce sont les insectes qui le font.
-  { makes: 'couvercle', needs: { branche: 4, fibre: 2 }, seconds: 12 },
-  { makes: 'toile', needs: { branche: 2, fibre: 6 }, seconds: 16 },
+  { makes: 'couvercle', needs: { branche: 4, fibre: 2 }, seconds: 12, hours: 3 },
+  { makes: 'toile', needs: { branche: 2, fibre: 6 }, seconds: 16, hours: 5 },
   // Une lentille près du géant : il faut commencer par l'un des deux. L'autre attend loin à l'ouest.
-  { makes: 'loupe', needs: { lentille: 1, branche: 1, fibre: 1 }, seconds: 9 },
-  { makes: 'longuevue', needs: { lentille: 1, branche: 2, fibre: 1 }, seconds: 12 },
+  { makes: 'loupe', needs: { lentille: 1, branche: 1, fibre: 1 }, seconds: 9, hours: 3 },
+  { makes: 'longuevue', needs: { lentille: 1, branche: 2, fibre: 1 }, seconds: 12, hours: 4 },
 ];
+
+/** Vitesse du temps pendant l'ouvrage, à `done` (0 à 1) : il s'élance, file, puis se calme. */
+export const rushOf = (recipe: Recipe, done: number, day: number) => Math.max(1, ((recipe.hours / 24) * day * 6 * done * (1 - done)) / recipe.seconds);
+const HOURS = ['', 'Une heure', 'Deux heures', 'Trois heures', 'Quatre heures', 'Cinq heures'];
+export const lengthOf = (recipe: Recipe) => (recipe.hours < 1 ? 'Une demi-heure' : HOURS[Math.round(recipe.hours)]);
 
 export const needsOf = (recipe: Recipe) => Object.entries(recipe.needs) as [Item, number][];
 /** `chest` : le grand coffre, quand on bricole au camp. */

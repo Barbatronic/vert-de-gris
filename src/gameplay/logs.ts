@@ -1,5 +1,5 @@
 import type { Tree } from './trees';
-import { Bag, HAND, ITEMS } from './inventory';
+import { Bag, HAND } from './inventory';
 
 /**
  * Le tronc d'un arbre tombé (idée d'Adrien). Les insectes s'y installent, le vident, puis s'en vont.
@@ -53,10 +53,18 @@ export function touchesLog(logs: readonly Log[], x: number, z: number, margin: n
   });
 }
 
-/** Ce qu'il y a dedans, en une ligne : les trois plus grosses piles. */
-export function contentsOf(bag: Bag): string {
-  const sums = new Map<string, number>();
-  for (const s of bag) if (s) sums.set(ITEMS[s.item].name, (sums.get(ITEMS[s.item].name) ?? 0) + s.count);
-  const list = [...sums].sort((a, b) => b[1] - a[1]), shown = list.slice(0, 3).map(([name, n]) => (n > 1 ? `${name} × ${n}` : name));
-  return shown.length ? shown.join(', ') + (list.length > 3 ? '…' : '') : 'Vide';
+const DAYS = ['', 'un jour', 'deux jours', 'trois jours', 'quatre jours'];
+/** Son nom au survol, et ce que la malle en dit quand on le montre. `speed` : vitesse de la nature. `ready` : un couvercle attend dans la malle. */
+export function stateOf(log: Log, speed = 1, ready = false): { label: string; words: string } {
+  const stage = stageOf(log);
+  // Ce qu'il contient reste son secret : c'est au joueur d'écrire dessus.
+  if (stage === 'garni') return { label: log.name || 'Tronc sans nom', words: '' };
+  if (stage === 'frais') return { label: 'Tronc couché', words: "Son bois est encore dur. Les insectes ne l'ont pas trouvé." };
+  if (stage === 'creux') return {
+    label: 'Tronc creux',
+    words: ready ? 'On a déjà un couvercle. Prends-le en main, et pose-le dessus.'
+      : log.age > CRUMBLE - 2 ? "Il s'effrite. Sans couvercle, la terre va le reprendre." : 'Il est vide ! Quatre branches, deux filasses, et mon atelier te fait un couvercle.',
+  };
+  const done = (log.age - NEST) / (HOLLOW - NEST), left = Math.ceil((HOLLOW - log.age) / speed), when = DAYS[left] ?? `${left} jours`;
+  return { label: "Tronc plein d'insectes", words: done < 0.33 ? `Ils commencent tout juste à creuser. Il leur faudra ${when}.` : done < 0.7 ? `Ils en ont creusé la moitié. Encore ${when}.` : `Il est presque vide. Encore ${when}.` };
 }
