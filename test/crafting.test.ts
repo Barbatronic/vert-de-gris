@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { RECIPES, canCraft, craft } from '../src/gameplay/crafting';
+import { RECIPES, canCraft, craft, lengthOf, rushOf } from '../src/gameplay/crafting';
 import { BAG_SLOTS, Bag, HAND, add, countOf, newBag } from '../src/gameplay/inventory';
 
 const recipe = (makes: string) => RECIPES.find((r) => r.makes === makes)!;
@@ -50,4 +50,16 @@ it('malle pleine, l\'objet fini va dans le grand coffre', () => {
   add(bag, 'roue', BAG_SLOTS);
   expect(craft(bag, recipe('pince'), chest)).toBe(true);
   expect(chest[2]).toEqual({ item: 'pince', count: 1 });
+});
+
+it('le temps passe dehors selon ce qu\'on fabrique', () => {
+  const DAY = 720;
+  for (const r of RECIPES) {
+    let hours = 0;
+    for (let t = 0; t < r.seconds; t += 1 / 60) hours += (rushOf(r, t / r.seconds, DAY) * 24) / DAY / 60;
+    expect(hours, r.makes).toBeGreaterThan(r.hours * 0.97);
+    expect(hours, r.makes).toBeLessThan(r.hours * 1.12 + 0.1);
+  }
+  expect(lengthOf(recipe('pince'))).toBe('Une demi-heure');
+  expect(lengthOf(recipe('toile'))).toBe('Cinq heures');
 });

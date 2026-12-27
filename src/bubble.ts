@@ -1,7 +1,7 @@
 import { paintBubble } from './bubble-art';
 import { personalDrawings } from './drawings';
 import { Game } from './game';
-import { RECIPES, canCraft, hasRoom, needsOf } from './gameplay/crafting';
+import { RECIPES, canCraft, hasRoom, needsOf, lengthOf } from './gameplay/crafting';
 import { CHEST, FEEDER, HAND, ITEMS, Item, LAMP, Stack, TRUNK, countOf, FEEDER_STACK } from './gameplay/inventory';
 import { LOG_SLOTS } from './gameplay/logs';
 import { RESERVE, foodIn } from './gameplay/progress';
@@ -178,7 +178,7 @@ export class Bubble {
       part.className = have >= n ? 'have' : 'lack';
       part.textContent = `${ITEMS[item].name.toLowerCase()} × ${n} (${have})`;
       return i ? [', ', part] : [part];
-    }), !canCraft(bag, recipe, supplies) ? '.' : hasRoom(bag, recipe, supplies) ? `. ${recipe.seconds > 12 ? 'Un bon moment' : 'Un moment'} de travail.` : '. Mais la malle est pleine.');
+    }), !canCraft(bag, recipe, supplies) ? '.' : hasRoom(bag, recipe, supplies) ? `. ${lengthOf(recipe)} de travail.` : '. Mais la malle est pleine.');
   }
 
   /** Le dessin n'est refait que si la bulle change de taille. */

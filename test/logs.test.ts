@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { HAND, newBag } from '../src/gameplay/inventory';
-import { CRUMBLE, HOLLOW, LOG_SLOTS, Log, NEST, ageLogs, closeLog, contentsOf, stageOf, touchesLog } from '../src/gameplay/logs';
+import { CRUMBLE, HOLLOW, LOG_SLOTS, Log, NEST, ageLogs, closeLog, stageOf, stateOf, touchesLog } from '../src/gameplay/logs';
 import { newProgress, upgradeProgress } from '../src/gameplay/progress';
 
 const log = (more: Partial<Log> = {}): Log => ({ id: 1, kind: 'tolier', x: 0, z: 0, turn: 0, age: 0, name: '', bag: null, ...more });
@@ -28,9 +28,7 @@ it('un couvercle le garde pour toujours', () => {
   expect(stageOf(ready)).toBe('garni');
 });
 
-it("dit ce qu'il contient, et la place qu'il prend", () => {
-  expect(contentsOf([null, null])).toBe('Vide');
-  expect(contentsOf([{ item: 'branche', count: 2 }, null, { item: 'graine', count: 30 }, { item: 'graine', count: 10 }])).toBe('Graine de diodelle × 40, Branche × 2');
+it("garde la place qu'il prend", () => {
   const lying = [log({ turn: Math.PI / 2 })];
   expect(touchesLog(lying, 1.5, 0.3, 0)).toBe(true);
   expect(touchesLog(lying, 0, 1.5, 0)).toBe(false);
@@ -40,4 +38,19 @@ it("dit ce qu'il contient, et la place qu'il prend", () => {
 it("une ancienne partie n'a pas encore de tronc", () => {
   const { logs: _, ...old } = newProgress();
   expect(upgradeProgress(JSON.parse(JSON.stringify(old))).logs).toEqual([]);
+});
+
+it('la malle dit où il en est quand on le montre', () => {
+  const say = (age: number, ready = false) => stateOf(log({ age }), 1, ready).words;
+  expect(say(0)).toContain('encore dur');
+  expect(say(1)).toContain('trois jours');
+  expect(say(2.5)).toContain('la moitié. Encore deux jours');
+  expect(say(3.6)).toContain('presque vide. Encore un jour');
+  expect(say(5)).toContain('Quatre branches, deux filasses');
+  expect(say(5, true)).toContain('en main');
+  expect(say(CRUMBLE - 1)).toContain("s'effrite");
+});
+
+it('un tronc garni ne montre que son nom', () => {
+  expect(stateOf(log({ bag: [{ item: 'graine', count: 4 }], name: 'Graines' }))).toEqual({ label: 'Graines', words: '' });
 });

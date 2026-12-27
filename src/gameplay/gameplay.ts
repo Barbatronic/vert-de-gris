@@ -14,7 +14,7 @@ import { chronicle } from '../chronicle';
 import { findClue, mark, nameOfKind } from './clues';
 import { HEART, LogView } from '../world/log';
 import { buildWreck } from '../world/wreck';
-import { CRUMBLE, LOG, type Log, ageLogs, closeLog, contentsOf, logPoint, stageOf, touchesLog } from './logs';
+import { LOG, type Log, ageLogs, closeLog, logPoint, stageOf, stateOf, touchesLog } from './logs';
 import { landingOn } from '../world/landing';
 import { Beacons, PLACES, Place, isKnown } from '../world/beacons';
 import { Camp } from '../world/camp';
@@ -23,7 +23,7 @@ import { WALK_RADIUS } from '../world/terrain';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
 import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, enrich, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, canGrow, thirstOf, hedgeAt, HABITS } from './eco';
-import { Recipe, craft, hasRoom } from './crafting';
+import { Recipe, craft, hasRoom, rushOf } from './crafting';
 import { ForestLife, Wood } from './forest-life';
 import { Birds, Creature, Flower, Hedgehog, Home, Insects, Perch, Threat } from './fauna';
 import { Animal, FAUNA, FOREST } from './bestiary';
@@ -198,6 +198,8 @@ export class Gameplay {
   logOpen: Log | null = null;
   /** Couvercle tout juste posé : il s'ouvre dès que ses mains sont libres. */
   private toName: Log | null = null;
+  /** Tronc qu'on montre à la malle. */
+  private eyed = { key: '', time: 0, told: false };
   private wrecking: { shelter: Gameplay['shelters'][number]; left: number; beat: number } | null = null;
   private ecoClock = 0;
   /** L'écosystème a changé : le décor doit suivre. */
@@ -844,7 +846,9 @@ export class Gameplay {
 
   /** Vitesse du temps : une journée passe en neuf secondes quand on se repose. */
   get pace() {
-    return this.restLeft > 0 ? REST_PACE : 1;
+    if (this.restLeft > 0) return REST_PACE;
+    // Ses mains sont prises, et dehors les ombres tournent.
+    return this.work && !this.reading && this.player.sitting ? rushOf(this.work.recipe, this.work.done, DAY_SECONDS) : 1;
   }
 
   private slumber(dt: number) {
@@ -1290,7 +1294,30 @@ export class Gameplay {
     if (gone.length) this.layAll();
   }
 
+  private stateOfLog(data: Log) {
+    return stateOf(data, this.progress.rules.speed, countOf(this.progress.bag, 'couvercle') > 0);
+  }
+
+  private tellLog(data: Log) {
+    const { words } = this.stateOfLog(data);
+    // Le couvercle est déjà dans ses mains : l'étiquette suffit.
+    if (this.progress.bag[HAND]?.item === 'couvercle' && stageOf(data) === 'creux') return;
+    if (words && !this.progress.asleep && !this.reading) this.speak(words);
+  }
+
+  /** On lui montre un tronc : la malle dit où il en est (idée d'Adrien). Une fois par coup d'œil. */
+  private showing(dt: number) {
+    const key = !this.reading && this.pointed?.key.startsWith('tronc-') ? this.pointed.key : '', { eyed } = this;
+    if (key !== eyed.key) this.eyed = { key, time: 0, told: false };
+    else if (key && !eyed.told && (eyed.time += dt) > 0.45 && !this.speech) {
+      eyed.told = true;
+      const trunk = this.trunks.find((t) => `tronc-${t.data.id}` === key);
+      if (trunk) this.tellLog(trunk.data);
+    }
+  }
+
   private dress(dt: number) {
+    this.showing(dt);
     if (this.toName && !this.player.busy) {
       const fresh = this.toName;
       this.toName = null;
@@ -1393,13 +1420,14 @@ export class Gameplay {
 
   /** Cerne de blanc la plante que l'on s'apprête à prendre. */
   private designate(dt: number) {
-    const target = this.reading || this.player.sitting ? null : this.pointed ?? (this.byMouse ? null : this.target), key = target?.takes || target?.held || target?.key.startsWith('butte-') ? target.key : '';
+    const target = this.reading || this.player.sitting ? null : this.pointed ?? (this.byMouse ? null : this.target), key = target?.takes || target?.held || /^(butte|tronc)-/.test(target?.key ?? '') ? target!.key : '';
     const plant = /^(plante|cime)-/.test(key) ? this.progress.eco.plants.find((p) => String(p.id) === key.split('-')[1]) ?? null : null;
     const bed = key.startsWith('butte-') ? Number(key.slice(6)) : -1, grown = bed >= 0 && this.progress.beds[bed] && isRipe(this.progress.beds[bed]) ? this.beds[bed].plant?.group ?? null : null;
+    const trunk = key.startsWith('tronc-') ? this.trunks.find((t) => `tronc-${t.data.id}` === key)?.view.group ?? null : null, whole = grown ?? trunk;
     const { flora } = this.world;
     // Le trait s'efface sur la dernière plante désignée avant de disparaître.
-    if (plant || grown) flora.trace(plant, grown, plant ? thirstOf(this.progress.eco, plant) : 0);
-    this.outlined = damp(this.outlined, plant || grown ? 0.6 + this.pressure * 0.4 : 0, plant || grown ? 14 : 10, dt);
+    if (plant || whole) flora.trace(plant, whole, plant ? thirstOf(this.progress.eco, plant) : 0);
+    this.outlined = damp(this.outlined, plant || whole ? 0.6 + this.pressure * 0.4 : 0, plant || whole ? 14 : 10, dt);
     if (this.outlined < 0.02) flora.trace(null);
   }
 
@@ -2594,10 +2622,12 @@ export class Gameplay {
       if (!progress.taken.includes(find.id) && this.freed(find.id)) offer(find.id, find.at, () => this.gatherFind(find), { label: `Ramasser : ${ITEMS[find.item].name.toLowerCase()}`, extra: find.item === 'lentille' ? 0.5 : 0 });
     }
     this.trunks.forEach(({ data, at }) => {
-      const stage = stageOf(data), key = `tronc-${data.id}`, more = { lift: 0.4, extra: 1, grab: 1.5, handsFree: true };
-      if (stage === 'garni') offer(key, at, () => this.openLog(data), { ...more, cursor: 'malle', label: data.name || 'Tronc creux', note: contentsOf(data.bag!) });
+      const stage = stageOf(data), key = `tronc-${data.id}`, { label, words } = this.stateOfLog(data), more = { lift: 0.4, extra: 1, grab: 1.5, handsFree: true, label };
+      if (stage === 'garni') offer(key, at, () => this.openLog(data), { ...more, cursor: 'malle' });
       else if (stage === 'creux' && held === 'couvercle') offer(key, at, () => this.coverLog(data), { ...more, handsFree: false, label: 'Poser le couvercle' });
-      else offer(key, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label: { frais: 'Tronc couché. Son bois est encore dur', nid: "Les insectes s'y installent, et le creusent peu à peu", creux: data.age > CRUMBLE - 2 ? "Tronc creux. Il commence à s'effriter" : 'Tronc creux. Il ne lui manque qu\'un couvercle' }[stage] });
+      else if (stage === 'creux' && !this.cutOff && countOf(progress.bag, 'couvercle')) offer(key, at, () => this.openBag('couvercle'), { ...more, cursor: 'malle', label: 'Tronc creux : prendre le couvercle en main' });
+      // La malle dort : à défaut de sa voix, l'étiquette dit l'essentiel.
+      else offer(key, at, () => this.tellLog(data), { ...more, cursor: 'oeil', ...(progress.asleep ? { note: words } : {}) });
     });
     this.shelters.forEach((shelter, i) => {
       const { data, at } = shelter, name = ITEMS[data.kind].name.toLowerCase();
