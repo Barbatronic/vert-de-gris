@@ -103,7 +103,7 @@ export function treeShape(tree: Tree, rng: Rng, detail: number): TreeShape {
 /** Modèle d'un arbre seul, pour le dessiner dans le carnet. */
 export function createTree(tree: Tree): THREE.Group {
   const { wood, leaves } = treeShape(tree, createRng(77), 1.4);
-  return new THREE.Group().add(new THREE.Mesh(wood, styledMaterial({})), new THREE.Mesh(leaves, styledMaterial({ foliage: true })));
+  return new THREE.Group().add(new THREE.Mesh(wood, styledMaterial({ matter: 'ecorce', px: 20 })), new THREE.Mesh(leaves, styledMaterial({ foliage: true, cards: true })));
 }
 
 /** Rochers : la seule chose que la terre sèche n'a pas perdue. */
@@ -111,7 +111,7 @@ export function createRocks(terrain: Terrain, seed: number): { group: THREE.Grou
   const rng = createRng(seed ^ 0x51f0), group = new THREE.Group(), obstacles: Obstacle[] = [];
   const inGarden = (x: number, z: number) => Math.hypot(x - CLEARING.garden.x, z - CLEARING.garden.z) < CLEARING.garden.r + 1.6
     || CLEARING.crates.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 3);
-  const rockMaterial = styledMaterial({ moss: 0.12, grain: 0.2 });
+  const rockMaterial = styledMaterial({ moss: 0.12, grain: 0.2, matter: 'pierre', px: 22 });
   for (let kind = 0; kind < 2; kind++) {
     const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
     const bump = createNoise(900 + kind);
@@ -157,6 +157,11 @@ export function thinOut(leaves: THREE.BufferGeometry, keep = 3, grow = 1.62): TH
       }
     }
     g.setAttribute(name, new THREE.Float32BufferAttribute(to, 3));
+  }
+  const cards = leaves.attributes.aCard, uv: number[] = [];
+  if (cards) {
+    for (let n = 0; n < count; n += keep) uv.push(...Array.from(cards.array.slice(n * 12, n * 12 + 12)));
+    g.setAttribute('aCard', new THREE.Float32BufferAttribute(uv, 2));
   }
   return g;
 }

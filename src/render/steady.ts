@@ -4,7 +4,7 @@
  */
 export interface Step { /** Part des lignes de l'image. */ rows: number; /** Part des brins d'herbe. */ grass: number; /** Une ombre recalculée toutes les tant d'images. */ shadows: number }
 export const STEPS: readonly Step[] = [
-  { rows: 1, grass: 1, shadows: 1 },
+  { rows: 1, grass: 1, shadows: 2 },
   { rows: 0.9, grass: 0.75, shadows: 2 },
   { rows: 0.78, grass: 0.55, shadows: 2 },
   { rows: 0.66, grass: 0.4, shadows: 3 },

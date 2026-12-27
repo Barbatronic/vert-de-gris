@@ -16,7 +16,7 @@ let metal: THREE.Material | undefined;
 
 /** Pièces détachées, aussi reconnaissables dans l'herbe que montées sur un robot. */
 export function createPart(part: Part): THREE.Mesh {
-  metal ??= styledMaterial({ grain: 0.18 });
+  metal ??= styledMaterial({ grain: 0.18, matter: 'metal', px: 60 });
   const b = new MeshBuilder();
   if (part === 'roue') {
     b.add(new THREE.TorusGeometry(0.27, 0.065, 5, 12), '#3a3836');
@@ -42,7 +42,7 @@ export function createPart(part: Part): THREE.Mesh {
 export function createItem(item: Item): THREE.Mesh {
   if (item === 'roue' || item === 'engrenage' || item === 'bobine') return createPart(item);
   if (item === 'graine') return new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0).scale(0.8, 1.2, 0.8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 1.9, 1.4), fog: false }));
-  metal ??= styledMaterial({ grain: 0.18 });
+  metal ??= styledMaterial({ grain: 0.18, matter: 'metal', px: 60 });
   const seeds: Partial<Record<Item, [string, number, number]>> = {
     candeline: ['#efe2bd', 1.15, 0.8], braisette: ['#a8501e', 0.85, 1.0], songe: ['#7d79c4', 0.75, 1.1],
     tournevisol: ['#5b4a30', 0.7, 1.35], coqueliclic: ['#3a3430', 0.75, 0.75], edelvis: ['#d9dcd2', 0.95, 0.9],

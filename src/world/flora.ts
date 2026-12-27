@@ -31,9 +31,11 @@ export class Flora {
 
   constructor(private terrain: Terrain, detail: number) {
     const soft = styledMaterial({ foliage: true, flutter: false, grain: 0.05 });
-    const wood = styledMaterial({ moss: 0.35, seeThrough: true, sway: true });
-    const foliage = styledMaterial({ foliage: true, seeThrough: true, grain: 0.05, thin: true });
-    const shadow = swayingShadow();
+    const wood = styledMaterial({ moss: 0.35, seeThrough: true, sway: true, matter: 'ecorce', px: 20 });
+    const foliage = styledMaterial({ foliage: true, seeThrough: true, grain: 0.05, thin: true, cards: true });
+    // Un fruit ne doit pas rester suspendu devant le personnage quand son arbre s'efface.
+    const ripe = styledMaterial({ foliage: true, flutter: false, grain: 0.05, seeThrough: true });
+    const shadow = swayingShadow(), leafShadow = swayingShadow(true);
     const many = (geometry: THREE.BufferGeometry, material: THREE.Material, max: number) => {
       const mesh = new THREE.InstancedMesh(geometry, material, max);
       mesh.count = 0;
@@ -49,10 +51,11 @@ export class Flora {
         const thin = new THREE.InstancedBufferAttribute(new Float32Array(TREES_MAX).fill(1), 1);
         shape.leaves.setAttribute('aThin', thin);
         const body = many(shape.wood, wood, TREES_MAX), leaves = many(shape.leaves, foliage, TREES_MAX);
-        body.customDepthMaterial = leaves.customDepthMaterial = shadow;
+        body.customDepthMaterial = shadow;
+        leaves.customDepthMaterial = leafShadow;
         const thinned = thinOut(shape.leaves), farThin = new THREE.InstancedBufferAttribute(new Float32Array(TREES_MAX).fill(1), 1);
         thinned.setAttribute('aThin', farThin);
-        const far = many(thinned, foliage, TREES_MAX), fruits = many(hang(FRUITS[kind], shape.leaves), soft, TREES_MAX);
+        const far = many(thinned, foliage, TREES_MAX), fruits = many(hang(FRUITS[kind], shape.leaves), ripe, TREES_MAX);
         far.castShadow = fruits.castShadow = false;
         return { kind, body, leaves, thin, far, farThin, fruits };
       }
@@ -129,7 +132,7 @@ export class Flora {
   /** Copie d'un arbre mort, à faire tomber : son pied est à l'origine du groupe. */
   trunkOf(p: Plant): THREE.Group {
     const { geometry } = this.batches.find((b) => b.kind === p.kind)!.body, group = new THREE.Group();
-    const mesh = new THREE.InstancedMesh(geometry, styledMaterial({ moss: 0.35 }), 1), m = this.placeOf(p, 0);
+    const mesh = new THREE.InstancedMesh(geometry, styledMaterial({ moss: 0.35, matter: 'ecorce', px: 20 }), 1), m = this.placeOf(p, 0);
     group.position.setFromMatrixPosition(m);
     mesh.setMatrixAt(0, m.setPosition(0, 0, 0));
     mesh.setColorAt(0, GREY);

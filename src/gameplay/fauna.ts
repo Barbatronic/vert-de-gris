@@ -286,7 +286,7 @@ const SIZE: Record<BirdKind, number> = { oiseau: 1.35, pinson: 1.3, mesange: 1.1
 /** Une fois posé, juste au-dessus du sol : les pattes ne s'enfoncent pas dans l'herbe. */
 const STAND = 0.02;
 
-export const createBird = (kind: Animal = 'oiseau', matter: THREE.Material = styledMaterial({ grain: 0.07 })) => new BirdBody(kind as BirdKind, matter);
+export const createBird = (kind: Animal = 'oiseau', matter: THREE.Material = styledMaterial({ grain: 0.07, matter: 'poil', px: 90 })) => new BirdBody(kind as BirdKind, matter);
 
 /** Oiseaux : chacun son arbre. Ils viennent picorer à son pied, et s'envolent dès qu'on approche. */
 export class Birds {
@@ -297,7 +297,7 @@ export class Birds {
   private birds: Bird[] = [];
 
   constructor(private groundAt: (x: number, z: number) => number) {
-    const matter = styledMaterial({ grain: 0.07 });
+    const matter = styledMaterial({ grain: 0.07, matter: 'poil', px: 90 });
     for (const kind of BIRDS) for (let i = 0; i < 4; i++) {
       const body = createBird(kind, matter), { group } = body;
       group.visible = false;
@@ -454,7 +454,7 @@ export class Birds {
 
 // --- Hérivis ---------------------------------------------------------------
 
-export const createHedgehog = () => new HedgehogBody(styledMaterial({ grain: 0.08 }));
+export const createHedgehog = () => new HedgehogBody(styledMaterial({ grain: 0.08, matter: 'poil', px: 90 }));
 
 /** Un hérivis sort le soir, d'arbre en arbre. Effrayé, il se met en boule ; au calme, il repart. */
 export class Hedgehog implements Creature {

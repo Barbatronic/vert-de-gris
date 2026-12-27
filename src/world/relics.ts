@@ -174,7 +174,7 @@ export class Sleeper {
       }
     }
     solid(twigs, this.torso);
-    const leafMaterial = styledMaterial({ foliage: true, wither: true, grain: 0.05 });
+    const leafMaterial = styledMaterial({ foliage: true, wither: true, grain: 0.05, cards: true });
     const foliage = new THREE.Mesh(leaves.build(), leafMaterial);
     foliage.castShadow = foliage.receiveShadow = true;
     this.torso.add(foliage);

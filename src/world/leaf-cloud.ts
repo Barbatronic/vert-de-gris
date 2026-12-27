@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PIXEL } from '../render/pixel-art';
 import { Rng, between } from '@shared/rng';
 
 /** Nuage de feuilles : des losanges pliés, éclairés comme un seul volume doux. */
@@ -6,15 +7,19 @@ export class LeafCloud {
   private position: number[] = [];
   private normal: number[] = [];
   private color: number[] = [];
+  private card2: number[] = [];
 
-  constructor(private rng: Rng) {}
+  /** `pixels` : bouquets découpés dans la texture de feuilles. */
+  constructor(private rng: Rng, private pixels = true) {}
 
   card(at: THREE.Vector3, outward: THREE.Vector3, size: number, color: THREE.Color, shade: THREE.Vector3) {
     const { rng } = this;
+    if (PIXEL && this.pixels) size *= 1.62;
     const axis = new THREE.Vector3(rng() - 0.5, rng() - 0.5, rng() - 0.5).cross(outward).normalize();
     const along = outward.clone().multiplyScalar(0.55).add(new THREE.Vector3(rng() - 0.5, rng() - 0.7, rng() - 0.5)).normalize();
     const a = at.clone().addScaledVector(along, -size * 0.5), c = at.clone().addScaledVector(along, size * 0.6);
     const b = at.clone().addScaledVector(axis, size * 0.42), d = at.clone().addScaledVector(axis, -size * 0.42);
+    this.card2.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
     for (const p of [a, b, c, a, c, d]) {
       this.position.push(p.x, p.y, p.z);
       this.normal.push(shade.x, shade.y, shade.z);
@@ -40,6 +45,7 @@ export class LeafCloud {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
+    if (PIXEL && this.pixels) g.setAttribute('aCard', new THREE.Float32BufferAttribute(this.card2, 2));
     return g;
   }
 }

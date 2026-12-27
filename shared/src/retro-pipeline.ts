@@ -28,12 +28,64 @@ const BLUR = /* glsl */ `
   }
 `;
 
+/** Reconstruit un point du monde vu à cet endroit de l'écran. */
+const DEPTH = /* glsl */ `
+  uniform highp sampler2D tDepth; uniform mat4 uUnproject; uniform vec3 uEye; varying vec2 vUv;
+  vec3 worldAt(vec2 uv) { vec4 p = uUnproject * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+  float grainAt(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+`;
+
+/** Ombres douces dans les creux : sous les plantes, entre les tôles, au pied des troncs. */
+const HOLLOWS = /* glsl */ `
+  ${DEPTH}
+  uniform mat4 uProject; uniform vec2 uTexel;
+  void main() {
+    vec3 p = worldAt(vUv);
+    float far = distance(p, uEye);
+    if (far > 60.0) { gl_FragColor = vec4(1.0); return; }
+    vec3 dx = worldAt(vUv + vec2(uTexel.x, 0.0)) - p, dx2 = p - worldAt(vUv - vec2(uTexel.x, 0.0));
+    vec3 dy = worldAt(vUv + vec2(0.0, uTexel.y)) - p, dy2 = p - worldAt(vUv - vec2(0.0, uTexel.y));
+    vec3 n = normalize(cross(dot(dx, dx) < dot(dx2, dx2) ? dx : dx2, dot(dy, dy) < dot(dy2, dy2) ? dy : dy2));
+    float turn = grainAt(gl_FragCoord.xy) * 6.2831, sum = 0.0, reach = 0.75;
+    float radius = min(0.12, reach * uProject[1][1] * 0.5 / far);
+    for (int i = 0; i < 8; i++) {
+      float f = (float(i) + 0.5) / 8.0, a = turn + float(i) * 2.39996;
+      vec3 v = worldAt(vUv + vec2(cos(a) * uTexel.x / uTexel.y, sin(a)) * radius * f) - p;
+      float d = length(v);
+      sum += max(0.0, dot(v, n) / max(d, 0.001) - 0.12) * smoothstep(reach * 1.6, reach * 0.3, d);
+    }
+    float ao = 1.0 - clamp(sum / 8.0 * 2.1, 0.0, 0.82);
+    gl_FragColor = vec4(vec3(mix(ao, 1.0, smoothstep(22.0, 55.0, far))), 1.0);
+  }
+`;
+
+/** Rayons du soleil dans l'air : on avance le long du regard, et on demande à l'ombre portée si chaque point est éclairé. */
+const RAYS = /* glsl */ `
+  ${DEPTH}
+  uniform highp sampler2DShadow tShadow; uniform mat4 uShadow; uniform vec3 uSun, uSunTint; uniform float uTime;
+  void main() {
+    vec3 p = worldAt(vUv), ray = p - uEye;
+    float far = min(length(ray), 46.0); ray = normalize(ray);
+    float t0 = grainAt(gl_FragCoord.xy), sum = 0.0;
+    for (int i = 0; i < 14; i++) {
+      vec3 at = uEye + ray * far * (float(i) + t0) / 14.0;
+      vec4 s = uShadow * vec4(at, 1.0); s.xyz /= s.w;
+      float lit = all(greaterThan(s.xyz, vec3(0.0))) && all(lessThan(s.xyz, vec3(1.0))) ? texture(tShadow, vec3(s.xy, s.z - 0.002)) : 0.75;
+      float haze = 0.35 + 0.65 * smoothstep(9.0, 0.0, at.y) + 0.22 * sin(at.x * 0.35 + uTime * 0.22) * sin(at.z * 0.3 - uTime * 0.16);
+      sum += lit * haze;
+    }
+    float toward = max(dot(ray, uSun), 0.0), phase = 0.035 + 0.42 * pow(toward, 3.0) + 0.9 * pow(toward, 14.0);
+    gl_FragColor = vec4(uSunTint * sum / 14.0 * phase * far / 46.0, 1.0);
+  }
+`;
+
 const FINAL = /* glsl */ `
   uniform sampler2D tScene, tSoft, tGlow, tWide;
   uniform vec2 uInner, uOuter;
   uniform float uExposure, uTilt, uBloom;
   uniform vec3 uShadowTint, uLightTint, uVeil;
-  uniform float uVeilPower, uTime;
+  uniform float uVeilPower, uTime, uModern;
+  uniform sampler2D tHollow, tRays;
   uniform sampler2D tMask; uniform float uOutline;
   /** Verre devant l'œil : force, rayon (en part de la hauteur), bombé. */
   uniform vec3 uLens;
@@ -79,6 +131,10 @@ const FINAL = /* glsl */ `
       }
     }
 
+    if (uModern > 0.0) {
+      c *= mix(vec3(0.22, 0.27, 0.4), vec3(1.0), texture2D(tHollow, snapped).r);
+      c += texture2D(tRays, vUv).rgb;
+    }
     float tilt = smoothstep(0.24, 0.62, abs(vUv.y - 0.46)) * uTilt;
     c = mix(c, texture2D(tSoft, vUv).rgb, tilt);
     c += (texture2D(tGlow, vUv).rgb * 0.55 + texture2D(tWide, vUv).rgb * 0.75) * uBloom;
@@ -98,7 +154,16 @@ const FINAL = /* glsl */ `
     c = filmic(c * uExposure);
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     c *= mix(uShadowTint, uLightTint, smoothstep(0.05, 0.75, l));
-    c = mix(vec3(l), c, 1.08);
+    c = mix(vec3(l), c, 1.08 - uModern * 0.02);
+    if (uModern > 0.0) {
+      // Un peu de contraste, puis des teintes comptées, tramées comme sur une vieille console.
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.34);
+      vec2 q = floor(at * uInner);
+      vec2 b1 = mod(q, 2.0), b2 = mod(floor(q / 2.0), 2.0);
+      float bayer = (mod(b1.x * 2.0 + b1.y * 3.0 - b1.x * b1.y * 4.0, 4.0) * 4.0 + mod(b2.x * 2.0 + b2.y * 3.0 - b2.x * b2.y * 4.0, 4.0) + 0.5) / 16.0;
+      vec3 g = pow(max(c, 0.0), vec3(0.4545));
+      c = pow(floor(g * 60.0 + bayer) / 60.0, vec3(2.2));
+    }
     vec2 v = (vUv - 0.5) * vec2(1.05, 1.2);
     c *= 1.0 - dot(v, v) * 0.62;
     c = mix(c, vec3(0.97, 0.94, 0.86), edge);
@@ -126,6 +191,13 @@ export class RetroPipeline {
   innerHeight = 540;
   samples = 4;
 
+  /** Lumière moderne : ombres des creux et rayons du soleil. Nul, le rendu est celui du jeu. */
+  modern: { light: THREE.DirectionalLight; sun: THREE.Vector3; tint: THREE.Color; shaft: number } | null = null;
+  private hollow: THREE.WebGLRenderTarget[] = [];
+  private rays: THREE.WebGLRenderTarget[] = [];
+  private depthOnly = { tDepth: null, uUnproject: new THREE.Matrix4(), uEye: new THREE.Vector3() };
+  private hollows = pass(HOLLOWS, { ...this.depthOnly, uProject: new THREE.Matrix4(), uTexel: new THREE.Vector2() });
+  private raying = pass(RAYS, { ...this.depthOnly, uUnproject: new THREE.Matrix4(), uEye: new THREE.Vector3(), tShadow: null, uShadow: new THREE.Matrix4(), uSun: new THREE.Vector3(), uSunTint: new THREE.Color(), uTime: 0 });
   private scene!: THREE.WebGLRenderTarget;
   private mask!: THREE.WebGLRenderTarget;
   private soft: THREE.WebGLRenderTarget[] = [];
@@ -138,6 +210,7 @@ export class RetroPipeline {
   private final = pass(FINAL, {
     tScene: null, tSoft: null, tGlow: null, tWide: null, tMask: null, uOutline: 0,
     uInner: new THREE.Vector2(), uOuter: new THREE.Vector2(),
+    uModern: 0, tHollow: null, tRays: null,
     uVeil: new THREE.Vector3(), uVeilPower: 0, uTime: 0, uLens: new THREE.Vector3(0, 0.42, 0.1),
     uExposure: 1, uTilt: 0, uBloom: 1, uShadowTint: this.shadowTint, uLightTint: this.lightTint,
   });
@@ -152,13 +225,19 @@ export class RetroPipeline {
 
   /** À rappeler quand la fenêtre ou la qualité change. */
   resize(width: number, height: number) {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // L'image de base est petite : inutile de l'agrandir au-delà de ce que l'œil distingue.
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.max(1, this.modern ? 1920 / width : 2)));
     this.renderer.setSize(width, height, false);
     const outer = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     const h = Math.max(1, Math.min(this.innerHeight, outer.y));
     const w = Math.max(1, Math.round((h * outer.x) / Math.max(1, outer.y)));
     this.dispose();
     this.scene = target(w, h, this.samples, true);
+    if (this.modern) {
+      this.scene.depthTexture = new THREE.DepthTexture(this.scene.width, this.scene.height, THREE.UnsignedIntType);
+      this.hollow = pair(w / 3, h / 3);
+      this.rays = pair(w / 5, h / 5);
+    }
     this.mask = target(w, h, this.samples);
     this.soft = pair(w / 2, h / 2);
     this.glow = pair(w / 4, h / 4);
@@ -183,6 +262,30 @@ export class RetroPipeline {
     this.blurInto(this.glow[0].texture, this.wide, 2);
 
     const u = this.final.uniforms;
+    u.uModern.value = 0;
+    if (this.modern && this.modern.light.shadow.map?.depthTexture) {
+      const { light, sun, tint, shaft } = this.modern, back = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
+      for (const m of [this.hollows, this.raying]) {
+        m.uniforms.tDepth.value = this.scene.depthTexture;
+        m.uniforms.uUnproject.value.copy(back);
+        m.uniforms.uEye.value.setFromMatrixPosition(camera.matrixWorld);
+      }
+      this.hollows.uniforms.uProject.value.copy(camera.projectionMatrix);
+      this.hollows.uniforms.uTexel.value.set(1 / this.hollow[0].width, 1 / this.hollow[0].height);
+      this.draw(this.hollows, this.hollow[0]);
+      this.blurInto(this.hollow[0].texture, this.hollow);
+      const r = this.raying.uniforms;
+      r.tShadow.value = light.shadow.map!.depthTexture;
+      r.uShadow.value.copy(light.shadow.matrix);
+      r.uSun.value.copy(sun);
+      r.uSunTint.value.copy(tint).multiplyScalar(shaft);
+      r.uTime.value = this.time;
+      this.draw(this.raying, this.rays[0]);
+      this.blurInto(this.rays[0].texture, this.rays);
+      u.tHollow.value = this.hollow[0].texture;
+      u.tRays.value = this.rays[0].texture;
+      u.uModern.value = 1;
+    }
     u.tScene.value = this.scene.texture;
     u.tSoft.value = this.soft[0].texture;
     u.tGlow.value = this.glow[0].texture;
@@ -219,7 +322,8 @@ export class RetroPipeline {
   }
 
   private dispose() {
-    [this.scene, this.mask, ...this.soft, ...this.glow, ...this.wide].forEach((t) => t?.dispose());
+    this.scene?.depthTexture?.dispose();
+    [this.scene, this.mask, ...this.hollow, ...this.rays, ...this.soft, ...this.glow, ...this.wide].forEach((t) => t?.dispose());
   }
 }
 

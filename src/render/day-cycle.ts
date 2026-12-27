@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '@shared/math';
 import { atmosphere } from './atmosphere';
+import { PIXEL } from './pixel-art';
 
 /** Une ligne par moment de la journée ; tout le reste est interpolé. */
 interface Mood {
@@ -23,6 +24,12 @@ const MOODS: Mood[] = [
   { hour: 21.2, sun: '#c0647a', sunPower: 1.0, sky: '#4c5890', ground: '#2e2c44', ambient: 1.3, fog: '#48446a', fogFar: 48, mist: 0.5, shaft: 0.2, exposure: 1.1, bloom: 1.2 },
   { hour: 22.4, sun: '#86a8ff', sunPower: 1.3, sky: '#3a5590', ground: '#1a2338', ambient: 1.35, fog: '#1b2846', fogFar: 50, mist: 0.35, shaft: 0.1, exposure: 1.15, bloom: 1.25 },
 ];
+
+// Rendu ++ : des fins de journée moins ambrées, une brume plus bleue et plus profonde.
+if (PIXEL) for (const m of MOODS) {
+  const soften = (hex: string, to: string, k: number) => `#${new THREE.Color(hex).lerp(new THREE.Color(to), k).getHexString()}`;
+  if (m.hour > 7 && m.hour < 19) { m.sun = soften(m.sun, '#fff3e0', 0.3); m.fog = soften(m.fog, '#a9c0cc', m.hour > 15 ? 0.28 : 0.5); m.fogFar *= 1.12; m.sky = soften(m.sky, '#8fc0f0', 0.3); }
+}
 
 const SUNRISE = 5.6, SUNSET = 21.4;
 

@@ -4,7 +4,8 @@ import { Quality } from '../settings';
 import { Eco, HABITS, Site } from '../gameplay/eco';
 import { createMotes, createShafts, createWater } from './air';
 import { CLEARING, GIANTS, Obstacle, PONDS, Pond, pondAt, toRill, underTrough } from './clearing';
-import { createGrass } from './grass';
+import { PIXEL } from '../render/pixel-art';
+import { Grass } from './grass';
 import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
 import { PowerLine, Sleeper, createRuins } from './relics';
@@ -30,8 +31,7 @@ export class World {
   private scenery: Scenery;
   private threads: Threads;
   readonly wheel: WaterWheel;
-  private grass: THREE.Mesh;
-  private blades: number;
+  readonly grass: Grass;
   private water: THREE.Mesh[];
   /** Mares remplies. */
   private wet: readonly string[] = ['maison'];
@@ -49,7 +49,6 @@ export class World {
     this.giants = GIANTS.map((g) => new Sleeper(this.terrain, g));
     this.sleeper = this.speaker = this.giants[0];
     this.power = new PowerLine(this.terrain, this.sleeper.group.localToWorld(new THREE.Vector3(1.1, 6.5, -1.3)));
-    this.blades = quality.grass;
     this.motes = createMotes(quality.motes);
     const rocks = createRocks(this.terrain, seed);
     this.flora = new Flora(this.terrain, quality.leaves);
@@ -60,8 +59,8 @@ export class World {
     this.group.add(this.scenery.group, this.threads.mesh, this.wheel.group);
     this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
     this.group.add(
-      createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = createGrass(this.terrain, quality.grass)), rocks.group, this.flora.group, ruins.mesh,
-      ...this.giants.map((g) => g.group), this.power.group, ...(this.water = createWater(this.terrain)), createShafts(quality.shafts), this.motes,
+      createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = new Grass(this.terrain, PIXEL ? Math.round(quality.grass * 1.25) : quality.grass)).group, rocks.group, this.flora.group, ruins.mesh,
+      ...this.giants.map((g) => g.group), this.power.group, ...(this.water = createWater(this.terrain)), createShafts(PIXEL ? 0 : quality.shafts), this.motes,
     );
   }
 
@@ -77,7 +76,7 @@ export class World {
 
   /** Part des brins d'herbe à dessiner, de 0 à 1. */
   thinGrass(share: number) {
-    (this.grass.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(this.blades * share);
+    this.grass.share = share;
   }
 
   groundAt(x: number, z: number) {

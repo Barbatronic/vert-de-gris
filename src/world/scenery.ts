@@ -52,7 +52,7 @@ export class Scenery {
   }
 
   private put(geometry: THREE.BufferGeometry, places: { x: number; z: number; turn: number; size: number }[], moss: number, sink = 0) {
-    this.land.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true }), places, this.terrain, sink));
+    this.land.add(scatter(geometry, styledMaterial({ moss, grain: 0.22, seeThrough: true, matter: 'ecorce', px: 20 }), places, this.terrain, sink));
   }
 
   private forest(spots: (rng: Rng, biome: string, count: number, room: number, near?: number, far?: number) => { x: number; z: number }[]) {
@@ -124,7 +124,7 @@ export class Scenery {
       blades.box(0.32, 2.7, 0.05, PALE, { at: [0.06, 1.45, 0], rot: [0, 0.35, 0] });
       blades.box(0.3, 0.4, 0.055, RUST, { at: [0.06, 2.62, 0], rot: [0, 0.35, 0] });
     });
-    const tower = mast.build(), rotor = blades.build(), metal = styledMaterial({ moss: 0.2, grain: 0.2, seeThrough: true });
+    const tower = mast.build(), rotor = blades.build(), metal = styledMaterial({ moss: 0.2, grain: 0.2, matter: 'metal', seeThrough: true });
     for (const { x, z } of spots(rng, 'ouest', 8, 5, 12, 40)) {
       const size = between(rng, 0.8, 1.15), one = new THREE.Group(), body = new THREE.Mesh(tower, metal), wheel = new THREE.Mesh(rotor, metal);
       body.castShadow = wheel.castShadow = body.receiveShadow = true;

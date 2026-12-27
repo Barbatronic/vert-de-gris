@@ -9,7 +9,7 @@ import type { Snag } from '../world/scenery';
 import type { Animal } from './bestiary';
 import type { Creature, Threat } from './fauna';
 
-const matter = () => styledMaterial({ grain: 0.13 });
+const matter = () => styledMaterial({ grain: 0.13, matter: 'poil', px: 90 });
 
 // --- Modèles -----------------------------------------------------------------
 

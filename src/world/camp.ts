@@ -41,7 +41,7 @@ export class Camp {
     const { x, z } = CLEARING.tent;
     this.tentAt = new THREE.Vector3(x, world.groundAt(x, z), z);
     const solid = (b: MeshBuilder, parent: THREE.Object3D, options = {}) => {
-      const mesh = new THREE.Mesh(b.build(), styledMaterial({ grain: 0.16, ...options }));
+      const mesh = new THREE.Mesh(b.build(), styledMaterial({ grain: 0.16, matter: 'metal', ...options }));
       mesh.castShadow = mesh.receiveShadow = true;
       parent.add(mesh);
       return mesh;
@@ -156,7 +156,7 @@ export class Hatch {
     this.door.add(lid);
     const cover = new LeafCloud(createRng(31));
     cover.blob(new THREE.Vector3(0, 0.02, 0.2), 0.62, 90, ['#5f7030', '#7a8430', '#4c6428'], 0.35, 0.34);
-    this.moss = new THREE.Mesh(cover.build(), styledMaterial({ foliage: true, wither: true, flutter: false, grain: 0.05 }));
+    this.moss = new THREE.Mesh(cover.build(), styledMaterial({ foliage: true, wither: true, flutter: false, grain: 0.05, cards: true }));
     this.moss.castShadow = true;
     belly.add(hole, this.door, this.moss);
     belly.updateWorldMatrix(true, false);
@@ -208,7 +208,7 @@ function shadeSail([a, b, c]: THREE.Vector3[]): THREE.Group {
   g.setAttribute('aLoose', new THREE.Float32BufferAttribute(loose, 1));
   g.computeVertexNormals();
   const material = styledMaterial({
-    grain: 0.12, seeThrough: true, vertexPars: 'attribute float aLoose;',
+    grain: 0.12, seeThrough: true, matter: 'tissu', vertexPars: 'attribute float aLoose;',
     vertexBody: 'transformed.y += aLoose * uWind * (0.055 * sin(uTime * 1.7 + position.x * 0.7) + 0.03 * sin(uTime * 4.1 + position.z * 1.6 + position.x));',
   });
   material.side = THREE.DoubleSide;

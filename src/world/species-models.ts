@@ -130,7 +130,7 @@ export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean):
       break;
     }
     case 'crosse': {
-      const rng = createRng(77), cloud = new LeafCloud(rng), tone = new THREE.Color();
+      const rng = createRng(77), cloud = new LeafCloud(rng, false), tone = new THREE.Color();
       const fronds = full ? 8 : 9;
       for (let i = 0; i < fronds; i++) {
         const a = (i / fronds) * Math.PI * 2;
@@ -186,7 +186,7 @@ const BUSH: Record<Bush, { clumps: [number, number, number, number][]; tones: st
 };
 
 function buildBush(kind: Bush): THREE.BufferGeometry {
-  const { clumps, tones, wood } = BUSH[kind], b = new MeshBuilder(), cloud = new LeafCloud(createRng(kind.length * 13));
+  const { clumps, tones, wood } = BUSH[kind], b = new MeshBuilder(), cloud = new LeafCloud(createRng(kind.length * 13), false);
   for (const [x, y, z, r] of clumps) {
     b.tube([[x * 0.15, -0.04, z * 0.15], [x * 0.75, y * 0.5, z * 0.75], [x, y, z]], 0.018, wood, 5, 4);
     cloud.blob(new THREE.Vector3(x, y, z), r, 34, tones, 0.85, 0.19);

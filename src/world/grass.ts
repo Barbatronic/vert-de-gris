@@ -1,18 +1,72 @@
 import * as THREE from 'three';
 import { createRng } from '@shared/rng';
+import { PIXEL } from '../render/pixel-art';
 import { styledMaterial } from '../render/atmosphere';
 import { TERRAIN_GLSL, Terrain, terrainUniforms } from './terrain';
 
 const PATCH = 76;
+/** Le tapis est découpé en carrés : on ne calcule que ceux que la caméra voit, et les plus lointains en plus simple. */
+const SIDE = 8, TILE = PATCH / SIDE;
 
 /**
  * Hautes herbes : un carré de touffes qui suit le joueur. Le placement, le vent et
  * l'écartement sous les pas sont calculés par la carte graphique.
  */
-export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
+export class Grass {
+  readonly group = new THREE.Group();
+  /** Part des touffes gardée, quand la machine peine. */
+  share = 1;
+  private tiles: { mesh: THREE.Mesh; near: THREE.InstancedBufferGeometry; far: THREE.InstancedBufferGeometry; count: number; i: number; j: number }[] = [];
+  private look = new THREE.Vector3();
+
+  constructor(terrain: Terrain, count: number) {
+    const material = grassMaterial(terrain, count), each = Math.round(count / (SIDE * SIDE)), rng = createRng(11), near = tuft(5, 3), far = tuft(3, 1);
+    for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
+      const offsets = new Float32Array(each * 2), dice = new Float32Array(each * 4);
+      for (let n = 0; n < offsets.length; n++) offsets[n] = rng() * TILE;
+      for (let n = 0; n < dice.length; n++) dice[n] = rng();
+      const at = new THREE.InstancedBufferAttribute(offsets, 2), die = new THREE.InstancedBufferAttribute(dice, 4);
+      const plant = (base: THREE.BufferGeometry) => {
+        const g = new THREE.InstancedBufferGeometry();
+        for (const [name, attribute] of Object.entries(base.attributes)) g.setAttribute(name, attribute);
+        g.setAttribute('aOffset', at);
+        g.setAttribute('aDice', die);
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, 1, TILE / 2), TILE * 0.71 + 5);
+        return g;
+      };
+      const tile = { near: plant(near), far: plant(far), count: each, i, j, mesh: null as unknown as THREE.Mesh };
+      tile.mesh = new THREE.Mesh(tile.near, material);
+      tile.mesh.receiveShadow = true;
+      this.group.add(tile.mesh);
+      this.tiles.push(tile);
+    }
+  }
+
+  /** Le tapis suit le regard ; au loin, trois brins larges valent cinq brins fins. */
+  follow(camera: THREE.Vector3, focus: THREE.Vector3) {
+    const { look } = this;
+    look.copy(focus).sub(camera).setY(0).normalize();
+    const mx = focus.x + look.x * 9, mz = focus.z + look.z * 9;
+    for (const { mesh, near, far, count, i, j } of this.tiles) {
+      const wrap = (at: number, middle: number) => at + Math.floor((middle - at - TILE / 2) / PATCH + 0.5) * PATCH, x = wrap(i * TILE, mx), z = wrap(j * TILE, mz);
+      const cx = x + TILE / 2, cz = z + TILE / 2, d = Math.hypot(cx - camera.x, cz - camera.z);
+      mesh.visible = Math.hypot(cx - mx, cz - mz) < PATCH / 2 + TILE * 0.4;
+      if (!mesh.visible) continue;
+      if (mesh.position.x !== x || mesh.position.z !== z) {
+        mesh.position.set(x, 0, z);
+        mesh.updateMatrixWorld();
+      }
+      const g = d > 20 ? far : near;
+      mesh.geometry = g;
+      g.instanceCount = Math.round(count * this.share * (d > 34 ? 0.55 : d > 20 ? 0.8 : 1));
+    }
+  }
+}
+
+/** Une touffe : `bend` à 3, chaque brin se plie ; à 1, un simple triangle. */
+function tuft(blades: number, bend: number): THREE.BufferGeometry {
   const rng = createRng(11);
-  const geometry = new THREE.InstancedBufferGeometry();
-  const blades = 5;
+  const geometry = new THREE.BufferGeometry();
   const position: number[] = [];
   const side: number[] = [];
   for (let b = 0; b < blades; b++) {
@@ -23,6 +77,11 @@ export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
     const root = [cx * spread, 0, cz * spread];
     const mid = [cx * (spread + lean * 0.3), height * 0.55, cz * (spread + lean * 0.3)];
     const tip = [cx * (spread + lean), height, cz * (spread + lean)];
+    if (bend === 1) {
+      position.push(...root, ...root, ...tip);
+      side.push(-1.15, 1.15, 0);
+      continue;
+    }
     position.push(...root, ...root, ...mid, ...root, ...mid, ...mid, ...mid, ...mid, ...tip);
     side.push(-1, 1, -0.75, 1, 0.75, -0.75, -0.75, 0.75, 0);
   }
@@ -30,18 +89,15 @@ export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(position.map(() => 1), 3));
   geometry.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 1));
-  const offsets = new Float32Array(count * 2), dice = new Float32Array(count * 4);
-  for (let i = 0; i < offsets.length; i++) offsets[i] = rng() * PATCH;
-  for (let i = 0; i < dice.length; i++) dice[i] = rng();
-  geometry.setAttribute('aOffset', new THREE.InstancedBufferAttribute(offsets, 2));
-  geometry.setAttribute('aDice', new THREE.InstancedBufferAttribute(dice, 4));
-  geometry.instanceCount = count;
+  return geometry;
+}
 
+function grassMaterial(terrain: Terrain, count: number) {
   // Moins de touffes = brins plus larges, pour garder un sol couvert.
   const width = 0.045 * Math.sqrt(52000 / count);
-  const material = styledMaterial({
+  return styledMaterial({
     foliage: true,
-    grain: 0,
+    grain: PIXEL ? 0.17 : 0,
     uniforms: terrainUniforms(terrain),
     vertexPars: /* glsl */ `
       ${TERRAIN_GLSL}
@@ -49,14 +105,16 @@ export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
     `,
     vertexBody: /* glsl */ `
       vec2 middle = uFocus.xz + normalize(uFocus.xz - uCam.xz) * 9.0;
-      vec2 spot = aOffset + floor((middle - aOffset) / ${PATCH.toFixed(1)} + 0.5) * ${PATCH.toFixed(1)};
+      vec2 spot = aOffset + modelMatrix[3].xz;
+      // Rien ne pousse ici : on s'arrête avant tous les autres calculs.
+      float alive = soilLife(spot);
+      if (alive < 0.12) { transformed = vec3(0.0, -99.0, 0.0); } else {
       vec2 tuv = terrainUv(spot);
       vec4 land = texture2D(uData, tuv);
       vec4 toned = texture2D(uTones, tuv);
       vec3 tone = toned.rgb / 1.6;
 
       // Le tapis d'herbe n'est que le reflet de la vie du sol.
-      float alive = soilLife(spot);
       float grow = smoothstep(aDice.x - 0.05, aDice.x + 0.25, land.g * smoothstep(0.16, 0.95, alive));
       grow *= 1.0 - smoothstep(${(PATCH * 0.42).toFixed(1)}, ${(PATCH * 0.5).toFixed(1)}, distance(spot, middle));
       float tall = mix(0.38, 1.18, smoothstep(0.35, 0.72, land.b)) * mix(0.7, 1.3, aDice.y) * grow * mix(0.42, 1.0, smoothstep(0.3, 0.9, alive));
@@ -84,14 +142,15 @@ export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
       }
 
       vec2 across = normalize(vec2(uCam.z - spot.y, spot.x - uCam.x));
-      float thick = ${width.toFixed(4)} * mix(0.8, 1.4, aDice.w) * step(0.02, grow);
+      float thick = ${width.toFixed(4)} * mix(0.8, 1.4, aDice.w) * step(0.02, grow) * mix(1.0, 1.75, smoothstep(17.0, 40.0, distance(spot, uCam.xz)));
       transformed = vec3(spot.x, land.r - 0.03, spot.y) + p;
       transformed.xz += across * aSide * thick;
-      vL = vec3(aDice.xyz * 40.0);
+      vL = ${PIXEL ? 'vec3(aDice.x * 40.0 + aSide * 0.13, aDice.y * 40.0, up * 1.5)' : 'vec3(aDice.xyz * 40.0)'};
 
       vec3 dry = mix(vec3(0.42, 0.36, 0.10), vec3(0.62, 0.47, 0.16), aDice.w);
       vec3 fresh = mix(vec3(0.12, 0.25, 0.05), vec3(0.22, 0.34, 0.07), aDice.y);
       vec3 tipTone = mix(fresh, dry, smoothstep(0.5, 0.86, land.b + (aDice.w - 0.5) * 0.35));
+      ${PIXEL ? 'dry = mix(dry, vec3(0.40, 0.42, 0.13), 0.55); fresh = mix(fresh, vec3(0.13, 0.30, 0.07), 0.6); tipTone = mix(fresh, dry, smoothstep(0.6, 0.95, land.b + (aDice.w - 0.5) * 0.35));' : ''}
       tipTone = mix(tipTone, tone * mix(1.15, 1.75, aDice.y), toned.a * 0.6);
       tipTone = mix(vec3(0.46, 0.36, 0.15), tipTone, smoothstep(0.2, 0.7, alive));
       tipTone *= 1.0 + gust * 0.35;
@@ -105,11 +164,10 @@ export function createGrass(terrain: Terrain, count: number): THREE.Mesh {
         float nearSelf = 1.0 - smoothstep(1.0, 3.4, distance(spot, uPlayer.xz));
         transformed.y -= up * tall * uRest * max(nearEye, nearSelf * 0.75) * 0.85;
       }
-      vColor.rgb = mix(tone * 0.72, tipTone, smoothstep(0.0, 0.85, up));
+      vColor.rgb = mix(tone * ${PIXEL ? '0.42' : '0.72'}, tipTone${PIXEL ? ' * mix(0.8, 1.22, floor(aDice.x * 4.0) / 3.0)' : ''}, smoothstep(0.0, 0.85, up));
+      transformed.xz -= modelMatrix[3].xz;
+      }
+
     `,
   });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  return mesh;
 }

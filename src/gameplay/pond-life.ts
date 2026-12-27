@@ -8,9 +8,9 @@ import { createSkater } from '../actors/insect';
 import type { Animal } from './bestiary';
 import type { Creature, Threat } from './fauna';
 
-export const createFrog = () => new FrogBody(styledMaterial({ grain: 0.08 }));
+export const createFrog = () => new FrogBody(styledMaterial({ grain: 0.08, matter: 'poil', px: 90 }));
 
-export const createFish = () => new FishBody(styledMaterial({ grain: 0.07 }));
+export const createFish = () => new FishBody(styledMaterial({ grain: 0.07, matter: 'poil', px: 90 }));
 
 /** Ombre d'un poisson ou rond dans l'eau, posés juste sur la surface. */
 const surface = (ring: boolean) => new THREE.ShaderMaterial({

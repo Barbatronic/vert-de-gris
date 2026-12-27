@@ -51,6 +51,10 @@ class Sheet {
     this.flat.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('position', this.flat);
     geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(faces * 3), 3));
+    // La trame du tissu suit la robe, pas l'espace : elle ne glisse pas quand il bouge.
+    const uv = new Float32Array(faces * 2);
+    for (let r = 0, n = 0; r < rows; r++) for (let k = 0; k < cols; k++) for (const [a, b] of [[0, 0], [1, 1], [0, 1], [0, 0], [1, 0], [1, 1]]) { uv[n++] = ((k + a) / cols) * Math.max(0.12, Math.round(cols / 2.2) * 0.42); uv[n++] = ((r + b) / rows) * Math.max(0.6, rows * 0.14); }
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
@@ -107,7 +111,7 @@ export class Robe {
   private side = new THREE.Vector3();
 
   constructor() {
-    const cloth = styledMaterial({ grain: 0.12 }), shade = (row: number, k: number) => 1 - ((row * 5 + k * 3) % 7) * 0.012;
+    const cloth = styledMaterial({ grain: 0.12, matter: 'tissu', uvMap: true }), shade = (row: number, k: number) => 1 - ((row * 5 + k * 3) % 7) * 0.012;
     cloth.side = THREE.DoubleSide;
     const light = new THREE.Color(COLORS.tunic), deep = new THREE.Color(COLORS.deep), hood = new THREE.Color(COLORS.hood);
     this.tunic = new Sheet(ROWS, SIDES, cloth, (r, k, c) => (r === ROWS - 1 ? c.set(COLORS.gold) : c.copy(light).lerp(deep, smoothstep(0.25, 0.95, r / ROWS)).multiplyScalar((r * 7 + k * 5) % 11 ? 1 : 0.93)));

@@ -160,7 +160,7 @@ export class Player {
   private aim = 0;
 
   constructor(private world: World) {
-    const cloth = styledMaterial({ grain: 0.12 });
+    const cloth = styledMaterial({ grain: 0.12, matter: 'tissu', px: 56 });
     const mesh = (b: MeshBuilder, parent: THREE.Object3D) => {
       const m = new THREE.Mesh(b.build(), cloth);
       m.castShadow = m.receiveShadow = true;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '@shared/rng';
+import { MATTERS, Matter, PIXEL, createLeafPixels, createPixelAtlas } from './pixel-art';
 
 /** Valeurs partagées par tous les matériaux : un seul endroit à changer pour toute l'ambiance. */
 export const atmosphere = {
@@ -36,6 +37,8 @@ export const atmosphere = {
   /** x, z du champ et épuisement du sol autour (0 à 1). */
   uBlight: { value: new THREE.Vector3() },
   uNoise: { value: createNoiseTexture() },
+  uPixels: { value: PIXEL ? createPixelAtlas() : null },
+  uLeafPx: { value: PIXEL ? createLeafPixels() : null },
 };
 
 /** Fonctions GLSL communes : bruit, brume, ombres de nuages. */
@@ -101,6 +104,8 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
 `;
 
 export interface StyleOptions {
+  /** Rendu ++ : la texture de pixels, sa finesse (pixels par mètre), et les cartes de feuilles découpées. */
+  matter?: Matter; px?: number; cards?: boolean; uvMap?: boolean;
   /** 0 à 1 : mousse sur les faces tournées vers le ciel. */
   moss?: number;
   /** Force du grain peint sur la matière. */
@@ -138,18 +143,24 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
     side: foliage ? THREE.DoubleSide : THREE.FrontSide,
     fog: false,
   });
+  const matter: Matter = options.matter ?? (options.ground ? 'terre' : moss >= 0.3 ? 'metal' : 'uni'), px = (options.px ?? 28).toFixed(1), cards = PIXEL && !!options.cards && !options.silhouette, painted = PIXEL && !foliage && !options.silhouette;
+  const layer = (m: Matter) => `${MATTERS.indexOf(m)}.0`;
   material.customProgramCacheKey = () => JSON.stringify({ ...options, uniforms: Object.keys(options.uniforms ?? {}) });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, atmosphere, options.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vW; varying vec3 vL;
+        ${cards ? 'attribute vec2 aCard; varying vec2 vCard;' : ''}
+        ${options.uvMap && PIXEL ? 'varying vec2 vMap;' : ''}
         ${ATMOSPHERE_GLSL}
         ${options.thin ? 'attribute float aThin; varying float vThin;' : ''}
         ${options.vertexPars ?? ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${options.normalBody ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vL = position;
+        ${cards ? 'vCard = aCard;' : ''}
+        ${options.uvMap && PIXEL ? 'vMap = uv;' : ''}
         ${(foliage || options.sway) && !options.vertexBody ? SWAY + (options.flutter === false || !foliage ? '' : FLUTTER) : ''}
         ${options.thin ? 'vThin = aThin;' : ''}
         ${options.vertexBody ?? ''}`)
@@ -163,15 +174,21 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vW; varying vec3 vL;
+        ${cards ? 'varying vec2 vCard; uniform sampler2D uLeafPx;' : ''}
+        ${options.uvMap && PIXEL ? 'varying vec2 vMap;' : ''}
+        ${PIXEL ? PIXELS : ''}
         ${options.thin ? 'varying float vThin;' : ''}
         ${ATMOSPHERE_GLSL}
         ${options.ground ? `uniform sampler2D uData;\n${CRACKS}` : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${seeThrough ? SEE_THROUGH : ''}
         ${options.thin ? 'if (hash31(floor(vL * 1.9 + 0.31)) > vThin) discard;' : ''}
+        ${cards ? 'vec4 leafPx = texture2D(uLeafPx, vCard); if (leafPx.a < 0.5) discard; diffuseColor.rgb *= pow(leafPx.rgb * 2.0, vec3(1.25)) * 1.04;' : ''}
         ${options.ground ? GROUND : ''}
+        ${painted && options.ground ? GROUND_PIXELS : ''}
+        ${painted && !options.ground ? (options.uvMap ? `diffuseColor.rgb *= pixels(vMap, ${layer(matter)});` : `diffuseColor.rgb *= surface(vL, vL * ${px} / 64.0, ${matter === 'metal' ? `woody(diffuseColor.rgb) ? ${layer('planche')} : ${layer(matter)}` : layer(matter)});`) : ''}
         float speck = hash31(floor(vL * 9.0 + 0.013)) * 0.6 + hash31(floor(vL * 3.7 + 0.017)) * 0.4;
-        diffuseColor.rgb *= 1.0 + (speck - 0.5) * ${(grain * 2).toFixed(3)};
+        diffuseColor.rgb *= 1.0 + (speck - 0.5) * ${(painted ? grain * 0.5 : grain * 2).toFixed(3)};
         ${moss > 0 ? mossCode(moss) : ''}
         ${options.wither ? 'diffuseColor.rgb = mix(dot(diffuseColor.rgb, vec3(0.5)) * vec3(1.25, 0.86, 0.42) + vec3(0.03, 0.02, 0.008), diffuseColor.rgb, smoothstep(0.08, 0.5, soilLife(vW.xz)));' : ''}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -187,6 +204,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
           outgoingLight *= 1.0 - uWet * 0.26;
           outgoingLight += uFogColor * uWet * facingSky * (0.035 + rim * ${foliage ? '0.10' : '0.42'});
         }
+        ${PIXEL && !options.silhouette ? RIM(foliage) : ''}
         ${options.silhouette ? 'outgoingLight = vec3(1.0);' : 'outgoingLight = applyAir(outgoingLight, vW);'}
         #include <opaque_fragment>`);
   };
@@ -194,17 +212,55 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
 }
 
 /** Ombre qui plie avec l'arbre. */
-export function swayingShadow(): THREE.MeshDepthMaterial {
+export function swayingShadow(cards = false): THREE.MeshDepthMaterial {
   const material = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-  material.customProgramCacheKey = () => 'swaying-shadow';
+  cards &&= PIXEL;
+  material.customProgramCacheKey = () => `swaying-shadow${cards}`;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, atmosphere);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind; uniform sampler2D uNoise; uniform vec4 uShake;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}`);
+      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind; uniform sampler2D uNoise; uniform vec4 uShake;' + (cards ? 'attribute vec2 aCard; varying vec2 vCard;' : ''))
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}${cards ? 'vCard = aCard;' : ''}`);
+    if (cards) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCard; uniform sampler2D uLeafPx;').replace('#include <logdepthbuf_fragment>', 'if (texture2D(uLeafPx, vCard).a < 0.5) discard;\n#include <logdepthbuf_fragment>');
   };
   return material;
 }
+
+/** Lit la texture de pixels sur la face la plus proche : pas de fondu, comme sur une vieille console. */
+const PIXELS = /* glsl */ `
+  uniform highp sampler2DArray uPixels; 
+  vec3 pixels(vec2 uv, float layer) { return pow(texture(uPixels, vec3(uv, layer)).rgb * 2.0, vec3(1.45)); }
+  vec3 surface(vec3 at, vec3 uv, float layer) {
+    vec3 n = abs(cross(dFdx(at), dFdy(at)));
+    vec2 st = n.y > n.x && n.y > n.z ? uv.xz : n.x > n.z ? uv.zy : uv.xy;
+    return pixels(st, layer);
+  }
+  // Le bois des machines se reconnaît à sa couleur : brun, ni gris ni orange vif.
+  bool woody(vec3 c) { float high = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b)), s = (high - low) / max(high, 0.001); return c.r > c.b * 1.6 && s > 0.45 && s < 0.86 && high < 0.17; }
+`;
+
+const GROUND_PIXELS = /* glsl */ `
+  {
+    vec2 g = vW.xz * 20.0 / 64.0;
+    float green = smoothstep(0.1, 0.5, soilLife(vW.xz)), pick = texture2D(uNoise, floor(vW.xz * 20.0) / 20.0 * 0.21).g;
+    // La limite entre terre et herbe se fait pixel par pixel.
+    vec3 tex = green > pick * 0.75 + 0.12 ? pixels(g, 6.0) : pixels(g, 5.0);
+    diffuseColor.rgb *= mix(vec3(1.0), tex, 0.86);
+  }
+`;
+
+/** Liseré de lumière à contre-jour, et ombres tirées vers le bleu du ciel. */
+const RIM = (foliage: boolean) => /* glsl */ `
+  {
+    vec3 toEye = normalize(uCam - vW);
+    vec3 face = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+    float edge = pow(1.0 - max(dot(face, toEye), 0.0), 3.0);
+    float back = smoothstep(-0.2, 0.9, dot(-toEye, normalize(uSunDir)));
+    outgoingLight += diffuseColor.rgb * uSunColor * edge * back * ${foliage ? '0.35' : '0.9'} * (0.35 + reflectedLight.directDiffuse.g * 2.0);
+    float lit = dot(reflectedLight.directDiffuse, vec3(0.33)) / max(dot(outgoingLight, vec3(0.33)), 0.001);
+    outgoingLight *= mix(vec3(0.8, 0.9, 1.05), vec3(1.0, 1.0, 0.98), smoothstep(0.05, 0.6, lit));
+  }
+`;
 
 const SWAY = /* glsl */ `
   #ifdef USE_INSTANCING
@@ -265,7 +321,8 @@ const GROUND = /* glsl */ `
     dust *= mix(vec3(1.0), vec3(1.22, 0.96, 0.62), 1.0 - smoothstep(28.0, 46.0, distance(vW.xz, vec2(-6.0, 81.0))));
     dust *= mix(vec3(1.0), vec3(1.08, 1.16, 1.3), 1.0 - smoothstep(28.0, 46.0, distance(vW.xz, vec2(-75.0, -34.0))));
     dust *= mix(vec3(1.0), vec3(0.5, 0.56, 0.52), 1.0 - smoothstep(28.0, 46.0, distance(vW.xz, vec2(77.0, -34.0))));
-    float line = 1.0 - smoothstep(0.02, 0.10, cracks(vW.xz * 0.95 + (fine - 0.5) * 0.5));
+    // Sous l'herbe, les craquelures ne se voient pas : inutile de les calculer.
+    float line = alive > 0.97 ? 0.0 : 1.0 - smoothstep(0.02, 0.10, cracks(vW.xz * 0.95 + (fine - 0.5) * 0.5));
     dust *= 1.0 - line * 0.42 * smoothstep(0.35, 0.6, texture2D(uNoise, vW.xz * 0.017).b);
     // Le sentier reste lisible sur la terre morte : plus clair, tassé, sans craquelures.
     float trail = texture2D(uData, (vW.xz / 300.0 + 0.5) * (300.0 / 301.0) + 0.5 / 301.0).a;
@@ -286,11 +343,12 @@ const SEE_THROUGH = /* glsl */ `
     vec3 a = uPlayer + vec3(0.0, 0.9, 0.0) - uCam;
     float along = dot(vW - uCam, a) / dot(a, a);
     float off = length(vW - uCam - a * along);
-    float hide = (1.0 - smoothstep(1.3, 2.8, off)) * step(along, 0.965) * step(0.0, along);
+    // Une vraie fenêtre : rien du tout au milieu, et un bord tramé très court.
+    float hide = (1.0 - smoothstep(3.3, 4.3, off)) * step(along, 0.965) * step(0.0, along);
     float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     // Assis, la caméra est tout près : ce qui la gêne disparaît tout à fait.
     float close = uRest * (1.0 - smoothstep(0.7, 1.1, distance(vW, uCam)));
-    if (dots < max(hide * mix(0.92, 1.3, uRest), close * 1.3)) discard;
+    if (dots < max(hide * 1.3, close * 1.3)) discard;
   }
 `;
 

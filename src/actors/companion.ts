@@ -65,7 +65,7 @@ export class Companion {
   private slack = 0;
   private curious = false;
 
-  private material = styledMaterial({ grain: 0.1 });
+  private material = styledMaterial({ grain: 0.1, matter: 'metal', px: 58 });
   private tint = new THREE.Color('#e0935f');
 
   constructor(private world: World) {

@@ -209,7 +209,7 @@ export class Gameplay {
   private wrecking: { shelter: Gameplay['shelters'][number]; left: number; beat: number } | null = null;
   private ecoClock = 0;
   /** L'écosystème a changé : le décor doit suivre. */
-  private stale = true;
+  stale = true;
   private barren = 0;
   /** Temps pendant lequel l'endroit peint se signale même hors champ. */
   private pointing = 0;
@@ -1284,7 +1284,7 @@ export class Gameplay {
 
   private showLog(data: Log) {
     const mid = logPoint(data, LOG.long / 2), end = logPoint(data, LOG.long), high = this.world.groundAt(data.x, data.z), low = this.world.groundAt(end.x, end.z);
-    const view = new LogView(data.kind, data.id, (moss) => styledMaterial({ moss, grain: 0.2 })), at = new THREE.Vector3(mid.x, (high + low) / 2, mid.z);
+    const view = new LogView(data.kind, data.id, (moss) => styledMaterial({ moss, grain: 0.2, matter: 'ecorce', px: 24 })), at = new THREE.Vector3(mid.x, (high + low) / 2, mid.z);
     view.group.position.set(data.x, high, data.z);
     view.group.rotation.set(Math.atan2(high - low, LOG.long), data.turn, 0, 'YXZ');
     view.show(stageOf(data));
@@ -2812,7 +2812,7 @@ export class Gameplay {
   private onCrate(index: number) {
     const [x, z] = CLEARING.crates[index];
     const at = new THREE.Vector3(x, this.world.groundAt(x, z), z);
-    const crate = new THREE.Mesh(buildWreck(index + 1), styledMaterial({ moss: 0.5, grain: 0.22 }));
+    const crate = new THREE.Mesh(buildWreck(index + 1), styledMaterial({ moss: 0.5, grain: 0.22, matter: 'planche', px: 30 }));
     crate.position.copy(at);
     crate.rotation.set(0.05, index * 1.9 + 0.4, -0.06);
     crate.castShadow = crate.receiveShadow = true;

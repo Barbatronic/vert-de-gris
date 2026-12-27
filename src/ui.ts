@@ -2,6 +2,7 @@ import type { Clicks } from './gameplay/mouse-play';
 import { ITEMS } from './gameplay/inventory';
 import { Pause } from './pause';
 import { Debug } from './debug';
+import { PIXEL, chooseRendering } from './render/pixel-art';
 import { Lab } from './lab';
 import { Scope } from './scope';
 import { Bubble } from './bubble';
@@ -167,6 +168,14 @@ export class Ui {
     quality.onchange = () => {
       settings.quality = quality.value as QualityName;
       this.restart(game.snapshot());
+    };
+
+    const plus = $<HTMLInputElement>('plus');
+    plus.checked = PIXEL;
+    plus.onchange = () => {
+      if (chooseRendering(plus.checked)) return this.restart(game.snapshot());
+      plus.checked = PIXEL;
+      this.say('Ce navigateur refuse de retenir ce choix.');
     };
 
     const sky = $<HTMLSelectElement>('sky');

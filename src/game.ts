@@ -7,6 +7,7 @@ import { RetroPipeline } from '@shared/retro-pipeline';
 import { hashSeed } from '@shared/rng';
 import { Companion } from './actors/companion';
 import { Player } from './actors/player';
+import { PIXEL } from './render/pixel-art';
 import { RISING } from './actors/postures';
 import { chorusOf } from './gameplay/chorus';
 import { Audio } from './audio';
@@ -42,7 +43,7 @@ export class Game {
   hour: number;
   moved = 0;
 
-  private renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGLRenderer;
   private pipeline: RetroPipeline;
   private scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(32, 1, 0.3, 240);
@@ -106,11 +107,14 @@ export class Game {
     this.icons = photographItems(this.renderer);
     this.pipeline = new RetroPipeline(this.renderer);
     this.rows = quality.height;
-    this.pipeline.samples = quality.samples;
+    // Des pixels francs n'ont pas besoin de lissage.
+    this.pipeline.samples = PIXEL ? 0 : quality.samples;
+    this.modernize = () => { if (PIXEL) this.pipeline.modern = { light: this.cycle.light, sun: new THREE.Vector3(), tint: new THREE.Color(), shaft: 0 }; };
 
     this.input = new Input(canvas);
     this.world = new World(hashSeed(data.seed), quality);
     this.cycle = new DayCycle(this.scene, quality.shadow);
+    this.modernize();
     this.player = new Player(this.world);
     this.companion = new Companion(this.world);
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
@@ -160,6 +164,7 @@ export class Game {
   private listening = 0;
   /** Secondes avant le prochain signe de la malle, tant qu'il dort. */
   private patience = 6;
+  private modernize!: () => void;
 
   /** Une partie commence assis dans la main du géant, la malle au pied. */
   private wakeInPalm() {
@@ -381,10 +386,22 @@ export class Game {
     const mood = this.cycle.update(this.hour, orbit.focus, { ...this.weather.now, flash: this.weather.flash });
     this.climate.update(dt, player.position, this.cycle.light);
     this.world.animate(dt, player.position);
+    this.world.grass.follow(this.camera.position, orbit.focus);
     this.pipeline.outline.scene = this.world.flora.silhouette;
     this.pipeline.outline.power = this.gameplay.outlined;
     this.pipeline.exposure = mood.exposure;
     this.pipeline.bloom = mood.bloom;
+    if (this.pipeline.modern) {
+      const { modern } = this.pipeline;
+      modern.sun.copy(atmosphere.uSunDir.value);
+      // Des rayons presque blancs : c'est le contraste avec l'ombre bleue qui réchauffe, pas un filtre jaune.
+      const c = modern.tint.copy(atmosphere.uSunColor.value), pale = (c.r + c.g + c.b) / 3;
+      c.lerp(new THREE.Color(pale, pale * 0.97, pale * 0.9), 0.35);
+      this.pipeline.lightTint.setRGB(1.0, 1.0, 0.97);
+      this.pipeline.shadowTint.setRGB(0.86, 0.96, 1.12);
+      modern.shaft = (0.3 + atmosphere.uShaft.value * 0.75) * (1 - mood.night * 0.55) * (1 - atmosphere.uCover.value * 0.85) * 0.36;
+      this.pipeline.exposure = mood.exposure * 1.26;
+    }
     this.audio.calm = !this.gameplay.frozen;
     if ((this.listening -= dt) <= 0) {
       this.listening = 1;

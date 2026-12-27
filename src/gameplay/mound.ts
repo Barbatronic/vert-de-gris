@@ -18,7 +18,7 @@ function cone() {
 /** Une butte en petit volcan : la plante au creux, et rien d'autre. Quand la terre a bu, un peu d'eau reste à son pied. */
 export class Mound {
   readonly mesh: THREE.Mesh;
-  private soil = styledMaterial({ grain: 0.26 });
+  private soil = styledMaterial({ grain: 0.26, matter: 'terre', px: 30 });
   private pool: THREE.Mesh;
 
   constructor(at: THREE.Vector3, turn: number) {
