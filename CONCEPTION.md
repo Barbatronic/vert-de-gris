@@ -236,3 +236,11 @@ Une butte est un petit volcan, la plante au creux (idée d'Adrien). Sèche : rie
 Rendu ++ (idée d'Adrien, en option) : mêmes modèles et même jeu, mais des textures peintes pixel par pixel, des feuillages découpés, et une lumière moderne (rayons, ombres des creux). Réglé dans les options, éteint au départ. Dans les deux rendus, une large fenêtre s'ouvre dans les arbres qui cachent le personnage. Leur souche reste toujours visible (idée d'Adrien) : on sait qu'il y a un arbre, et qu'il faut le contourner.
 
 Dans le carnet, on ne fait jamais défiler un texte : s'il est trop long, on tourne la page (idée d'Adrien). Dans les options, un petit « ? » dit quelle carte graphique dessine le jeu, et comment donner la bonne au navigateur.
+
+## Se promener à deux
+
+Première étape (demandée par Adrien) : l'hôte invite quelqu'un depuis les options, avec un lien. L'invité se promène dans sa clairière, en tunique couleur brique, et regarde seulement : ni malle à ouvrir, ni plante à cueillir. Une seule malle pour deux, celle de l'hôte. La partie de l'invité n'est jamais touchée, et rien de la balade n'est gardé chez lui.
+
+L'hôte seul fait vivre la clairière (`src/duo/stroll.ts`). Il envoie quinze fois par seconde sa position, celle de la malle, l'heure et le ciel, et toutes les deux secondes et demie ce qui a changé dans la prairie (`messages.ts`). Le carnet, les dessins et le contenu de la malle ne partent pas. Les insectes, les oiseaux et les bêtes sont inventés de chaque côté : aussi nombreux, mais pas aux mêmes places.
+
+Les deux navigateurs se parlent directement (PeerJS, chargé seulement quand on invite ou qu'on rejoint). Un service gratuit extérieur sert à se trouver. Le lien marche tant que le jeu de l'hôte reste ouvert, pour un seul invité à la fois.

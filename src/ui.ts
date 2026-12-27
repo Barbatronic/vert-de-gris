@@ -9,6 +9,8 @@ import { Scope } from './scope';
 import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
 import { journal } from './journal';
+import { inviteLink } from './duo/link';
+import { Hosting } from './duo/stroll';
 import { MorningTag } from './morning';
 import { Waking } from './waking';
 import { Dialogue } from './dialogue';
@@ -252,8 +254,63 @@ export class Ui {
       }
     };
     $('open-lab').onclick = () => this.openLab();
-    if (location.hash === '#reglages') this.openLab();
+    this.welcomeFriends();
+    if (location.hash === '#reglages' && !game.gameplay.visiting) this.openLab();
     $('reset').onclick = () => this.restart(saves.defaults());
+  }
+
+  /** Inviter quelqu'un : un lien à envoyer, valable tant que le jeu reste ouvert. */
+  private welcomeFriends() {
+    const { game } = this, invite = $('invite'), copy = $('invite-copy'), end = $('invite-end'), link = $<HTMLInputElement>('invite-link'), text = $('duo-text'), usual = text.textContent!;
+    let host: Hosting | null = null;
+    const show = (open: boolean, words: string) => {
+      invite.hidden = open;
+      copy.hidden = end.hidden = link.hidden = !open;
+      text.textContent = words;
+    };
+    const WAIT = "Envoie ce lien à ton ami. Il marche tant que ton jeu reste ouvert, et ton ami arrivera à côté de toi.";
+    invite.onclick = async () => {
+      if (game.gameplay.frozen) return (text.textContent = "D'abord, écoute le géant : tu pourras inviter quelqu'un juste après.");
+      if (window.self !== window.top) return (text.textContent = 'Cela ne marche que sur le site du jeu, pas dans cet aperçu.');
+      const next = (host = new Hosting(game));
+      invite.hidden = true;
+      text.textContent = 'Un instant…';
+      try {
+        await next.open();
+      } catch {
+        host = null;
+        return show(false, "Impossible d'ouvrir la porte pour l'instant. Vérifie ta connexion et réessaie.");
+      }
+      game.stroll = next;
+      link.value = inviteLink(next.code);
+      next.onChange = () => (text.textContent = next.friend ? 'Ton ami est là. Bonne balade !' : `Ton ami est reparti. ${WAIT}`);
+      show(true, WAIT);
+    };
+    copy.onclick = async () => {
+      link.select();
+      try {
+        await navigator.clipboard.writeText(link.value);
+        copy.textContent = 'Lien copié';
+        setTimeout(() => (copy.textContent = 'Copier le lien'), 2000);
+      } catch {
+        text.textContent = 'Copie refusée par le navigateur : le lien est sélectionné, copie-le à la main.';
+      }
+    };
+    end.onclick = () => {
+      host?.close();
+      host = game.stroll = null;
+      show(false, usual);
+    };
+  }
+
+  private showFriend() {
+    const at = this.game.friendSign(), sign = $('friend-sign');
+    sign.classList.toggle('on', !!at);
+    if (!at) return;
+    sign.textContent = at.silent ? 'Ton ami fait une pause' : 'Ton ami, par ici';
+    const half = sign.offsetWidth / 2 + 8;
+    sign.style.left = `${Math.max(half, Math.min(innerWidth - half, at.x * innerWidth))}px`;
+    sign.style.top = `${at.y * 100}%`;
   }
 
   get paused() {
@@ -303,6 +360,7 @@ export class Ui {
       sign.style.left = `${Math.max(half, Math.min(innerWidth - half, sail.x * innerWidth))}px`;
       sign.style.top = `${sail.y * 100}%`;
     }
+    this.showFriend();
     this.showMends();
     const hint = this.game.hint();
     this.key.classList.toggle('on', !!hint);
@@ -359,12 +417,12 @@ export class Ui {
     this.seat.inert = !on;
     this.seat.classList.toggle('done', state === 'fini');
     if (state !== 'regarde') this.choosing = false;
-    const craft = state === 'regarde' && !this.choosing && !gameplay.frozen;
+    const craft = state === 'regarde' && !this.choosing && !gameplay.frozen && !gameplay.visiting;
     $('seat-bag').hidden = !craft && !(drawn && gameplay.pencilFree);
     this.seat.querySelector('#seat-bag span')!.textContent = drawn ? 'Dessiner moi-même' : 'Bricoler';
     $('seat-paint').hidden = state !== 'rencontre' && state !== 'fini' && !craft;
-    $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || gameplay.asleep || this.choosing;
-    $('seat-rest').hidden = state !== 'regarde' || !gameplay.home || gameplay.frozen;
+    $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || gameplay.visiting || gameplay.asleep || this.choosing;
+    $('seat-rest').hidden = state !== 'regarde' || !gameplay.home || gameplay.frozen || gameplay.visiting;
     $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
     for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;
     $('seat-rise').hidden = this.choosing;

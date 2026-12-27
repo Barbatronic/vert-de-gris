@@ -6,27 +6,66 @@ import { picturesOf } from './gameplay/intro';
 import { fromDataUrl } from '@shared/save';
 import { GameData, pictures, saves } from './settings';
 import { journal } from './journal';
+import { paintKit } from './sketchbook';
 import { Ui } from './ui';
+import { isCode } from './duo/link';
+import { Visit } from './duo/stroll';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+/** Page posée sur la scène : en route vers un ami, ou la balade est finie. */
+function gate(text: string, home: boolean) {
+  $('gate').hidden = false;
+  $('gate-text').textContent = text;
+  $('gate-home').hidden = !home;
+}
 
 async function start() {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const params = new URLSearchParams(location.search);
-  const data = await saves.load();
+  const own = await saves.load();
+  // Un ami nous a envoyé son lien : on ouvre sa clairière, la nôtre reste rangée.
+  const code = params.get('visite');
+  let visit: Visit | null = null;
+  if (code !== null) {
+    document.body.classList.add('visiting');
+    paintKit();
+    $('gate-home').onclick = () => (location.href = location.pathname);
+    if (!isCode(code)) return gate('Ce lien est incomplet. Demande à ton ami de te le renvoyer.', true);
+    gate('En route vers la clairière de ton ami…', false);
+    try {
+      visit = await Visit.join(code);
+    } catch (error) {
+      return gate((error as Error).message, true);
+    }
+  }
+  const data = visit?.data(own) ?? own;
   // Avant l'album, l'unique aquarelle était dans la partie elle-même.
   for (const page of data.progress.album) {
     const image = fromDataUrl(page.image);
     delete page.image;
     if (image) await pictures.put(page.id, image);
   }
-  await pictures.keepOnly(picturesOf(data.progress));
-  const game = new Game(canvas, data);
+  // En visite, on ne touche jamais aux dessins ni à la partie de ce navigateur.
+  if (!visit) await pictures.keepOnly(picturesOf(data.progress));
+  const game = new Game(canvas, data, !!visit);
+  if (visit) {
+    game.stroll = visit;
+    visit.onEnd = () => gate('La balade est finie : ton ami est parti, ou la liaison s\'est coupée.', true);
+    $('gate').hidden = true;
+    visit.enter(game);
+  }
 
   canvas.addEventListener('webglcontextlost', () => journal.note(new Error('La carte graphique a coupé l\'affichage'), game.summary()));
 
   let restarting = false;
   const restart = async (data: GameData) => {
     restarting = true;
-    await saves.save(data);
+    if (visit) {
+      // Seuls les réglages reviennent avec nous ; l'heure et le ciel étaient ceux de l'hôte.
+      const mine = await saves.load(), { sky, timeFlows } = mine.settings;
+      await saves.save({ ...mine, settings: { ...data.settings, sky, timeFlows } });
+    } else await saves.save(data);
     location.reload();
   };
   const ui = new Ui(game, (data) => void restart(data));
@@ -38,12 +77,13 @@ async function start() {
   addEventListener('touchend', wake);
 
   const save = async () => {
-    if (restarting) return;
+    if (restarting || visit) return;
     await saves.save(game.snapshot());
     if (!saves.persistent) ui.say('Ce navigateur bloque la sauvegarde : pense à copier ta partie.');
   };
   setInterval(save, 5000);
   addEventListener('pagehide', save);
+  addEventListener('pagehide', () => game.stroll?.close());
   document.addEventListener('visibilitychange', () => document.hidden && void save());
 
   // ?test : l'image avance seulement sur demande, pour les captures automatiques.

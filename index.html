@@ -87,6 +87,7 @@
     </div>
     <p id="speech" role="status"></p>
     <span id="sail-sign" role="status"></span>
+    <span id="friend-sign" role="status"></span>
     <p id="morning" role="status"></p>
     <span id="tip" aria-hidden="true"></span>
     <div id="carnet" inert>
@@ -147,10 +148,10 @@
       <div id="menu-page">
       <header><h2 id="menu-title">Options</h2><button id="close-menu" type="button">Fermer</button></header>
       <div class="field">
-        <label for="hour"><span>Heure du jour</span><strong id="hour-text"></strong></label>
-        <input id="hour" type="range" min="0" max="23.99" step="0.01" />
-        <label for="sky"><span>Météo</span><select id="sky"></select></label>
-        <label class="check"><span>Laisser le temps passer</span><input id="flow" type="checkbox" /></label>
+        <label class="own" for="hour"><span>Heure du jour</span><strong id="hour-text"></strong></label>
+        <input id="hour" class="own" type="range" min="0" max="23.99" step="0.01" />
+        <label class="own" for="sky"><span>Météo</span><select id="sky"></select></label>
+        <label class="check own"><span>Laisser le temps passer</span><input id="flow" type="checkbox" /></label>
         <label class="check"><span>Son</span><input id="sound" type="checkbox" /></label>
         <label for="ambience"><span>Sons d'ambiance</span><strong id="ambience-text"></strong></label>
         <input id="ambience" type="range" min="0" max="1" step="0.05" />
@@ -167,11 +168,17 @@
         <label class="check"><span>Alléger l'image si le jeu ralentit</span><input id="adapt" type="checkbox" /></label>
         <p>Choisis « Légère » si l'image saccade encore.</p>
       </div>
-      <div class="field">
+      <div class="field own">
+        <span>Se promener à deux</span>
+        <p id="duo-text">Invite quelqu'un dans ta clairière : il s'y promène avec toi, sans rien pouvoir changer.</p>
+        <div class="row"><button id="invite" type="button">Inviter quelqu'un</button><button id="invite-copy" type="button" hidden>Copier le lien</button><button id="invite-end" type="button" hidden>Fermer la porte</button></div>
+        <input id="invite-link" type="text" readonly hidden aria-label="Lien d'invitation" />
+      </div>
+      <div class="field own">
         <button id="open-lab" type="button">Régler l'équilibre de la prairie</button>
         <p>Vitesse du sol, des plantes, des insectes, des oiseaux : essaie, compare, garde.</p>
       </div>
-      <div class="field">
+      <div class="field own">
         <label for="seed">Graine du monde</label>
         <div class="row"><input id="seed" type="text" maxlength="24" autocomplete="off" /><button id="new-world" type="button">Nouveau terrain</button></div>
         <p>Le relief change, la place du géant reste la même.</p>
@@ -218,7 +225,7 @@
           <dt>Molette</dt><dd>zoomer</dd>
         </dl>
       </div>
-      <div class="field">
+      <div class="field own">
         <span>Sauvegarde</span>
         <p>Enregistrée toute seule dans ce navigateur.</p>
         <div class="row"><button id="copy" type="button">Copier</button><button id="download" type="button">Télécharger</button><button id="reset" type="button">Recommencer</button></div>
@@ -261,6 +268,7 @@
       </div>
     </dialog>
 
+    <div id="gate" hidden><p id="gate-text" role="status"></p><button id="gate-home" type="button">Rentrer chez moi</button></div>
     <div id="failed"><p>La 3D n'a pas pu démarrer. Essaie avec un navigateur récent, ou active l'accélération matérielle.</p></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

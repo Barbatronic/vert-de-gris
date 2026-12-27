@@ -28,6 +28,8 @@ import { giantAt } from './world/clearing';
 import { Climate } from './world/climate';
 import { SKIES, Weather } from './render/weather';
 import { GameData, QUALITIES, slim } from './settings';
+import { GUEST } from './actors/robe';
+import type { Stroll } from './duo/stroll';
 import { World } from './world/world';
 
 /** Durée réelle d'une journée complète, en secondes. */
@@ -38,6 +40,8 @@ const slope = (zoom: number) => 0.62 + zoom * 0.2;
 
 export class Game {
   readonly input: Input;
+  /** Balade à deux en cours, chez soi ou chez l'autre. */
+  stroll: Stroll | null = null;
   readonly audio = new Audio();
   time = 0;
   hour: number;
@@ -45,12 +49,12 @@ export class Game {
 
   readonly renderer: THREE.WebGLRenderer;
   private pipeline: RetroPipeline;
-  private scene = new THREE.Scene();
+  readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(32, 1, 0.3, 240);
   readonly world: World;
   private cycle: DayCycle;
   readonly player: Player;
-  private companion: Companion;
+  readonly companion: Companion;
   readonly gameplay: Gameplay;
   readonly weather: Weather;
   private climate = new Climate();
@@ -95,7 +99,8 @@ export class Game {
   private plates = new Map<Species | Tree, ReturnType<typeof drawPlant>>();
   private orbit = { turn: 0.12, zoom: 0.45, zoomTo: 0.45, /** Inclinaison choisie par le joueur, en plus de celle du zoom. */ rise: 0, riseTo: 0, focus: new THREE.Vector3() };
 
-  constructor(private canvas: HTMLCanvasElement, readonly data: GameData) {
+  /** `guest` : on est l'invité, dans la clairière d'un autre. */
+  constructor(private canvas: HTMLCanvasElement, readonly data: GameData, guest = false) {
     const quality = QUALITIES[data.settings.quality] ?? QUALITIES.normale;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     // Toutes les passes d'une image comptent ensemble.
@@ -115,7 +120,7 @@ export class Game {
     this.world = new World(hashSeed(data.seed), quality);
     this.cycle = new DayCycle(this.scene, quality.shadow);
     this.modernize();
-    this.player = new Player(this.world);
+    this.player = new Player(this.world, guest ? GUEST : undefined);
     this.companion = new Companion(this.world);
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
     this.gameplay.plates = (kind) => (isAnimal(kind) ? this.plateOf(kind) : this.drawPlant(kind));
@@ -259,6 +264,7 @@ export class Game {
   update(dt: number) {
     this.time += dt;
     this.input.poll(dt);
+    this.stroll?.update(dt, this.time);
     if (!this.gameplay.frozen && (this.data.settings.timeFlows || this.gameplay.pace > 1)) {
       this.hour += (dt * this.gameplay.pace * 24) / DAY_SECONDS;
       if (this.hour >= 24) {
@@ -727,6 +733,16 @@ export class Game {
     // Hors champ, l'aquarelle ne donne sa direction qu'un moment.
     if (away && !sailSpot && !clueSpot!.fresh) return null;
     return { x: inX, y: inY, away, text: sailSpot ? (away ? 'La voile, par ici' : 'Tendre la voile ici') : clueSpot!.text };
+  }
+
+  /** Où est l'ami, à l'écran (0 à 1) : sa tête, ou le bord de l'écran le plus proche s'il est hors champ. */
+  friendSign(): { x: number; y: number; away: boolean; silent: boolean } | null {
+    const friend = this.stroll?.friend;
+    if (!friend?.here) return null;
+    const { position } = friend.body, p = position.clone().setY(position.y + 1.9).project(this.camera), behind = p.z > 1;
+    const x = behind ? 0.5 - p.x * 0.5 : p.x * 0.5 + 0.5, y = behind ? 1 : 0.5 - p.y * 0.5;
+    const inX = clamp(x, 0.08, 0.92), inY = clamp(y, 0.12, 0.9), away = Math.hypot(inX - x, inY - y) > 0.03;
+    return away || friend.silent ? { x: inX, y: inY, away, silent: friend.silent } : null;
   }
 
   /** Bulles au-dessus de ce qu'on a de quoi réparer, à l'écran seulement. */

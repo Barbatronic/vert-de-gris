@@ -9,6 +9,8 @@ const ENAMEL = '#e2d5b4', TRIM = '#c4632b', IRON = '#46474a', DARK = '#1c1d20';
 /** Cases explorées au plus pour rejoindre le personnage : il n'est jamais bien loin. */
 const REACHABLE = 2600;
 
+export interface Lead { x: number; z: number; turn: number }
+
 /** Le compagnon : une malle sur pattes qui porte la lanterne (et, plus tard, l'inventaire et l'atelier). */
 export class Companion {
   readonly group = new THREE.Group();
@@ -40,6 +42,11 @@ export class Companion {
   rust = 0;
   /** Place exacte à tenir quand le joueur est assis, et direction à regarder. */
   seatSpot: { x: number; z: number; look: number } | null = null;
+
+  /** Chez un invité : place et direction données par l'hôte. */
+  led: Lead | null = null;
+  /** L'invité, s'il y en a un : la malle lui laisse la place. */
+  friend: THREE.Vector3 | null = null;
 
   private body = new THREE.Group();
   private lid = new THREE.Group();
@@ -138,6 +145,15 @@ export class Companion {
     return this.group.position;
   }
 
+  get turn() {
+    return this.facing;
+  }
+
+  /** Couvercle levé. */
+  get opened() {
+    return this.lidTimer > 0;
+  }
+
   place(near: THREE.Vector3) {
     const { heading } = this.lead;
     this.position.set(near.x - Math.sin(heading) * 1.9, 0, near.z - Math.cos(heading) * 1.9);
@@ -189,7 +205,17 @@ export class Companion {
     this.gulp = 1;
   }
 
-  update(dt: number, time: number, player: THREE.Vector3, interest: THREE.Vector3 | null, night: number) {
+  /** Chez un invité : il va où il est chez son hôte. */
+  private drift(dt: number, to: Lead) {
+    const dx = to.x - this.position.x, dz = to.z - this.position.z, far = Math.hypot(dx, dz), before = { x: this.position.x, z: this.position.z };
+    if (far > 8) this.position.set(to.x, this.world.groundAt(to.x, to.z), to.z);
+    this.position.x = damp(this.position.x, to.x, 9, dt);
+    this.position.z = damp(this.position.z, to.z, 9, dt);
+    this.speed = far > 8 ? 0 : damp(this.speed, Math.hypot(this.position.x - before.x, this.position.z - before.z) / Math.max(dt, 0.001), 9, dt);
+    return { dx, dz };
+  }
+
+  private trot(dt: number, time: number, player: THREE.Vector3) {
     // Toujours dans ton dos : jamais entre toi et ce que tu vises.
     const away = Math.hypot(this.anchor.x - player.x, this.anchor.y - player.z);
     if (!this.anchored || this.lead.speed > 0.6 || away > 3 || away < 1.2) {
@@ -225,6 +251,14 @@ export class Companion {
     }
     if (gap > 22) this.place(player);
     this.leap = Math.max(0, this.leap - dt);
+    if (this.friend) {
+      // Jamais dans les pieds de l'invité.
+      const ax = this.position.x - this.friend.x, az = this.position.z - this.friend.z, d = Math.hypot(ax, az) || 1;
+      if (d < 0.95) {
+        this.position.x += (ax / d) * (0.95 - d);
+        this.position.z += (az / d) * (0.95 - d);
+      }
+    }
     if (!this.leap) this.world.resolve(this.position, 0.3);
     const moved = Math.hypot(this.position.x - from.x, this.position.z - from.z);
     this.blocked = wanted > 0 && this.speed > 1 && moved < this.speed * dt * 0.3 ? this.blocked + dt : Math.max(0, this.blocked - dt * 2);
@@ -233,6 +267,11 @@ export class Companion {
       this.leap = 0.7;
       this.jump = 1;
     }
+    return { dx, dz };
+  }
+
+  update(dt: number, time: number, player: THREE.Vector3, interest: THREE.Vector3 | null, night: number) {
+    const { dx, dz } = this.led ? this.drift(dt, this.led) : this.trot(dt, time, player);
 
     if (this.speed < 0.25) this.idle += dt;
     else this.idle = 0;
@@ -243,7 +282,8 @@ export class Companion {
     this.curious = !!interest;
 
     // Regarde sa route, sinon ce qui l'intrigue, sinon toi.
-    const look = this.seatSpot && this.speed < 0.6 ? { x: Math.sin(this.seatSpot.look), z: Math.cos(this.seatSpot.look) }
+    const look = this.led ? { x: Math.sin(this.led.turn), z: Math.cos(this.led.turn) }
+      : this.seatSpot && this.speed < 0.6 ? { x: Math.sin(this.seatSpot.look), z: Math.cos(this.seatSpot.look) }
       : this.attentive ? { x: 0.25, z: 1 }
       : this.speed > 0.6 ? { x: dx, z: dz }
       : interest ? { x: interest.x - this.position.x, z: interest.z - this.position.z }

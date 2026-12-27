@@ -48,6 +48,7 @@ Chaque envoi sur `main` lance les tests, construit le site et le met en ligne. �
 | Le nombre de pages du carnet | `src/gameplay/album.ts` |
 | La faune | `src/gameplay/fauna.ts` |
 | Les notes du carnet et les conseils du coffre | `src/gameplay/field-notes.ts` |
+| La balade à deux | `src/duo/` : `link.ts` relie les navigateurs, `messages.ts` dit ce qu'on s'envoie, `stroll.ts` mène la balade |
 | Les objets et la malle | `src/gameplay/inventory.ts`, bulle dans `src/bubble.ts`, son dessin dans `bubble-art.ts` |
 | Le jeu à la souris | `src/gameplay/mouse-play.ts` |
 | L'interface en carnet de croquis | `src/sketchbook.ts` |

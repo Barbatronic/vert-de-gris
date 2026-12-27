@@ -4,7 +4,7 @@ import { clamp, damp, dampAngle, lerp, smoothstep } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { World } from '../world/world';
-import { COLORS, Drape, Robe } from './robe';
+import { COLORS, Drape, Outfit, Robe } from './robe';
 import { Fidget, RISING, Support, peerAt, raise, stretchAt } from './postures';
 import { Track } from './track';
 
@@ -33,6 +33,9 @@ const GRIPS: Partial<Record<Item, { at: number; tilt: number }>> = {
   gite: { at: -0.16, tilt: 1.15 },
 };
 
+/** Ce qu'un autre joueur a besoin de savoir pour le dessiner. */
+export interface Stance { x: number; y: number; z: number; vx: number; vy: number; vz: number; turn: number; look: number; grounded: boolean; sitting: boolean; bench: boolean; painting: boolean }
+
 interface Arm { shoulder: THREE.Group; elbow: THREE.Group; side: number }
 
 /**
@@ -50,7 +53,7 @@ export class Player {
   onLand: (impact: number) => void = () => {};
 
   private body = new THREE.Group();
-  private robe = new Robe();
+  private robe: Robe;
   private wheel = new THREE.Group();
   readonly track: Track;
   private drape: Drape = { neck: NECK, fwd: 0, lag: 0, swing: 0, flare: 0, sit: 0, perch: 0, pool: 0.42, tuckL: 0, tuckR: 0, lift: 0, sway: 0, time: 0 };
@@ -159,7 +162,8 @@ export class Player {
   private aiming = 0;
   private aim = 0;
 
-  constructor(private world: World) {
+  constructor(private world: World, colors: Outfit = COLORS) {
+    this.robe = new Robe(colors);
     const cloth = styledMaterial({ grain: 0.12, matter: 'tissu', px: 56 });
     const mesh = (b: MeshBuilder, parent: THREE.Object3D) => {
       const m = new THREE.Mesh(b.build(), cloth);
@@ -186,20 +190,20 @@ export class Player {
     // Dans la capuche, le noir. Autour du cou, deux tours d'écharpe.
     this.head.position.set(0, 0.17, 0);
     this.torso.add(this.head);
-    mesh(new MeshBuilder().ball(0.15, COLORS.dark, { at: [0, -0.03, -0.03], scale: [1.08, 1.25, 0.86] }, 2), this.head);
+    mesh(new MeshBuilder().ball(0.15, colors.dark, { at: [0, -0.03, -0.03], scale: [1.08, 1.25, 0.86] }, 2), this.head);
     mesh(new MeshBuilder()
-      .add(new THREE.TorusGeometry(0.15, 0.055, 6, 12), COLORS.scarf, { at: [0, -0.015, 0.01], rot: [Math.PI / 2 - 0.12, 0, 0.1] })
-      .add(new THREE.TorusGeometry(0.128, 0.048, 6, 12), COLORS.scarf, { at: [0, 0.012, 0.012], rot: [Math.PI / 2 - 0.02, 0.06, 0] }), this.torso);
+      .add(new THREE.TorusGeometry(0.15, 0.055, 6, 12), colors.scarf, { at: [0, -0.015, 0.01], rot: [Math.PI / 2 - 0.12, 0, 0.1] })
+      .add(new THREE.TorusGeometry(0.128, 0.048, 6, 12), colors.scarf, { at: [0, 0.012, 0.012], rot: [Math.PI / 2 - 0.02, 0.06, 0] }), this.torso);
 
     // Manches amples, qui avalent les mains.
     for (const side of [-1, 1]) {
       const shoulder = joint(this.torso, side * 0.15, -0.07, 0), elbow = joint(shoulder, 0, -UPPER, 0);
-      mesh(new MeshBuilder().ball(0.082, COLORS.tunic, {}, 1).cylinder(0.078, 0.082, 0.22, 8, COLORS.tunic, { at: [0, -0.1, 0] }), shoulder);
+      mesh(new MeshBuilder().ball(0.082, colors.tunic, {}, 1).cylinder(0.078, 0.082, 0.22, 8, colors.tunic, { at: [0, -0.1, 0] }), shoulder);
       mesh(new MeshBuilder()
-        .ball(0.083, COLORS.tunic, {}, 1)
-        .lathe([[0.114, -0.215], [0.094, -0.1], [0.08, 0]], 9, COLORS.tunic)
-        .lathe([[0.122, -0.248], [0.116, -0.205]], 9, COLORS.gold)
-        .lathe([[0.001, -0.17], [0.075, -0.205], [0.121, -0.248]], 9, COLORS.cuff)
+        .ball(0.083, colors.tunic, {}, 1)
+        .lathe([[0.114, -0.215], [0.094, -0.1], [0.08, 0]], 9, colors.tunic)
+        .lathe([[0.122, -0.248], [0.116, -0.205]], 9, colors.gold)
+        .lathe([[0.001, -0.17], [0.075, -0.205], [0.121, -0.248]], 9, colors.cuff)
         .ball(0.058, LEATHER, { at: [0, -0.25, 0.008], scale: [0.95, 1.2, 0.8] }, 1), elbow);
       this.arms.push({ shoulder, elbow, side });
     }
@@ -407,6 +411,33 @@ export class Player {
   update(dt: number, time: number, intent: Intent) {
     const speedBefore = Math.hypot(this.velocity.x, this.velocity.z);
     this.move(dt, intent);
+    const speed = Math.hypot(this.velocity.x, this.velocity.z);
+    this.animate(dt, time, speed, (speed - speedBefore) / Math.max(dt, 0.001));
+  }
+
+  /** Où en est ce personnage, pour le montrer chez quelqu'un d'autre. */
+  get stance(): Stance {
+    const { position: { x, y, z }, velocity, grounded, sitting, support, painting } = this;
+    return { x, y, z, vx: velocity.x, vy: velocity.y, vz: velocity.z, turn: this.facing, look: this.glance, grounded, sitting, bench: sitting && support === 'banc', painting };
+  }
+
+  /** Suit les gestes d'un autre joueur, au lieu d'obéir au clavier. `age` : secondes depuis ces nouvelles. */
+  mimic(dt: number, time: number, to: Stance, age: number) {
+    const speedBefore = Math.hypot(this.velocity.x, this.velocity.z), ahead = Math.min(age, 0.25);
+    const x = to.x + to.vx * ahead, z = to.z + to.vz * ahead, far = Math.hypot(x - this.position.x, z - this.position.z) > 6;
+    this.position.set(far ? x : damp(this.position.x, x, 12, dt), far ? to.y : damp(this.position.y, to.y, 16, dt), far ? z : damp(this.position.z, z, 12, dt));
+    // Sans nouvelles, il s'arrête : il ne part pas tout droit.
+    const going = age < 0.6 ? 1 : 0;
+    this.velocity.set(damp(this.velocity.x, to.vx * going, 14, dt), to.vy * going, damp(this.velocity.z, to.vz * going, 14, dt));
+    if (to.sitting !== this.sitting) {
+      if (to.sitting) this.sit(to.turn, to.bench ? 'banc' : 'sol');
+      else this.sitting = false;
+    }
+    this.perch = to.bench ? this.position : null;
+    this.grounded = to.grounded;
+    this.painting = to.painting;
+    this.glance = to.look;
+    if (this.sitting) this.facing = dampAngle(this.facing, to.turn, 6, dt);
     const speed = Math.hypot(this.velocity.x, this.velocity.z);
     this.animate(dt, time, speed, (speed - speedBefore) / Math.max(dt, 0.001));
   }

@@ -440,6 +440,15 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 /* Écran étroit : sous les boutons Pause et Options. */
 @media (max-width: 540px) { #morning { top: calc(66px + env(safe-area-inset-top)); font-size: 32px; } }
 
+/* Balade à deux : où est l'autre, et la page d'attente de l'invité. */
+#friend-sign { position: fixed; translate: -50% -100%; padding: 0 6px 2px; border: 12px solid transparent; border-image: var(--ink-tag) 34 fill / 17px; font-size: 24px; line-height: 1; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#friend-sign.on { opacity: 1; }
+#gate { position: fixed; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; font-size: 30px; background: #f6edd6; }
+#gate p { max-width: 24em; margin: 0; text-wrap: balance; }
+#gate[hidden], .visiting .own { display: none; }
+#invite-link { box-sizing: border-box; width: 100%; min-height: 46px; margin-top: 6px; padding: 0 6px; border: 12px solid transparent; border-image: var(--ink-button) 34 fill / 17px; background: none; font-size: 19px; }
+#invite-link[hidden] { display: none; }
+
 /* On a de quoi réparer : les pièces, dans une bulle au-dessus de la machine. */
 .mend { position: fixed; translate: -50% -100%; display: flex; border: 13px solid transparent; border-image: var(--ink-tag) 34 fill / 18px; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .mend.on { opacity: 1; animation: bob 1.8s ease-in-out infinite; }

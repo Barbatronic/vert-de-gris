@@ -4,6 +4,9 @@ import { styledMaterial } from '../render/atmosphere';
 
 /** Bleu de travail délavé, liserés d'or, écharpe orange. */
 export const COLORS = { tunic: '#6f8aa6', deep: '#3f5673', gold: '#d9aa52', hood: '#5a7694', scarf: '#d8702c', dark: '#0b0a0e', lining: '#1a1b26', cuff: '#33435c' };
+export type Outfit = typeof COLORS;
+/** L'invité, dans une balade à deux : la même tunique, couleur brique, qui se voit de loin dans l'herbe. */
+export const GUEST: Outfit = { ...COLORS, tunic: '#b0644e', deep: '#70382f', hood: '#96503f', scarf: '#6fa5a0', cuff: '#4f2824' };
 
 /** Ce que le corps dit au tissu, à chaque image. */
 export interface Drape {
@@ -110,16 +113,16 @@ export class Robe {
   private q = new THREE.Vector3();
   private side = new THREE.Vector3();
 
-  constructor() {
+  constructor(colors: Outfit = COLORS) {
     const cloth = styledMaterial({ grain: 0.12, matter: 'tissu', uvMap: true }), shade = (row: number, k: number) => 1 - ((row * 5 + k * 3) % 7) * 0.012;
     cloth.side = THREE.DoubleSide;
-    const light = new THREE.Color(COLORS.tunic), deep = new THREE.Color(COLORS.deep), hood = new THREE.Color(COLORS.hood);
-    this.tunic = new Sheet(ROWS, SIDES, cloth, (r, k, c) => (r === ROWS - 1 ? c.set(COLORS.gold) : c.copy(light).lerp(deep, smoothstep(0.25, 0.95, r / ROWS)).multiplyScalar((r * 7 + k * 5) % 11 ? 1 : 0.93)));
-    this.inside = new Sheet(ROWS, SIDES, cloth, (_r, _k, c) => c.set(COLORS.lining));
+    const light = new THREE.Color(colors.tunic), deep = new THREE.Color(colors.deep), hood = new THREE.Color(colors.hood);
+    this.tunic = new Sheet(ROWS, SIDES, cloth, (r, k, c) => (r === ROWS - 1 ? c.set(colors.gold) : c.copy(light).lerp(deep, smoothstep(0.25, 0.95, r / ROWS)).multiplyScalar((r * 7 + k * 5) % 11 ? 1 : 0.93)));
+    this.inside = new Sheet(ROWS, SIDES, cloth, (_r, _k, c) => c.set(colors.lining));
     this.hood = new Sheet(HOOD, AROUND, cloth, (r, k, c) => c.copy(hood).multiplyScalar(shade(r, k)));
-    this.lining = new Sheet(HOOD, AROUND, cloth, (_r, _k, c) => c.set(COLORS.dark));
-    this.seam = new Sheet((HOOD - 2) * 2, 4, cloth, (_r, _k, c) => c.set(COLORS.gold));
-    this.scarf = new Sheet(LINKS - 1, 1, cloth, (r, _k, c) => c.set(r === LINKS - 3 ? COLORS.gold : COLORS.scarf));
+    this.lining = new Sheet(HOOD, AROUND, cloth, (_r, _k, c) => c.set(colors.dark));
+    this.seam = new Sheet((HOOD - 2) * 2, 4, cloth, (_r, _k, c) => c.set(colors.gold));
+    this.scarf = new Sheet(LINKS - 1, 1, cloth, (r, _k, c) => c.set(r === LINKS - 3 ? colors.gold : colors.scarf));
     this.group.add(...[this.tunic, this.inside, this.hood, this.lining, this.seam, this.scarf].map((s) => s.mesh));
   }
 
