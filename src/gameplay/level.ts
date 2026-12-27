@@ -15,13 +15,13 @@ export interface LevelInfo {
 export const LEVELS: Record<Level, LevelInfo> = {
   balade: {
     label: 'Balade',
-    text: "La lanterne tient toute la nuit, rien ne rouille, et la prairie pardonne.",
+    text: "La lanterne tient toute la nuit, rien ne rouille, et la terre met deux fois plus de temps à mourir.",
     harsh: 0,
     rules: { lampNight: 400, lampDry: 200, soilDown: 0.3, growth: 1.3, wind: 1.5 },
   },
   aventure: {
     label: 'Aventure',
-    text: "Des nuits à préparer, un vent sec à craindre, une prairie à comprendre.",
+    text: "Le jeu classique, tel qu'il a été pensé.",
     harsh: 1,
     rules: {},
   },
