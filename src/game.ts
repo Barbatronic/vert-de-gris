@@ -156,15 +156,21 @@ export class Game {
   private wakeInPalm() {
     const { palm } = this.world.sleeper, { player } = this;
     player.position.copy(palm);
-    this.companion.place(palm.clone().add(new THREE.Vector3(1.6, 0, 1.4)));
+    const { beside } = this.world.sleeper;
+    this.companion.place(palm);
+    this.companion.position.set(beside.x, this.world.groundAt(beside.x, beside.z), beside.z);
     // Il se réveille tourné vers le petit jardin : le géant n'est pas dans le cadre.
-    this.orbit.turn = -0.12 - Math.PI;
+    this.orbit.turn = -0.06 - Math.PI;
     this.unveil = true;
-    this.stepBack = 0.75;
+    this.stepBack = 0.52;
     this.rest = 1;
-    this.lift = -0.22;
+    this.lift = -0.31;
     player.sit(this.orbit.turn + Math.PI);
     player.perch = palm.clone();
+    // Dans une paume, on ramène sa tunique autour de soi.
+    player.pool = 0.2;
+    player.fidget.settle('sol', true);
+    player.drowse = 1;
   }
 
   /** Mesure le temps des images, et allège le rendu si la machine peine. */
@@ -241,6 +247,7 @@ export class Game {
     this.gameplay.hovered = this.mouse.pursued ?? (hover?.kind === 'target' ? hover.target.at : null);
     this.canvas.style.cursor = cursorOf(input.pointer.turning ? 'tourner' : this.mouse.cursor);
     const clicked = this.mouse.active;
+    player.asleep = !this.gameplay.awake;
     player.update(dt, this.time, sorting ? { x: 0, z: 0, run: false, jump: false, jumpHeld: false } : clicked ? {
       x: walk.x, z: walk.z, run: walk.run || input.isHeld('run'), jump: walk.jump || input.take('jump'), jumpHeld: true,
     } : {
@@ -471,7 +478,9 @@ export class Game {
       this.lift = clamp(this.lift + input.look.tilt, posing ? -0.9 : -0.35, 0.5);
       // Le coffre s'installe à ta gauche, et regarde avec toi.
 const across = 1.25, ahead = posing ? -0.25 : 0.55;
-      if (this.gameplay.progress.intro !== 'reveil') companion.seatSpot = { x: player.position.x + Math.cos(side) * across + Math.sin(side) * ahead, z: player.position.z - Math.sin(side) * across + Math.cos(side) * ahead, look: gaze };
+      // Au réveil, elle attend dans la clairière, à côté des doigts du géant et non au travers.
+      if (this.gameplay.progress.intro === 'reveil') companion.seatSpot = { ...this.world.sleeper.beside, look: Math.atan2(player.position.x - companion.position.x, player.position.z - companion.position.z) };
+      else companion.seatSpot = { x: player.position.x + Math.cos(side) * across + Math.sin(side) * ahead, z: player.position.z - Math.sin(side) * across + Math.cos(side) * ahead, look: gaze };
     } else {
       companion.seatSpot = null;
       if (this.rest < 0.05) {

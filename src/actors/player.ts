@@ -5,6 +5,7 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { World } from '../world/world';
 import { COLORS, Drape, Robe } from './robe';
+import { Fidget, Support } from './postures';
 import { Track } from './track';
 
 const LEATHER = '#6a4a34';
@@ -52,7 +53,7 @@ export class Player {
   private robe = new Robe();
   private wheel = new THREE.Group();
   readonly track: Track;
-  private drape: Drape = { neck: NECK, fwd: 0, lag: 0, swing: 0, flare: 0, sit: 0, perch: 0, lift: 0, sway: 0, time: 0 };
+  private drape: Drape = { neck: NECK, fwd: 0, lag: 0, swing: 0, flare: 0, sit: 0, perch: 0, pool: 0.42, tuckL: 0, tuckR: 0, lift: 0, sway: 0, time: 0 };
   private springs = { lag: 0, swing: 0, lift: 0, sway: 0 };
   private rolled = 0;
   private torso = new THREE.Group();
@@ -117,6 +118,18 @@ export class Player {
   sitting = false;
   /** Assis sur quelque chose plutôt que par terre : l'endroit exact. */
   perch: THREE.Vector3 | null = null;
+  /** Sur quoi il est assis : dit quelles poses sont possibles. */
+  support: Support = 'sol';
+  /** Sa façon d'être assis, qui change de loin en loin. */
+  readonly fidget = new Fidget();
+  /** De combien sa tunique s'étale par terre. */
+  pool = 0.42;
+  /** Endormi, la tête tombée, de 0 à 1. */
+  drowse = 0;
+  /** Pas encore éveillé : la tête reste tombée. */
+  asleep = false;
+  /** Mains libres, assis, de 0 à 1. */
+  private lounging = 0;
   /** Où la tête regarde, par rapport au corps. */
   private glance = 0;
   private nod = 0;
@@ -348,9 +361,12 @@ export class Player {
   }
 
   /** S'assoit face à une direction. */
-  sit(direction: number) {
+  sit(direction: number, on: Support = 'sol') {
     this.sitting = true;
     this.perch = null;
+    this.support = on;
+    this.pool = 0.42;
+    this.fidget.settle(on);
     this.gaze = direction;
   }
 
@@ -503,13 +519,20 @@ export class Player {
     this.aim = damp(this.aim, this.aiming > 0 ? 1 : 0, 8, dt);
     const act = this.acting > 0 && !this.drawing && this.aim < 0.05 ? Math.sin(clamp(1 - this.acting / ACT_TIME) * Math.PI) : 0;
 
+    // Il s'éveille : la tête se relève lentement, sans à-coup.
+    if (!this.asleep || !this.sitting) this.drowse = Math.max(0, this.drowse - dt / (this.sitting ? 3.4 : 0.6));
+    const drowse = smoothstep(0, 1, this.drowse);
+    const idle = this.sitting && !this.painting && !this.piece && this.aiming <= 0;
+    this.lounging = damp(this.lounging, idle ? 1 : 0, 5, dt);
+    this.fidget.update(dt, this.support, idle);
+    const pose = this.fidget.now, lounge = this.lounging * seat;
     const breath = Math.sin(time * 1.7) * (1 - this.gait), still = (1 - this.gait) * (1 - seat) * (1 - air);
-    this.perched = damp(this.perched, this.sitting && this.perch ? 1 : 0, 6, dt);
+    this.perched = damp(this.perched, this.sitting && this.support === 'banc' ? 1 : 0, 6, dt);
     this.lean = damp(this.lean, clamp(acceleration * 0.012, -0.24, 0.2) + (speed / RUN) * 0.23, 8, dt);
 
     // Tout le corps bascule autour du point où la roue touche terre. À l'arrêt, il cherche sans fin son équilibre.
     const poise = Math.sin(time * 1.7) * 0.02 + Math.sin(time * 2.9) * 0.008;
-    this.body.rotation.set(this.lean + (poise + act * 0.1) * (still || act ? 1 : 0) * (1 - seat), 0, -this.bank * 0.95 + Math.sin(time * 1.1) * 0.012 * still, 'YXZ');
+    this.body.rotation.set(this.lean + (poise + act * 0.1) * (still || act ? 1 : 0) * (1 - seat) + pose.lean * lounge, 0, -this.bank * 0.95 + Math.sin(time * 1.1) * 0.012 * still - pose.tilt * lounge, 'YXZ');
     this.wheel.position.y = WHEEL - air * 0.07 + Math.max(-0.03, this.squash * 0.1);
     this.wheel.children[0].rotation.x += (speed * dt) / (WHEEL * SCALE) + Math.cos(time * 1.7) * 0.034 * still * dt * 5;
     this.wheel.visible = seat < 0.6 || !this.perch;
@@ -527,8 +550,11 @@ export class Player {
     drape.flare = damp(drape.flare, clamp(-rise, -0.4, 1), 8, dt);
     drape.sit = seat;
     drape.perch = this.perched;
+    drape.pool = this.pool;
+    drape.tuckL = pose.press[0] * lounge * this.perched;
+    drape.tuckR = pose.press[1] * lounge * this.perched;
     drape.time = time;
-    drape.neck = NECK + this.squash * 0.75 + breath * 0.005 - act * 0.2 - kneel * 0.2 - seat * lerp(0.25, 0.16, this.perched);
+    drape.neck = NECK + this.squash * 0.75 + breath * 0.005 - act * 0.2 - kneel * 0.2 - seat * lerp(0.25, 0.16, this.perched) - pose.sink * lounge - drowse * seat * 0.035;
     drape.fwd = act * 0.17 + kneel * 0.11 + Math.max(0, -this.squash) * 0.2;
 
     this.torso.position.set(0, drape.neck, drape.fwd);
@@ -536,9 +562,11 @@ export class Player {
     // La tête reste stable ; au repos elle observe les alentours.
     const gaze = (Math.sin(time * 0.37) * 0.4 + Math.sin(time * 0.83) * 0.18) * (1 - this.gait) * (1 - act) * (1 - kneel);
     this.nod = damp(this.nod, this.sitting && this.perch ? this.glance : 0, 3.2, dt);
-    this.head.rotation.set(-this.lean * 0.7 - act * 0.15 + kneel * (0.08 + Math.sin(time * 0.9) * 0.14) + seat * Math.max(-0.3, Math.sin(time * 0.5) * 0.35 - 0.05) + this.squash * 0.8, turn * 0.3 + gaze + this.nod, this.bank * 0.4, 'YXZ');
+    this.head.rotation.set(-this.lean * 0.7 - act * 0.15 + kneel * (0.08 + Math.sin(time * 0.9) * 0.14) + seat * Math.max(-0.3, Math.sin(time * 0.5) * 0.35 - 0.05) + this.squash * 0.8 + (pose.nod - pose.lean * 0.7) * lounge + drowse * 0.42, turn * 0.3 + (gaze + this.nod) * (1 - drowse), this.bank * 0.4 + pose.tilt * 0.7 * lounge, 'YXZ');
 
-    this.arms.forEach(({ shoulder, elbow, side }) => {
+    this.arms.forEach(({ shoulder, elbow, side }, i) => {
+      // Bras tendu sur le siège : la manche s'allonge un rien.
+      shoulder.scale.setScalar(1 + 0.16 * pose.press[i] * lounge);
       const settle = Math.sin(time * 2.1 + side) * 0.03;
       shoulder.rotation.set(0.1 + drape.lag * 0.62 + settle, 0, side * (0.2 + Math.max(0, drape.flare) * 0.7 + Math.abs(drape.swing) * 0.1 - this.squash * 0.9), 'YXZ');
       elbow.rotation.set(-0.35 + drape.lag * 0.2, 0, 0);
@@ -595,7 +623,7 @@ export class Player {
     }
   }
 
-  /** Assis : mains sur les genoux ; quand il peint, carnet dressé devant lui, une main le tient, l'autre court. */
+  /** Assis : mains posées, selon la pose du moment ; quand il peint, carnet dressé devant lui, une main le tient, l'autre court. */
   private poseSeated(time: number, seat: number) {
     const out = this.easel, resting = seat > 0.05 && !this.drawing;
     const parent = resting ? this.group : this.arms[0].elbow;
@@ -618,8 +646,8 @@ export class Player {
       0.035 + dip * 0.05, lerp(0.11, -0.1, this.painted) + Math.sin(time * 3.7) * 0.02);
     const hand = working ? tip.clone().add(new THREE.Vector3(-0.12, 0.13, -0.09)) : new THREE.Vector3(-0.19, 0.02, -0.12);
     this.notebook.localToWorld(tip);
-    // Main au repos sur le genou, ou au travail.
-    const knee = (side: number) => this.group.localToWorld(new THREE.Vector3(side * 0.1, 0.44 + Math.sin(time * 1.7) * 0.004, 0.42));
+    // Main au repos, ou au travail.
+    const rest = (i: 0 | 1) => this.group.localToWorld(this.fidget.now.hands[i].clone());
     // Bricolage : une main tient l'ouvrage et le tourne, l'autre tape dessus par petites séries.
     const { busyHands } = this, knock = Math.max(0, Math.sin(time * 1.1)) * Math.abs(Math.sin(time * 7));
     if (this.piece) {
@@ -628,8 +656,8 @@ export class Player {
     }
     const strike = this.group.localToWorld(new THREE.Vector3(-0.12, 0.66 + knock * 0.12, 0.45));
     const grasp = this.group.localToWorld(new THREE.Vector3(0.13, 0.52, 0.46));
-    this.reach(this.arms[0], knee(-1).lerp(this.notebook.localToWorld(hand), out).lerp(strike, busyHands), seat);
-    this.reach(this.arms[1], knee(1).lerp(this.notebook.localToWorld(new THREE.Vector3(0.18, -0.02, -0.1)), out).lerp(grasp, busyHands), seat);
+    this.reach(this.arms[0], rest(0).lerp(this.notebook.localToWorld(hand), out).lerp(strike, busyHands), seat);
+    this.reach(this.arms[1], rest(1).lerp(this.notebook.localToWorld(new THREE.Vector3(0.18, -0.02, -0.1)), out).lerp(grasp, busyHands), seat);
     if (!working) return;
     this.arms[0].elbow.updateWorldMatrix(true, false);
     const grip = this.arms[0].elbow.localToWorld(new THREE.Vector3(0, -0.27, 0.03));
@@ -639,7 +667,7 @@ export class Player {
 
   /** Amène une main vers un point du monde, coude vers le bas. */
   private reach({ shoulder, elbow }: Arm, target: THREE.Vector3, blend: number) {
-    const upper = UPPER, lower = LOWER;
+    const upper = UPPER * shoulder.scale.x, lower = LOWER * shoulder.scale.x;
     const to = this.torso.worldToLocal(target).sub(shoulder.position), d = clamp(to.length(), 0.1, upper + lower - 0.01);
     const fold = Math.PI - Math.acos(clamp((upper * upper + lower * lower - d * d) / (2 * upper * lower), -1, 1));
     const hand = new THREE.Vector3(0, -upper - lower * Math.cos(fold), lower * Math.sin(fold)).normalize();

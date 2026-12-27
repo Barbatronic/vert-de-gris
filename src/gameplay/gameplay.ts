@@ -7,6 +7,7 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { createRng } from '@shared/rng';
 import { Companion } from '../actors/companion';
 import { Player } from '../actors/player';
+import type { Support } from '../actors/postures';
 import { Audio } from '../audio';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { CLEARING, GIANTS, Giant, PONDS, PYLONS, biomeAt, giantAt, homeland, pondAt } from '../world/clearing';
@@ -562,7 +563,7 @@ export class Gameplay {
 
   /** S'installe sur le banc. La première fois, la malle prend la parole. */
   private settle() {
-    this.sit(this.camp.tentTurn);
+    this.sit(this.camp.tentTurn, 'banc');
     if (!this.player.sitting) return;
     this.player.perch = this.camp.benchAt;
     this.welcome = this.progress.advice.camp ? 0 : 2.2;
@@ -820,11 +821,11 @@ export class Gameplay {
   // --- Observer ---
 
   /** S'assoit face à `direction`, ou se relève. */
-  sit(direction = 0) {
+  sit(direction = 0, on: Support = 'sol') {
     if (this.player.sitting) {
       this.player.sitting = false;
     } else if (!this.player.busy && this.player.grounded) {
-      this.player.sit(direction);
+      this.player.sit(direction, on);
       this.stiff = this.progress.rust;
       this.sat = 0;
       this.painting = null;
