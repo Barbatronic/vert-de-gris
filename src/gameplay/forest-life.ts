@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
-import { damp, dampAngle } from '@shared/math';
+import { clamp, damp, dampAngle } from '@shared/math';
+import { FoxBody, type Mood } from '../actors/fox';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import type { Snag } from '../world/scenery';
 import type { Animal } from './bestiary';
@@ -72,7 +73,7 @@ export function createOwl() {
   return { group, head, wings, eyes };
 }
 
-/** Un corps long sur quatre pattes : le renard et le cerf marchent de la même façon. */
+/** Un corps long sur quatre pattes. */
 function walker(parts: { body: MeshBuilder; neck: MeshBuilder; neckAt: [number, number, number]; leg: (b: MeshBuilder) => void; feet: [number, number, number][]; tail?: { mesh: MeshBuilder; at: [number, number, number] } }) {
   const group = new THREE.Group(), m = matter(), neck = new THREE.Group(), tail = new THREE.Group();
   neck.add(solid(parts.neck, m));
@@ -92,18 +93,8 @@ function walker(parts: { body: MeshBuilder; neck: MeshBuilder; neckAt: [number, 
   return { group, neck, tail, legs };
 }
 
-/** Couleur de rouille, chaussettes de suie, une engrenure sur l'épaule. */
-export function createFox() {
-  const red = '#b4552a', dark = '#3a2b25', white = '#ecdfc6';
-  const body = new MeshBuilder().ball(0.17, red, { at: [0, 0.4, 0], scale: [0.82, 0.86, 1.9] }).ball(0.13, white, { at: [0, 0.34, 0.16], scale: [0.7, 0.75, 1.2] });
-  for (const s of [-1, 1]) body.cylinder(0.07, 0.07, 0.03, 8, '#8a4b2c', { at: [s * 0.135, 0.42, 0.14], rot: [0, 0, Math.PI / 2] }).cylinder(0.03, 0.03, 0.05, 6, '#c9a24a', { at: [s * 0.14, 0.42, 0.14], rot: [0, 0, Math.PI / 2] });
-  const neck = new MeshBuilder().tube([[0, -0.06, -0.05], [0, 0.06, 0.05], [0, 0.14, 0.1]], 0.085, red, 4, 6).ball(0.115, red, { at: [0, 0.18, 0.14], scale: [1.05, 0.9, 1] });
-  neck.cylinder(0.018, 0.075, 0.2, 6, red, { at: [0, 0.15, 0.28], rot: [Math.PI / 2, 0, 0] }).ball(0.024, '#17120f', { at: [0, 0.155, 0.385] }, 0).ball(0.07, white, { at: [0, 0.125, 0.22], scale: [1, 0.55, 1.5] });
-  for (const s of [-1, 1]) neck.cylinder(0, 0.05, 0.15, 4, red, { at: [s * 0.075, 0.32, 0.11], rot: [0, 0, -s * 0.16] }).cylinder(0, 0.028, 0.06, 4, dark, { at: [s * 0.081, 0.37, 0.11], rot: [0, 0, -s * 0.16] }).ball(0.017, '#17120f', { at: [s * 0.062, 0.205, 0.235] }, 0);
-  const tail = new MeshBuilder().ball(0.1, red, { at: [0, 0.02, -0.22], scale: [0.9, 0.9, 2.3] }).ball(0.075, white, { at: [0, 0.05, -0.44], scale: [0.85, 0.85, 1.5] });
-  const f = 0.27;
-  return walker({ body, neck, neckAt: [0, 0.46, 0.25], tail: { mesh: tail, at: [0, 0.42, -0.26] }, leg: (b) => void b.cylinder(0.036, 0.026, 0.32, 5, dark, { at: [0, -0.16, 0] }), feet: [[-0.075, 0.32, f - 0.05], [0.075, 0.32, f - 0.05], [-0.075, 0.32, -0.2], [0.075, 0.32, -0.2]] });
-}
+/** Couleur de rouille, chaussettes de suie. */
+export const createFox = () => new FoxBody(matter());
 
 /** Très haut, gris de mousse, avec des bois en tube de cuivre où pendent des écrous. */
 export function createStag() {
@@ -326,18 +317,31 @@ class Fox extends Beast {
   readonly kind = 'renard';
   readonly key = 'renard-0';
   private bold = 0;
+  private pace = 0;
+  private turn = 0;
+  private mood: Mood = 'libre';
+  /** Depuis combien de temps tout est calme autour de lui. */
+  private quiet = 0;
 
-  constructor(ground: Ground, private view = createFox()) {
-    super(view.group, ground, 1.3);
+  constructor(ground: Ground, private body = createFox()) {
+    super(body.group, ground, 1.3);
   }
 
-  update(dt: number, time: number, wood: Wood, threat: Threat) {
-    const out = wood.share > 0.3 && atmosphere.uRain.value < 0.8, { group, position } = this, { neck, tail, legs } = this.view;
+  /** Observé de près, il pose, sauf s'il dort déjà. */
+  override hold(seconds: number) {
+    super.hold(seconds);
+    if (this.mood !== 'dort') this.mood = 'assis';
+  }
+
+  update(dt: number, _time: number, wood: Wood, threat: Threat) {
+    const out = wood.share > 0.3 && atmosphere.uRain.value < 0.8, { group, position, body } = this;
     if (!group.visible) {
       if ((this.rest -= dt) > 0 || !out) return;
       this.rest = 2;
       const a = Math.random() * 6.283, x = threat.at.x + Math.cos(a) * 15, z = threat.at.z + Math.sin(a) * 15;
       if (!dry(this.ground, x, z)) return;
+      this.mood = 'libre';
+      this.quiet = this.pace = 0;
       this.appear(x, z);
     }
     const range = flat(position, threat.at), chased = !threat.calm && threat.speed > 3.6 && range < 6;
@@ -349,22 +353,48 @@ class Fox extends Beast {
     // La confiance vient lentement et repart d'un coup.
     const trust = threat.calm ? 1 : wood.lure ? 0.85 : 0;
     this.bold = chased ? 0 : damp(this.bold, trust, 0.14, dt);
+    this.quiet = threat.calm ? this.quiet + dt : 0;
+    if (chased) body.startle();
     const ring = 11 - this.bold * 8.6;
     const x = position.x - threat.at.x, z = position.z - threat.at.z, d = Math.hypot(x, z) || 1;
-    if ((this.rest -= dt) <= 0 || chased) {
-      this.rest = chased ? 0.3 : 1.6 + Math.random() * 3;
+    // Endormi, il ne se réveille que si on se relève.
+    const asleep = this.mood === 'dort' && threat.calm;
+    if (!asleep && !body.leaping && ((this.rest -= dt) <= 0 || chased)) {
+      this.rest = chased ? 0.3 : 2.4 + Math.random() * 3.6;
       const a = Math.atan2(z, x) + (Math.random() - 0.5) * (chased ? 0.3 : 0.9), r = chased ? 15 : ring;
       const gx = threat.at.x + Math.cos(a) * r, gz = threat.at.z + Math.sin(a) * r;
-      if ((chased || Math.abs(d - ring) > 2 || Math.random() < 0.3) && dry(this.ground, gx, gz)) this.goal.set(gx, 0, gz);
+      const leaves = chased || Math.abs(d - ring) > 2 || (Math.random() < 0.3 && this.quiet < 20);
+      if (leaves && dry(this.ground, gx, gz)) this.goal.set(gx, 0, gz);
+      else this.settle();
     }
-    const speed = chased ? 6 : d > ring + 5 ? 3.4 : 1.35, gap = this.walk(dt, speed), moving = gap > 0.15;
-    legs.forEach((leg, i) => (leg.rotation.x = moving ? Math.sin(this.stride * 6.5 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 : damp(leg.rotation.x, 0, 6, dt)));
-    tail.rotation.set(moving ? 0.1 : 0.5, Math.sin(time * (moving ? 6 : 1.6)) * 0.25, 0);
-    if (moving) neck.rotation.x = damp(neck.rotation.x, 0.25, 4, dt);
-    else {
-      this.face(threat.at, dt);
-      neck.rotation.x = damp(neck.rotation.x, Math.sin(time * 0.5) > 0.8 ? 0.7 : -0.05, 4, dt);
+    const before = group.rotation.y, speed = chased ? 6 : d > ring + 5 ? 3.4 : 1.35;
+    const moving = !body.leaping && flat(this.goal, position) > 0.15;
+    this.pace = damp(this.pace, moving ? speed : 0, moving ? (chased ? 7 : 2.6) : 6, dt);
+    if (moving) this.mood = 'libre';
+    this.walk(dt, moving ? Math.max(0.3, this.pace) : 0);
+    // Assis ou debout, il nous fait face ; le nez au sol, il nous oublie.
+    if (!moving && !body.leaping && (this.mood === 'libre' || this.mood === 'assis')) this.face(threat.at, dt, 2.2);
+    const veer = Math.atan2(Math.sin(group.rotation.y - before), Math.cos(group.rotation.y - before));
+    this.turn = damp(this.turn, dt ? clamp(veer / dt, -3, 3) : 0, 6, dt);
+    const way = Math.atan2(-x, -z) - group.rotation.y, yaw = Math.atan2(Math.sin(way), Math.cos(way));
+    const look = range < 13 && Math.abs(yaw) < 1.7 ? { yaw, pitch: -0.5 / Math.max(2, range) } : undefined;
+    const ahead = body.pose(dt, moving ? this.pace / this.scale : 0, this.turn, this.mood, look) * this.scale;
+    if (ahead) {
+      const nx = position.x + Math.sin(group.rotation.y) * ahead, nz = position.z + Math.cos(group.rotation.y) * ahead;
+      if (dry(this.ground, nx, nz)) position.set(nx, this.ground(nx, nz), nz);
+      this.goal.copy(position);
     }
+  }
+
+  /** Arrêté : s'asseoir, flairer, et parfois sauter sur ce qui bouge sous l'herbe. */
+  private settle() {
+    this.goal.copy(this.position);
+    if (this.quiet > 35 && this.bold > 0.85) this.mood = 'dort';
+    else if (this.mood === 'flaire' && Math.random() < 0.55) {
+      this.mood = 'libre';
+      this.rest = 3.6;
+      this.body.pounce();
+    } else this.mood = Math.random() < 0.62 ? 'assis' : Math.random() < 0.75 ? 'flaire' : 'libre';
   }
 }
 
