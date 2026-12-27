@@ -20,12 +20,26 @@ export const REVEIL = [
 /** On revient le voir sans le dessin. */
 export const ATTENTE = ["La diodelle est juste là, entre les touffes. Prends ton temps. Attendre, j'ai l'habitude."];
 
+/** Son dernier courant (idée d'Adrien) : il voudrait l'envoyer à un autre géant, mais les pylônes ne suivent plus. */
+export const COURANT = [
+  "Il me reste un peu de courant. Juste assez pour en envoyer à un autre, plus loin. Un grand robot, comme moi.",
+  "Mais les pylônes sont vieux. Leur lumière tremble, et ça grésille. Il faudrait les réparer, un par un.",
+];
+
+/** Un, deux, puis trois géants réveillés : il les sent dans le fil. */
+export const FIL: readonly (readonly string[])[] = [
+  ["Oh. J'ai senti quelque chose, dans le fil. Quelqu'un m'a répondu.", "Il m'envoie un peu de son courant. Regarde les lampes : elles tremblent déjà moins."],
+  ["Deux. Ils sont deux à me répondre.", "Ça grésille encore un peu, la nuit. Mais on y voit presque clair."],
+  ["Ils sont tous là. Tous les trois. Le fil ne tremble plus.", "Tu entends ? Non, il n'y a rien à entendre. Plus un grésillement.", "On était quatre. On est quatre. Merci."],
+];
+
 /** On lui montre le dessin : il s'affiche avec les deux premières phrases. */
 export const MONTRE = [
   "Oh… C'est elle. C'est tout à fait elle.",
   "Il y a longtemps que personne n'avait regardé cette fleur d'aussi près.",
   "Continue à dessiner, à observer. C'est comme ça que tu comprendras comment ce petit monde tourne.",
   "La terre retournée, là, attend encore des graines. Et au pied de mon bras, il y a un vieux banc, si tu veux t'installer.",
+  ...COURANT,
   "Moi, je vais me rendormir un peu. Mais je garde une lampe allumée. Reviens me montrer tes dessins, quand tu veux.",
 ];
 
@@ -41,8 +55,8 @@ export const PLUS_TARD = [
 /** Quand la clairière tient toute seule : il parle des autres, et de la route. */
 export const ROUTE = [
   "Écoute… Ça bourdonne, ça chante. Il n'y a plus rien à faire ici, et c'est très bien comme ça.",
-  "Tu sais, je n'étais pas tout seul. On était quatre. On semait chacun notre côté.",
-  "Des pylônes nous reliaient. Le courant part encore de moi, mais il ne va plus nulle part.",
+  "L'autre, dont je te parlais… En vrai, on était quatre. On semait chacun notre côté.",
+  "Des pylônes nous reliaient. À chaque fois que tu en répares un, mon courant va un peu plus loin, et il tremble un peu moins.",
   "Suis-les. Un au sud, un à l'ouest, un à l'est. Dis-leur que je suis toujours là.",
 ];
 

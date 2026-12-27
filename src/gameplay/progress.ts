@@ -372,6 +372,15 @@ export function repairPylon(p: Progress, id: string): boolean {
   return true;
 }
 
+/**
+ * Force du courant dans les fils, de 0 à 1 (idée d'Adrien). Au début, le géant n'a presque plus rien : les lampes
+ * tremblent et grésillent. Chaque pylône réparé perd moins en route, et chaque géant réveillé rend un peu du sien.
+ */
+export function currentOf(p: Progress): number {
+  const lit = PYLONS.filter((q) => p.places.includes(q.id)).length / PYLONS.length;
+  return Math.min(1, 0.16 + 0.24 * lit + 0.2 * (p.eco.woken?.length ?? 0));
+}
+
 /** Le géant que ce pylône réveille, s'il dort encore. */
 export const wokenBy = (p: Progress, pylon: string): Giant | null =>
   GIANTS.find((g) => g.pylon === pylon && !p.eco.woken?.includes(g.id)) ?? null;

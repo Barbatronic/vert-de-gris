@@ -200,6 +200,7 @@ export const ADVICE = {
   rouille: ['Hiii… Pardon. Ma charnière prend l\'eau.', "Tu as grincé, toi aussi. Non ? J'ai dû mal entendre."],
   toile: ["Une voile tendue à l'épaule du géant, et on resterait au sec.", "Des cordes pendent encore, là-haut. Mon atelier sait faire une voile."],
   rangee: ["Oh ! Son courant me fait quelque chose. J'ai plus de place qu'avant. Une rangée entière.", "Encore une rangée. À force, je vais porter la prairie.", "Une rangée de plus. Je crois que je ne grandirai plus, maintenant."],
+  fil: ["Dis, le géant de chez nous… Il a dû le sentir, dans le fil. On va lui demander ?", "Encore un de réveillé. Les lampes ont changé, tu ne trouves pas ? Le géant saurait nous dire.", "Plus rien ne grésille. Rentrons le voir."],
   coffres: ["C'est le même coffre que chez nous ! Ce qu'on pose ici, on le retrouve là-bas."],
   trappe: ["Oh… Il y a de la place, là-dedans. Bien plus que chez moi."],
   maison: ['Écoute la pluie. On est bien, ici.', "Ça ressemble à une maison, tu ne trouves pas ?"],

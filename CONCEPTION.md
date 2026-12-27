@@ -174,6 +174,8 @@ Un arbre ne se ressème seul que dans son biome. Planté à la main, il pousse p
 
 Le courant part du géant de la maison. Chaque pylône demande un câble et un fusible, trouvés en se promenant autour du chemin déjà ouvert. Il ne se répare que si le précédent est allumé. Réparé, il tend son fil, abrite de la nuit et du vent sec sur 10 m, et fait clignoter le suivant. Au bout de chaque route, le dernier pylône réveille un géant : sa terre redevient un refuge, il parle et donne des graines et des fruits. Quand sa terre a reverdi, il parle encore.
 
+Son dernier courant (idée d'Adrien) : après le premier dessin, le géant dit qu'il lui reste assez d'énergie pour en envoyer à un autre, plus loin, mais que les pylônes sont à réparer. Au début, leurs lampes sont très faibles, rousses, et grésillent de temps en temps, avec quelques étincelles. Chaque pylône réparé éclaircit un peu tout le réseau, et chaque géant réveillé bien plus, parce qu'il rend de son courant. Quand les quatre sont debout, plus rien ne tremble. Force du courant : `currentOf` dans `progress.ts`. Le géant de la maison le sent dans le fil, et le dit quand on vient le voir (`FIL` dans `voix.ts`). La protection autour d'un pylône, elle, ne change pas.
+
 Quand la clairière tient toute seule, le géant de la maison raconte les autres et montre la route : la partie ne s'arrête plus à 100 %.
 
 ## Qui mange qui
