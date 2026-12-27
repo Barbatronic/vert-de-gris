@@ -32,7 +32,7 @@ export function paintBubble(bubble: HTMLElement, slots: HTMLElement[]) {
       s.stroke(s.circle(cx, cy, size * 0.5, 1.5, 1.9), { width: 1.4, passes: 1 });
       return;
     }
-    s.wash(s.box(x + 2, y + 2, size - 2, size - 2, 9, 2.6), i === LAMP ? '#f0bf55' : i >= FEEDER ? '#c3cf9a' : i >= CHEST ? (i % 3 ? '#c9b48c' : '#bda27a') : i % 3 === 1 ? '#d3c795' : STRAW, 0.62);
+    s.wash(s.box(x + 2, y + 2, size - 2, size - 2, 9, 2.6), i > LAMP ? (i % 3 ? '#b99a6c' : '#a98658') : i === LAMP ? '#f0bf55' : i >= FEEDER ? '#c3cf9a' : i >= CHEST ? (i % 3 ? '#c9b48c' : '#bda27a') : i % 3 === 1 ? '#d3c795' : STRAW, 0.62);
     // Quatre traits qui dépassent un peu aux angles, comme tracés à main levée.
     const o = 3.5, sides: Dot[][] = [
       [[x - o, y], [x + size + o, y]], [[x + size, y - o], [x + size, y + size + o]],

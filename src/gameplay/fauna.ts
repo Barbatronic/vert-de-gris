@@ -19,7 +19,7 @@ export interface Threat { at: THREE.Vector3; speed: number; calm: boolean; /** L
 export interface Perch { index: number; species: Species | Tree; at: THREE.Vector3 }
 
 /** Gîte à insectes : ils s'y posent longtemps, presque sans bouger. `turn` : orientation du gîte. */
-export interface Home { at: THREE.Vector3; turn: number }
+export interface Home { at: THREE.Vector3; turn: number; /** Places à lui, posé à plat : un tronc couché. */ holes?: readonly (readonly [number, number, number])[] }
 /** Places sur le fagot, côté devant puis derrière : x, hauteur, sens. */
 const HOLES: readonly [number, number, number][] = [[-0.1, 0.7, 1], [0.11, 0.56, 1], [0.03, 0.62, -1], [-0.13, 0.52, -1]];
 
@@ -115,7 +115,7 @@ export class Insects {
   /** Accroché à un gîte : de quel côté le regarder pour l'avoir en face. */
   viewOf(key: string): number | null {
     const insect = this.insects.find((i) => i.key === key);
-    return insect && insect.home !== null && insect.landed ? insect.group.rotation.y : null;
+    return insect && insect.home !== null && insect.landed && insect.group.rotation.x < -0.6 ? insect.group.rotation.y : null;
   }
 
   /** Garde l'insecte posé le temps de l'observer. */
@@ -212,9 +212,9 @@ export class Insects {
       const far = Math.hypot(group.position.x - threat.at.x, group.position.z - threat.at.z) > 9;
       if (insect.home !== null && landed) {
         // Accroché au fagot, tête en haut, à moitié endormi.
-        const [, , side] = HOLES[insect.hole];
+        const side = HOLES[insect.hole]?.[2] ?? 1, flat = !!homes[insect.home].holes;
         group.rotation.y = dampAngle(group.rotation.y, homes[insect.home].turn + (side > 0 ? Math.PI : 0), 6, dt);
-        group.rotation.x = damp(group.rotation.x, -1.35, 5, dt);
+        group.rotation.x = damp(group.rotation.x, flat ? 0 : -1.35, 5, dt);
         insect.body.pose(dt, { air: false, home: true, far });
         continue;
       }
@@ -239,11 +239,11 @@ export class Insects {
     // Un gîte avec de la place : il y va souvent, et il y reste.
     const left = insect.home !== null;
     insect.home = null;
-    const open = left ? [] : homes.flatMap((_, home) => HOLES.map((__, hole) => ({ home, hole }))).filter(({ home, hole }) => !this.insects.some((i) => i.home === home && i.hole === hole));
+    const open = left ? [] : homes.flatMap((_, home) => (homes[home].holes ?? HOLES).map((__, hole) => ({ home, hole }))).filter(({ home, hole }) => !this.insects.some((i) => i.home === home && i.hole === hole));
     const deserted = homes.some((_, home) => !this.insects.some((i) => i.home === home));
     if (open.length && Math.random() < (deserted ? 0.75 : 0.3)) {
       const { home, hole } = open.find((o) => !this.insects.some((i) => i.home === o.home)) ?? open[0];
-      const [x, y, side] = HOLES[hole], { at, turn } = homes[home], z = side * 0.2;
+      const { at, turn, holes } = homes[home], [x, y, last] = (holes ?? HOLES)[hole], z = holes ? last : last * 0.2;
       insect.target.set(at.x + Math.cos(turn) * x + Math.sin(turn) * z, at.y + y, at.z - Math.sin(turn) * x + Math.cos(turn) * z);
       insect.on = null;
       insect.home = home;

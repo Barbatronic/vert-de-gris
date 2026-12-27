@@ -4,6 +4,7 @@
  */
 import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
+import type { Log } from './logs';
 import { Bag, CHEST_SLOTS, FEEDER_SLOTS, HAND, Item, Placeable, Stack, add, countOf, enlarge, gather, newBag, palm, shift, split, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
 import { AWAY_HAVEN, HABITS, HAVEN, oldForest, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
@@ -86,6 +87,8 @@ export interface Progress {
   advice: Partial<Record<Topic | 'geant' | 'camp', number>>;
   /** Mangeoires et gîtes posés dans la clairière. */
   placed: Shelter[];
+  /** Troncs couchés : frais, nids, creux, ou devenus des coffres. */
+  logs: Log[];
   /** Le camp du géant : trappe dégagée, toile tendue. */
   camp: { hatch: boolean; tent: boolean };
   /** Géants lointains dont le coffre a été dégagé. */
@@ -143,7 +146,7 @@ export const newProgress = (): Progress => ({
   album: [],
   links: [],
   advice: {},
-  placed: [],
+  placed: [], logs: [],
   camp: { hatch: false, tent: false },
   hatches: [],
   chest: Array.from({ length: CHEST_SLOTS }, () => null),

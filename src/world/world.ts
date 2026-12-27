@@ -39,6 +39,7 @@ export class World {
   /** Ce qui ne bouge pas, puis les troncs, qui poussent et disparaissent. */
   private fixed: Obstacle[];
   private obstacles: Obstacle[];
+  private lying: Obstacle[] = [];
   private trunks = '';
   private grid: PathGrid | null = null;
   private ground: PathGrid | null = null;
@@ -111,6 +112,13 @@ export class World {
     this.grid = null;
   }
 
+  /** Troncs couchés : on les contourne, ou on saute dessus. */
+  lay(logs: Obstacle[]) {
+    this.lying = logs;
+    this.trunks = '';
+    this.grid = null;
+  }
+
   /** Met le décor en accord avec l'écosystème. */
   grow(eco: Eco) {
     this.flora.touch();
@@ -119,7 +127,7 @@ export class World {
     const sign = trunks.map((p) => `${p.id}:${p.g.toFixed(1)}`).join();
     if (sign === this.trunks) return;
     this.trunks = sign;
-    this.obstacles = [...this.fixed, ...trunks.map((p) => ({ x: p.x, z: p.z, r: 0.42 * Math.min(1.1, p.g) }))];
+    this.obstacles = [...this.fixed, ...this.lying, ...trunks.map((p) => ({ x: p.x, z: p.z, r: 0.42 * Math.min(1.1, p.g) }))];
     this.grid = null;
   }
 

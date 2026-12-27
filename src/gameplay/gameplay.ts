@@ -12,6 +12,9 @@ import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { CLEARING, GIANTS, Giant, PONDS, PYLONS, biomeAt, giantAt, homeland, pondAt } from '../world/clearing';
 import { chronicle } from '../chronicle';
 import { findClue, mark, nameOfKind } from './clues';
+import { HEART, LogView } from '../world/log';
+import { buildWreck } from '../world/wreck';
+import { CRUMBLE, LOG, type Log, ageLogs, closeLog, contentsOf, logPoint, stageOf, touchesLog } from './logs';
 import { landingOn } from '../world/landing';
 import { Beacons, PLACES, Place, isKnown } from '../world/beacons';
 import { Camp } from '../world/camp';
@@ -19,7 +22,7 @@ import { World } from '../world/world';
 import { WALK_RADIUS } from '../world/terrain';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
-import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, canGrow, thirstOf, hedgeAt, HABITS } from './eco';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, enrich, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, canGrow, thirstOf, hedgeAt, HABITS } from './eco';
 import { Recipe, craft, hasRoom } from './crafting';
 import { ForestLife, Wood } from './forest-life';
 import { Birds, Creature, Flower, Hedgehog, Home, Insects, Perch, Threat } from './fauna';
@@ -29,7 +32,7 @@ import { pictures } from '../settings';
 import { keepPage, nextPage, tearPage } from './album';
 import { nightAt } from '../render/day-cycle';
 import { TREES, Tree, isTree, treeOfFruit } from './trees';
-import { Bag, CHEST, FEEDER, FEEDER_SLOTS, FEEDER_STACK, HAND, ITEMS, Item, LAMP, Placeable, Slot, Stack, add, countOf, isPlaceable, onlyHand, palm, shift, split, stash, stow } from './inventory';
+import { Bag, CHEST, FEEDER, FEEDER_SLOTS, FEEDER_STACK, HAND, ITEMS, Item, LAMP, TRUNK, Placeable, Slot, Stack, add, countOf, isPlaceable, onlyHand, palm, shift, split, stash, stow } from './inventory';
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, burns, dozesAt, edible, foodIn, isFed, menuOf, refuel, RESERVE, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
@@ -124,6 +127,8 @@ const pickFrom = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list
 const AWARE = 17;
 /** La prairie avance par petits pas, en secondes. Un jour de jeu dure 12 minutes. */
 const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80, DUSK = 19.3;
+/** Où les insectes se posent sur un tronc couché : de côté, en hauteur, le long. */
+const NOOKS = [[0.06, 0.66, -0.55], [-0.12, 0.64, 0.1], [0.1, 0.65, 0.5], [-0.05, 0.66, 0.85]] as const;
 /** Particules réservées aux plantes proches. */
 const PLANT_AURAS = 26;
 
@@ -188,6 +193,11 @@ export class Gameplay {
   /** Arbre déjà poussé une fois : la seconde poussée vient toute seule. */
   private pushing: Wild | null = null;
   private dropping: { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; age: number; hits: number }[] = [];
+  private trunks: { data: Log; view: LogView; at: THREE.Vector3; dust: number }[] = [];
+  /** Tronc creux ouvert à côté de la malle. */
+  logOpen: Log | null = null;
+  /** Couvercle tout juste posé : il s'ouvre dès que ses mains sont libres. */
+  private toName: Log | null = null;
   private wrecking: { shelter: Gameplay['shelters'][number]; left: number; beat: number } | null = null;
   private ecoClock = 0;
   /** L'écosystème a changé : le décor doit suivre. */
@@ -250,7 +260,7 @@ export class Gameplay {
   private nextScratch = 0;
   private waterer: Waterer;
   private flights: Flight[] = [];
-  private falling: { group: THREE.Object3D; axis: THREE.Vector3; age: number; landed: boolean }[] = [];
+  private falling: { group: THREE.Object3D; axis: THREE.Vector3; age: number; landed: boolean; /** Ce qu'il en restera au sol. */ log: Log | null }[] = [];
   private blight = 0;
   private splash = new THREE.Vector3();
 
@@ -305,6 +315,7 @@ export class Gameplay {
     this.group.add(this.auras.points);
     progress.dropped.forEach((drop) => this.showDrop(drop));
     progress.placed.forEach((shelter) => this.showShelter(shelter));
+    progress.logs.forEach((log) => this.showLog(log));
     this.scatterFinds();
     this.camp = new Camp(world);
     this.group.add(this.camp.group);
@@ -370,7 +381,7 @@ export class Gameplay {
 
   /** Rien ne prend tout seul au milieu d'une butte. */
   readonly site: Site = {
-    free: (x, z, tree) => this.world.site.free(x, z, tree) && this.progress.beds.every((b) => Math.hypot(b.x - x, b.z - z) > (tree ? 2.4 : BED_CLEAR)),
+    free: (x, z, tree) => this.world.site.free(x, z, tree) && !touchesLog(this.progress.logs, x, z, tree ? 1.2 : 0.12) && this.progress.beds.every((b) => Math.hypot(b.x - x, b.z - z) > (tree ? 2.4 : BED_CLEAR)),
     shore: (x, z) => this.world.site.shore(x, z),
   };
 
@@ -1184,10 +1195,11 @@ export class Gameplay {
     this.stale = true;
     this.known = null;
     chronicle.add(`Arbre mort abattu : ${nameOfKind(tree.kind)} n° ${tree.id} (${tree.x.toFixed(0)}, ${tree.z.toFixed(0)})`);
-    if (this.pace > 1) return;
-    const p = this.player.position, group = this.world.flora.trunkOf(tree), away = new THREE.Vector3(tree.x - p.x, 0, tree.z - p.z).normalize();
+    const log = tree.g >= 0.8 ? this.layLog(tree) : null;
+    if (this.pace > 1) return void (log && this.showLog(log));
+    const p = this.player.position, group = this.world.flora.trunkOf(tree), away = log ? new THREE.Vector3(Math.sin(log.turn), 0, Math.cos(log.turn)) : new THREE.Vector3(tree.x - p.x, 0, tree.z - p.z).normalize();
     this.group.add(group);
-    this.falling.push({ group, axis: new THREE.Vector3(away.z, 0, -away.x), age: 0, landed: false });
+    this.falling.push({ group, axis: new THREE.Vector3(away.z, 0, -away.x), age: 0, landed: false, log });
     if (group.position.distanceTo(p) > 16) return;
     this.audio.creak(1);
     this.murmur('tombe');
@@ -1205,11 +1217,123 @@ export class Gameplay {
         for (let i = 0; i < 5; i++) this.puffs.emit(this.onGround(group.position.x + along.x * i * 0.8, group.position.z + along.z * i * 0.8, 0.15), '#a08a66', 5, { size: 0.11, spread: 1.6, up: 0.7, gravity: 1.6, life: 1.1 });
         if (near) this.audio.step(2.2);
       }
+      // Le fût se brise : il en reste un beau morceau, là où il s'est couché.
+      if (f.log && f.age > 2.1) {
+        for (let i = 0; i < 6; i++) this.puffs.emit(this.onGround(group.position.x - axis.z * i * 0.75, group.position.z + axis.x * i * 0.75, 0.3), i % 2 ? '#b8925c' : '#a08a66', 8, { size: 0.12, spread: 1.7, up: 0.9, gravity: 1.8, life: 1.2 });
+        if (group.position.distanceTo(this.player.position) < 20) this.audio.creak(0.8);
+        if (this.progress.logs.includes(f.log)) this.showLog(f.log);
+        group.removeFromParent();
+        return false;
+      }
       if (f.age > 5) group.position.y -= dt * 0.35;
       if (f.age < 7.5) return true;
       group.removeFromParent();
       return false;
     });
+  }
+
+  // --- Troncs couchés ---
+
+  /** Couche le tronc à l'opposé du personnage, ou là où il y a de la place. Null s'il n'y en a nulle part. */
+  private layLog(tree: Wild): Log | null {
+    const { progress } = this, { eco } = progress, p = this.player.position, away = Math.atan2(tree.x - p.x, tree.z - p.z);
+    const clear = (turn: number, strict: boolean) => [0.7, 1.3, 1.9, 2.5].every((d) => {
+      const x = tree.x + Math.sin(turn) * d, z = tree.z + Math.cos(turn) * d;
+      if (!this.site.free(x, z, false) || progress.placed.some((s) => Math.hypot(s.x - x, s.z - z) < 0.9) || Math.abs(this.world.groundAt(x, z) - this.world.groundAt(tree.x, tree.z)) > 0.55) return false;
+      return !eco.plants.some((w) => w !== tree && w.kind !== 'herbe' && Math.hypot(w.x - x, w.z - z) < (isTreeKind(w.kind) ? 0.85 : strict ? 0.6 : 0));
+    });
+    const around = Array.from({ length: 12 }, (_, i) => away + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6));
+    const turn = around.find((a) => clear(a, true)) ?? around.find((a) => clear(a, false));
+    if (turn === undefined) return null;
+    const log: Log = { id: eco.next++, kind: tree.kind as Tree, x: tree.x, z: tree.z, turn, age: 0, name: '', bag: null };
+    progress.logs.push(log);
+    for (const w of eco.plants.filter((w) => w.kind === 'herbe' && touchesLog([log], w.x, w.z, 0.1))) uproot(eco, w.id);
+    return log;
+  }
+
+  private showLog(data: Log) {
+    const mid = logPoint(data, LOG.long / 2), end = logPoint(data, LOG.long), high = this.world.groundAt(data.x, data.z), low = this.world.groundAt(end.x, end.z);
+    const view = new LogView(data.kind, data.id, (moss) => styledMaterial({ moss, grain: 0.2 })), at = new THREE.Vector3(mid.x, (high + low) / 2, mid.z);
+    view.group.position.set(data.x, high, data.z);
+    view.group.rotation.set(Math.atan2(high - low, LOG.long), data.turn, 0, 'YXZ');
+    view.show(stageOf(data));
+    view.update(1, false);
+    this.group.add(view.group);
+    this.trunks.push({ data, view, at, dust: 1 });
+    this.layAll();
+  }
+
+  /** Dit au décor où sont les troncs. */
+  private layAll() {
+    this.known = null;
+    this.world.lay(this.trunks.flatMap(({ data }) => [0.05, 0.6, 1.15, 1.7, 2.2].map((d) => {
+      const { x, z } = logPoint(data, d);
+      return { x, z, r: LOG.wide, top: this.world.groundAt(x, z) + HEART + LOG.wide - 0.06 };
+    })));
+  }
+
+  /** Les insectes creusent, la sciure tombe, et un matin il est vide. */
+  private rot(days: number) {
+    const { progress } = this, gone = ageLogs(progress.logs, days);
+    for (const log of gone) {
+      // Il s'est défait. La terre s'en souviendra.
+      progress.logs = progress.logs.filter((l) => l !== log);
+      const trunk = this.trunks.find((t) => t.data === log);
+      trunk?.view.group.removeFromParent();
+      this.trunks = this.trunks.filter((t) => t !== trunk);
+      for (const d of [0.3, 1.1, 1.9]) {
+        const { x, z } = logPoint(log, d);
+        enrich(progress.eco, x, z, 0.45);
+        if (trunk) this.puffs.emit(this.onGround(x, z, 0.2), '#7a5c40', 6, { size: 0.09, spread: 1.1, up: 0.5, gravity: 1.4 });
+      }
+    }
+    if (gone.length) this.layAll();
+  }
+
+  private dress(dt: number) {
+    if (this.toName && !this.player.busy) {
+      const fresh = this.toName;
+      this.toName = null;
+      this.openLog(fresh);
+    }
+    for (const t of this.trunks) {
+      const { data, view, at } = t, stage = stageOf(data), close = at.distanceTo(this.player.position) < 14;
+      if (view.show(stage)) {
+        this.known = null;
+        if (close && stage === 'nid') this.murmur('nid');
+        if (close && stage === 'creux') this.murmur('creux');
+      }
+      view.update(dt, this.bagOpen && this.logOpen === data);
+      if (stage !== 'nid' || !close || (t.dust -= dt) > 0) continue;
+      t.dust = 0.5 + Math.random() * 1.6;
+      const { x, z } = logPoint(data, 0.4 + Math.random() * 1.7), side = Math.random() < 0.5 ? -1 : 1;
+      this.puffs.emit(this.splash.set(x + Math.cos(data.turn) * side * 0.33, at.y + 0.42, z - Math.sin(data.turn) * side * 0.33), '#d3b27a', 2, { size: 0.03, spread: 0.25, up: 0.1, gravity: 1.6, life: 0.8 });
+    }
+  }
+
+  /** Pose le couvercle tenu en main sur un tronc creux, puis l'ouvre pour qu'on lui donne un nom. */
+  private coverLog(data: Log) {
+    if (!closeLog(this.progress.bag, data)) return;
+    this.known = null;
+    this.audio.tap();
+    this.puffs.emit(this.onGround(logPoint(data, LOG.long).x, logPoint(data, LOG.long).z, 0.4), '#c9a878', 6, { size: 0.05, spread: 0.7, up: 0.5 });
+    this.murmur('couvercle');
+    this.toName = data;
+  }
+
+  private openLog(data: Log) {
+    if (this.frozen || !data.bag || (this.player.busy && this.seated !== 'regarde')) return;
+    this.logOpen = data;
+    this.feederOpen = null;
+    this.suggested = null;
+    this.bagOpen = true;
+    this.chestOpen = false;
+    this.audio.hatch();
+  }
+
+  nameLog(name: string) {
+    if (this.logOpen) this.logOpen.name = name.slice(0, 28);
+    this.known = null;
   }
 
   /** La terre reste nue là où l'on vient de prendre. */
@@ -1547,11 +1671,13 @@ export class Gameplay {
     if (!this.frozen) this.ecoClock += dt * this.pace;
     atmosphere.uShake.value.w += dt;
     if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
-      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter(isFed).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
+      const nests = progress.logs.filter((l) => stageOf(l) === 'nid').length;
+      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length + nests, feeders: progress.placed.filter(isFed).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
       const buzzing = eco.insects, met = new Set(eco.met);
       chronicle.now = `J${progress.day} ${this.hour.toFixed(1)}h`;
       const before = eco.plants.filter((w) => w.kind !== 'herbe' && !w.dead);
       const sprouts = stepEco(eco, this.ecoClock / DAY_SECONDS, rules, Math.random, this.site, around);
+      this.rot((this.ecoClock / DAY_SECONDS) * rules.speed);
       this.ecoClock = 0;
       this.stale = true;
       const bare = eco.plants.find((w) => falls(w, rules));
@@ -1676,7 +1802,7 @@ export class Gameplay {
 
   /** Au camp sans la malle, qui dort ailleurs : il reste la main et le grand coffre. */
   get bagAway() {
-    return this.cutOff && (this.atCamp || !!this.feederOpen);
+    return this.cutOff && (this.atCamp || !!this.feederOpen || !!this.logOpen);
   }
 
   openBag(suggested: Item | null = null) {
@@ -1704,6 +1830,7 @@ export class Gameplay {
   /** Où accrocher la bulle : la mangeoire ouverte, le ventre du géant, ou null pour la malle. */
   get bagAnchor(): THREE.Vector3 | null {
     const feeder = this.feederOpen && this.shelters.find((s) => s.data === this.feederOpen);
+    if (this.logOpen) return this.splash.copy(this.onGround(logPoint(this.logOpen, 1.4).x, logPoint(this.logOpen, 1.4).z, 0)).clone();
     return feeder ? feeder.at : this.bagAway ? this.hatchMouth : null;
   }
 
@@ -2028,7 +2155,7 @@ export class Gameplay {
     const sheltered = camp.covers(player.position, progress.camp.tent);
     if (!this.bagOpen) {
       this.chestOpen = false;
-      this.feederOpen = null;
+      this.feederOpen = this.logOpen = null;
     }
     camp.update(dt, progress.camp, progress.hatches, this.chestOpen || this.work ? this.nearHatch : null);
     camp.corners.forEach((c, i) => atmosphere.uSail.value[i].copy(c));
@@ -2124,6 +2251,7 @@ export class Gameplay {
     if (i < CHEST) return i < bag.length && !(this.bagAway && inBag(i)) ? { bag, index: i } : null;
     if (i < FEEDER) return this.chestOpen ? { bag: chest, index: i - CHEST } : null;
     if (i < LAMP) return this.feederOpen ? { bag: this.feederOpen.food, index: i - FEEDER, max: FEEDER_STACK, accepts: edible } : null;
+    if (i > LAMP) return this.logOpen?.bag ? { bag: this.logOpen.bag, index: i - TRUNK } : null;
     return this.cutOff ? null : { bag: lantern, index: 0, max: RESERVE, accepts: burns };
   }
 
@@ -2148,6 +2276,9 @@ export class Gameplay {
       if (index >= FEEDER) feeder[from.index] = this.rest(stack, this.bagAway ? palm(bag, stack.item, stack.count) : add(bag, stack.item, stack.count));
       else if (edible(stack.item)) bag[index] = this.rest(stack, stash(feeder, stack.item, stack.count, FEEDER_STACK));
       else return;
+    } else if (this.logOpen?.bag) {
+      if (index > LAMP) this.logOpen.bag[from.index] = this.rest(stack, this.bagAway ? palm(bag, stack.item, stack.count) : add(bag, stack.item, stack.count));
+      else bag[index] = this.rest(stack, stash(this.logOpen.bag, stack.item, stack.count));
     } else if (this.bagAway) {
       if (index === HAND) stow(bag, chest, HAND);
       else if (bag[HAND] && bag[HAND]!.item !== stack.item) this.moveItem(index, HAND);
@@ -2257,7 +2388,7 @@ export class Gameplay {
       const view = this.shelters.find((v) => v.data === s);
       return view ? menuOf(s).map((species) => ({ index, species, at: view.at.clone().setY(view.at.y + 0.98) })) : [];
     });
-    const homes: Home[] = this.shelters.filter((s) => s.data.kind === 'gite').map((s) => ({ at: s.at, turn: s.group.rotation.y }));
+    const homes: Home[] = this.shelters.filter((s) => s.data.kind === 'gite').map((s): Home => ({ at: s.at, turn: s.group.rotation.y })).concat(this.trunks.filter((t) => stageOf(t.data) === 'nid').map((t) => ({ at: t.at, turn: t.data.turn, holes: NOOKS })));
     this.insects.update(dt, time, [...around.flowers, ...around.trees.filter((t) => t.species === 'ambrier').map((t) => ({ ...t, at: t.at.clone().setY(t.at.y + 2.6) }))], threat, progress.eco.insects + (homes.length ? 1 : 0), homes);
     const pond = pondAt(here.x, here.z), close = progress.ponds.includes(pond.id) && Math.hypot(pond.x - here.x, pond.z - here.z) < 30;
     this.pondLife.update(dt, time, close ? pond : null, { frogs: Math.min(4, (progress.eco.frogs ?? 0) / Math.max(1, progress.ponds.length * 0.6)), fish: Math.min(4, (progress.eco.fish ?? 0) / Math.max(1, progress.ponds.length * 0.6)) }, threat);
@@ -2322,6 +2453,7 @@ export class Gameplay {
       return false;
     });
     this.topple(dt);
+    this.dress(dt);
     this.tumble(dt);
     this.zone.update(dt, this.reading || this.player.sitting ? null : this.zoneView, this.pressure);
     this.designate(dt);
@@ -2461,6 +2593,12 @@ export class Gameplay {
     for (const find of this.finds) {
       if (!progress.taken.includes(find.id) && this.freed(find.id)) offer(find.id, find.at, () => this.gatherFind(find), { label: `Ramasser : ${ITEMS[find.item].name.toLowerCase()}`, extra: find.item === 'lentille' ? 0.5 : 0 });
     }
+    this.trunks.forEach(({ data, at }) => {
+      const stage = stageOf(data), key = `tronc-${data.id}`, more = { lift: 0.4, extra: 1, grab: 1.5, handsFree: true };
+      if (stage === 'garni') offer(key, at, () => this.openLog(data), { ...more, cursor: 'malle', label: data.name || 'Tronc creux', note: contentsOf(data.bag!) });
+      else if (stage === 'creux' && held === 'couvercle') offer(key, at, () => this.coverLog(data), { ...more, handsFree: false, label: 'Poser le couvercle' });
+      else offer(key, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label: { frais: 'Tronc couché. Son bois est encore dur', nid: "Les insectes s'y installent, et le creusent peu à peu", creux: data.age > CRUMBLE - 2 ? "Tronc creux. Il commence à s'effriter" : 'Tronc creux. Il ne lui manque qu\'un couvercle' }[stage] });
+    });
     this.shelters.forEach((shelter, i) => {
       const { data, at } = shelter, name = ITEMS[data.kind].name.toLowerCase();
       if (data.kind === 'mangeoire') offer(`abri-${i}`, at, () => this.openFeeder(data), { lift: 0.8, handsFree: true, cursor: 'graine', label: isFed(data) ? 'Ouvrir la mangeoire' : 'Ouvrir la mangeoire vide' });
@@ -2614,19 +2752,13 @@ export class Gameplay {
   private onCrate(index: number) {
     const [x, z] = CLEARING.crates[index];
     const at = new THREE.Vector3(x, this.world.groundAt(x, z), z);
-    const b = new MeshBuilder();
-    b.box(0.8, 0.5, 0.8, '#7a6245', { at: [0, 0.22, 0] });
-    for (const s of [-1, 1]) {
-      b.box(0.1, 0.56, 0.86, '#4b4a48', { at: [s * 0.33, 0.22, 0] });
-      b.box(0.86, 0.08, 0.1, '#5d4933', { at: [0, 0.46, s * 0.3] });
-    }
-    const crate = new THREE.Mesh(b.build(), styledMaterial({ moss: 0.5, grain: 0.22 }));
+    const crate = new THREE.Mesh(buildWreck(index + 1), styledMaterial({ moss: 0.5, grain: 0.22 }));
     crate.position.copy(at);
     crate.rotation.set(0.05, index * 1.9 + 0.4, -0.06);
     crate.castShadow = crate.receiveShadow = true;
     this.group.add(crate);
     this.world.block({ x, z, r: 0.48, top: at.y + 0.5 });
-    return at.setY(at.y + 0.98);
+    return at.setY(at.y + 0.74);
   }
 
   private onGround(x: number, z: number, lift: number) {

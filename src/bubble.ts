@@ -2,13 +2,15 @@ import { paintBubble } from './bubble-art';
 import { personalDrawings } from './drawings';
 import { Game } from './game';
 import { RECIPES, canCraft, hasRoom, needsOf } from './gameplay/crafting';
-import { CHEST, FEEDER, HAND, ITEMS, Item, LAMP, Stack, countOf, FEEDER_STACK } from './gameplay/inventory';
+import { CHEST, FEEDER, HAND, ITEMS, Item, LAMP, Stack, TRUNK, countOf, FEEDER_STACK } from './gameplay/inventory';
+import { LOG_SLOTS } from './gameplay/logs';
 import { RESERVE, foodIn } from './gameplay/progress';
 
 const BOTH = 'Double-clic ou double appui : d\'un coffre à l\'autre.';
 const AWAY = 'La malle dort là-bas. Double-clic ou double appui : du grand coffre à la main, ou l\'inverse.';
 const HELP = 'Glisse un objet pour le ranger, ou hors de la bulle pour le poser au sol.';
 const ONE = matchMedia('(pointer: coarse)').matches ? 'appui long : un par un' : 'clic droit : un seul';
+const TRUNK_HELP = "Les insectes l'ont vidé. Tout y tient, aussi longtemps qu'on veut. Double-clic : de l'autre côté.";
 const LANTERN = `Elle s'y sert toute seule quand sa flamme baisse. Jusqu'à ${RESERVE} graines qui brillent, les diodelles sont les meilleures.`;
 const FEED = 'Chacun vient pour ce qu\'il aime. Mélange les graines et les fruits, et il en viendra de plusieurs sortes.';
 /** Temps d'appui avant de prendre un par un, puis entre deux objets, en secondes. */
@@ -43,6 +45,7 @@ export class Bubble {
   private workshop = false;
   private toggle = document.getElementById('open-atelier')!;
   private painted = '';
+  private label = document.getElementById('trunk-name') as HTMLInputElement;
 
   constructor(private game: Game, private icons: Record<Item, string>) {
     // Les dessins du dossier carnet/ passent devant les croquis automatiques.
@@ -51,13 +54,14 @@ export class Bubble {
       this.drawn = '';
     });
     const grid = document.getElementById('slots')!;
-    const store = document.getElementById('store')!, feeder = document.getElementById('feeder')!, lamp = document.getElementById('lamp')!;
-    for (let i = 0; i <= LAMP; i++) {
+    const store = document.getElementById('store')!, feeder = document.getElementById('feeder')!, lamp = document.getElementById('lamp')!, trunk = document.getElementById('trunk')!;
+    for (let i = 0; i < TRUNK + LOG_SLOTS; i++) {
       const slot = document.createElement('div');
       slot.className = 'slot';
       slot.setAttribute('role', 'option');
       slot.dataset.slot = String(i);
-      if (i === LAMP) lamp.prepend(slot);
+      if (i > LAMP) trunk.append(slot);
+      else if (i === LAMP) lamp.prepend(slot);
       else if (i >= FEEDER) feeder.insertBefore(slot, document.getElementById('feeder-gauge'));
       else (i === HAND ? document.getElementById('hand')! : i < CHEST ? grid : store).append(slot);
       this.slots.push(slot);
@@ -71,6 +75,12 @@ export class Bubble {
     document.getElementById('unbuild')!.addEventListener('click', () => {
       this.close();
       this.game.gameplay.dismantleFeeder();
+    });
+    // Son nom s'écrit à la main. Entrée ou Échap rend le clavier au jeu.
+    this.label.addEventListener('input', () => this.game.gameplay.nameLog(this.label.value));
+    this.label.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.label.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') this.label.blur();
     });
     // Peint d'avance, pour que la première ouverture soit immédiate.
     setTimeout(() => this.repaint(), 500);
@@ -99,11 +109,16 @@ export class Bubble {
         this.away = gameplay.bagAway;
         this.bubble.classList.toggle('with-store', gameplay.chestOpen);
         this.bubble.classList.toggle('with-feeder', !!gameplay.feederOpen);
+        this.bubble.classList.toggle('with-trunk', !!gameplay.logOpen);
+        this.label.value = gameplay.logOpen?.name ?? '';
         this.bubble.classList.toggle('bag-away', this.away);
         if (this.away) this.focus = HAND;
       }
       this.setWorkshop(false);
-      if (!this.opened) this.release();
+      if (!this.opened) {
+        this.release();
+        this.label.blur();
+      }
     }
     if (!this.opened) return;
     this.repaint();
@@ -233,7 +248,7 @@ export class Bubble {
       slot.classList.toggle('lifted', !!whole && taken >= whole.count);
       slot.classList.toggle('focus', shown === i);
       slot.setAttribute('aria-selected', String(shown === i));
-      const place = i === HAND ? 'En main' : i === LAMP ? 'Lanterne' : i >= FEEDER ? `Mangeoire, case ${i - FEEDER + 1}` : i < CHEST ? `Case ${i < HAND ? i + 1 : i}` : `Grand coffre, case ${i - CHEST + 1}`;
+      const place = i > LAMP ? `Tronc creux, case ${i - TRUNK + 1}` : i === HAND ? 'En main' : i === LAMP ? 'Lanterne' : i >= FEEDER ? `Mangeoire, case ${i - FEEDER + 1}` : i < CHEST ? `Case ${i < HAND ? i + 1 : i}` : `Grand coffre, case ${i - CHEST + 1}`;
       slot.setAttribute('aria-label', stack ? `${place} : ${ITEMS[stack.item].name}, ${stack.count}` : `${place} : vide`);
     });
     if (feederOpen) {
@@ -242,11 +257,11 @@ export class Bubble {
       document.getElementById('feeder-text')!.textContent = n ? `${n} sur ${full}` : 'Vide';
     }
     const about = this.carried ? bag[this.carried.from] : this.away && inBag(shown) ? null : bag[shown];
-    const empty = shown === HAND ? 'En main' : shown === LAMP ? 'La lanterne' : shown >= FEEDER ? 'La mangeoire' : shown >= CHEST ? 'Le grand coffre' : 'La malle';
+    const empty = shown === HAND ? 'En main' : shown > LAMP ? 'Le tronc creux' : shown === LAMP ? 'La lanterne' : shown >= FEEDER ? 'La mangeoire' : shown >= CHEST ? 'Le grand coffre' : 'La malle';
     this.name.textContent = about && !(shown === LAMP && !this.carried) ? ITEMS[about.item].name : empty;
     if (about && about.count > 1 && !this.carried) this.name.append(Object.assign(document.createElement('small'), { textContent: ONE }));
     this.text.textContent = shown === LAMP && !this.carried ? LANTERN : about ? ITEMS[about.item].text
-      : shown === HAND ? 'Dépose ici ce que tu veux porter toi-même.' : shown >= FEEDER ? FEED : this.away ? AWAY : chestOpen ? BOTH : HELP;
+      : shown === HAND ? 'Dépose ici ce que tu veux porter toi-même.' : shown > LAMP ? TRUNK_HELP : shown >= FEEDER ? FEED : this.away ? AWAY : chestOpen ? BOTH : HELP;
   }
 
   /** La lanterne : sa flamme, et ce qu'elle deviendra cette nuit. */
@@ -278,8 +293,8 @@ export class Bubble {
   // --- Prendre et poser ---
 
   private at(index: number): Stack | null {
-    const { progress: { bag, chest, lantern }, feederOpen } = this.game.gameplay;
-    return (index < CHEST ? bag[index] : index < FEEDER ? chest[index - CHEST] : index < LAMP ? feederOpen?.food[index - FEEDER] : lantern[0]) ?? null;
+    const { progress: { bag, chest, lantern }, feederOpen, logOpen } = this.game.gameplay;
+    return (index > LAMP ? logOpen?.bag?.[index - TRUNK] : index < CHEST ? bag[index] : index < FEEDER ? chest[index - CHEST] : index < LAMP ? feederOpen?.food[index - FEEDER] : lantern[0]) ?? null;
   }
 
   /** Un appui prend l'objet, le suivant le pose. */

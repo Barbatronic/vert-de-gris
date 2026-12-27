@@ -570,6 +570,14 @@ export function sowAt(eco: Eco, kind: Kind, x: number, z: number, site: Site = O
 }
 
 /** Retire une plante. Le sol, privé d'elle, commencera à pâlir. */
+/** Rend à la terre ce qu'elle avait donné, dans un petit rond. */
+export function enrich(eco: Eco, x: number, z: number, much: number) {
+  for (const [dx, dz] of [[0, 0], [CELL, 0], [-CELL, 0], [0, CELL], [0, -CELL]]) {
+    const k = cellOf(x + dx, z + dz);
+    if (k >= 0) eco.life[k] = Math.min(1, eco.life[k] + much * (dx || dz ? 0.6 : 1));
+  }
+}
+
 export function uproot(eco: Eco, id: number): Plant | null {
   const i = eco.plants.findIndex((p) => p.id === id);
   return i < 0 ? null : eco.plants.splice(i, 1)[0];

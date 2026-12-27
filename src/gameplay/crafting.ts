@@ -8,6 +8,8 @@ export const RECIPES: readonly Recipe[] = [
   { makes: 'pince', needs: { branche: 2, fibre: 1 }, seconds: 6 },
   { makes: 'mangeoire', needs: { branche: 3, fibre: 1 }, seconds: 10 },
   { makes: 'gite', needs: { branche: 2, fibre: 2 }, seconds: 10 },
+  // Le reste du travail, ce sont les insectes qui le font.
+  { makes: 'couvercle', needs: { branche: 4, fibre: 2 }, seconds: 12 },
   { makes: 'toile', needs: { branche: 2, fibre: 6 }, seconds: 16 },
   // Une lentille près du géant : il faut commencer par l'un des deux. L'autre attend loin à l'ouest.
   { makes: 'loupe', needs: { lentille: 1, branche: 1, fibre: 1 }, seconds: 9 },
