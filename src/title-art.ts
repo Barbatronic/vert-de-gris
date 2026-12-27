@@ -1,6 +1,6 @@
 import { createNoise, createRng } from '@shared/rng';
 import { Dot, Sketch } from '@shared/sketch';
-import { INK, size } from './sketchbook';
+import { size } from './sketchbook';
 
 /**
  * Le titre, tel que le personnage le ferait dans son carnet : un croquis au crayon,
@@ -17,26 +17,25 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn: string | null = null, /** Sans son bout de papier, pour le poser sur une page. */ bare = false) {
+export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn: string | null = null) {
   size(canvas, w, h);
-  if (drawn) return void paintDrawn(canvas, w, h, drawn, bare);
+  if (drawn) return void paintDrawn(canvas, w, h, drawn);
   const scale = Math.min(2, devicePixelRatio || 1), layer = () => {
     const c = document.createElement('canvas');
     c.width = Math.ceil(w * scale);
     c.height = Math.ceil(h * scale);
     return c;
   };
-  const sheet = layer(), pencil = layer(), ink = layer(), wash = letters(layer(), w, scale);
-  paintSheet(sheet, w, h, scale);
+  const pencil = layer(), ink = layer(), wash = letters(layer(), w, scale);
   sketch(pencil, w, scale);
   trace(ink, w, scale);
-  canvas.width = sheet.width;
-  canvas.height = sheet.height;
+  const front = layer();
+  canvas.width = front.width;
+  canvas.height = front.height;
 
-  const c = canvas.getContext('2d')!, front = layer(), f = front.getContext('2d')!, drops = seeds(w);
+  const c = canvas.getContext('2d')!, f = front.getContext('2d')!, drops = seeds(w);
   const frame = (t: number) => {
     c.clearRect(0, 0, canvas.width, canvas.height);
-    if (!bare) c.drawImage(sheet, 0, 0);
     // L'aquarelle s'étale goutte après goutte, de gauche à droite.
     if (t > INKED - 0.3) {
       f.globalCompositeOperation = 'source-over';
@@ -55,9 +54,6 @@ export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn
       f.drawImage(wash, 0, 0);
       c.globalCompositeOperation = 'multiply';
       c.drawImage(front, 0, 0);
-      // Rien ne déborde du papier déchiré.
-      c.globalCompositeOperation = 'destination-in';
-      if (!bare) c.drawImage(sheet, 0, 0);
       c.globalCompositeOperation = 'source-over';
     }
     // Le crayon avance en biais, comme une main qui descend.
@@ -87,15 +83,13 @@ export function paintLogo(canvas: HTMLCanvasElement, w: number, h: number, drawn
   requestAnimationFrame(run);
 }
 
-/** Logo fait à la main : posé sur le papier, le blanc de la feuille s'efface. */
-async function paintDrawn(canvas: HTMLCanvasElement, w: number, h: number, file: string, bare: boolean) {
+/** Logo fait à la main : posé sur la page, le blanc de la feuille s'efface. */
+async function paintDrawn(canvas: HTMLCanvasElement, w: number, h: number, file: string) {
   const scale = Math.min(2, devicePixelRatio || 1), image = new Image();
   image.src = file;
   await image.decode();
-  if (bare) {
-    canvas.width = Math.ceil(w * scale);
-    canvas.height = Math.ceil(h * scale);
-  } else paintSheet(canvas, w, h, scale);
+  canvas.width = Math.ceil(w * scale);
+  canvas.height = Math.ceil(h * scale);
   const c = canvas.getContext('2d')!, room = w > 540 ? 160 : 112;
   const k = Math.min((w - 70) / image.width, room / image.height);
   c.setTransform(scale, 0, 0, scale, 0, 0);
@@ -134,14 +128,6 @@ function write(c: CanvasRenderingContext2D, w: number, part: 'vert' | 'gris', me
     c.font = font(l.big);
     c[method]('gris', l.gris + dx, l.base + dy);
   }
-}
-
-function paintSheet(canvas: HTMLCanvasElement, w: number, h: number, scale: number) {
-  const s = new Sketch(canvas, w, h, 44, scale);
-  const scrap = s.box(12, 12, w - 24, h - 24, 20, 5);
-  s.paper(scrap, INK.paper);
-  s.wash(scrap, INK.ochre, 0.5, 0.9);
-  s.finish();
 }
 
 /** Le croquis : des traits de crayon clairs, cherchés, qui dépassent un peu. */

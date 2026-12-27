@@ -67,12 +67,11 @@ export class Ui {
     this.dialogue = new Dialogue(game);
     this.morning = new MorningTag(game.gameplay.progress.day, game.hour);
     // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
-    const logo = (bare: boolean) => void document.fonts.load('700 104px Caveat').finally(() => {
+    this.waking = new Waking(game);
+    if (!game.gameplay.awake) void document.fonts.load('700 104px Caveat').finally(() => {
       const title = $('title');
-      paintLogo($<HTMLCanvasElement>('title-art'), title.offsetWidth, title.offsetHeight, logoFile, bare);
+      paintLogo($<HTMLCanvasElement>('title-art'), title.offsetWidth, title.offsetHeight, logoFile);
     });
-    this.waking = new Waking(game, () => logo(false));
-    logo(!game.gameplay.awake);
     new StartMenu(game, this.pad, this.waking, (data) => this.begin(data));
 
     // Le bouton Pause n'apparaît que quand la souris bouge.

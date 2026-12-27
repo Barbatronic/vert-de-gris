@@ -39,7 +39,7 @@ export class Waking {
   private page: HTMLCanvasElement | null = null;
   private spread = SPREAD;
 
-  constructor(private game: Game, private onAwake: () => void) {
+  constructor(private game: Game) {
     const fresh = game.gameplay.progress.intro === 'reveil', skip = skipping();
     if (game.gameplay.visiting || (skip && !fresh)) return;
     if (!fresh) this.spread = RETURN;
@@ -74,7 +74,6 @@ export class Waking {
     this.game.gameplay.awake = true;
     // Ce qui a été pressé pendant la tache ne le réveille pas.
     this.game.input.flush();
-    this.onAwake();
     document.body.classList.remove('waking', 'inking');
   }
 
