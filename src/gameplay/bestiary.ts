@@ -123,7 +123,7 @@ export const FAUNA = {
     glimpse: "Une forme longue, sous la surface. Elle a tourné sans faire de bruit.",
     want: "Il faudrait rester au bord sans bouger, et attendre qu'elle remonte.",
     name: 'Carpiston',
-    portrait: "Un carpiston. Il avance d'un coup de queue, puis il se laisse glisser. Trois anneaux clairs au milieu du corps. Rien ne fuit.",
+    portrait: "Un carpiston. Il avance d'un coup de queue, puis il se laisse glisser. Trois bandes claires au milieu du corps. Rien ne fuit.",
     role: "Il gobe les insectes à la surface, et parfois il saute pour les avoir. Il faut une mare bien vivante pour le nourrir.",
   },
   gerris: {
@@ -177,7 +177,7 @@ export const FAUNA = {
     glimpse: "Quelque chose de très haut, entre les troncs, dans la brume. J'ai cru que c'était une branche.",
     want: "Il faudrait rester loin, sans bouger. Il ne vient qu'à l'aube, au soir ou dans le brouillard.",
     name: 'Cervo',
-    portrait: "Un cervo. De la mousse sur le dos, et des bois en tube de cuivre où pendent deux vieux écrous. Quand il marche, on entend à peine tinter.",
+    portrait: "Un cervo. Très haut, tout roux, avec deux branches sur la tête qui ne font jamais de feuilles. Il écoute avant de regarder, une oreille de chaque côté.",
     role: "Il ne traverse que les forêts qui vont bien. S'il est revenu, c'est que quelque chose est vraiment réparé.",
   },
 } as const satisfies Record<string, AnimalInfo>;

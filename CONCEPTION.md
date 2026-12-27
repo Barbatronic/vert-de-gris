@@ -207,7 +207,7 @@ Les champignons n'attendent rien de la terre : ils sortent au pied des arbres, m
 
 Quatre bêtes (`forest-life.ts`) : l'écroureuil enterre des écaillons et en oublie ; le hiboulon veille la nuit sur les troncs cassés ; le rouenard suit de loin, s'assoit quand on s'arrête, flaire, bondit dans l'herbe, et finit par dormir en boule près de qui reste assis (`actors/fox.ts`) ; le cervo ne vient que si la forêt a repris, à l'aube, au soir ou dans le brouillard.
 
-Les animaux sont de vrais animaux, sans aucune pièce mécanique (règle d'Adrien). C'est le personnage qui leur trouve des noms de mécanique : il décrit ce qu'il voit avec les mots qu'il connaît. Une seule peau souple (`actors/soft.ts`), grosse tête et pattes courtes, trois couleurs au plus, des yeux sombres avec un éclat. Refaits et validés par Adrien : le rouenard, les quatre oiseaux (`actors/bird.ts`), la grenrouille (`actors/frog.ts`), le hérivis (`actors/hedgehog.ts`), l'écroureuil (`actors/squirrel.ts`). Restent le hiboulon, le cervo et les poissons, qui portent encore du métal.
+Les animaux sont de vrais animaux, sans aucune pièce mécanique (règle d'Adrien). C'est le personnage qui leur trouve des noms de mécanique : il décrit ce qu'il voit avec les mots qu'il connaît. Une seule peau souple (`actors/soft.ts`), grosse tête et pattes courtes, trois couleurs au plus, des yeux sombres avec un éclat. Refaits et validés par Adrien : le rouenard, les quatre oiseaux (`actors/bird.ts`), la grenrouille (`actors/frog.ts`), le hérivis (`actors/hedgehog.ts`), l'écroureuil (`actors/squirrel.ts`). Le hiboulon (`actors/owl.ts`), le cervo, un cerf tout simple (`actors/stag.ts`), et le carpiston (`actors/fish.ts`) ont suivi.
 
 ## Rejoindre un géant
 
