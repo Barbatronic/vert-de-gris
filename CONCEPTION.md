@@ -232,3 +232,5 @@ Une noria, les pieds dans la mare (idée d'Adrien). Ses godets s'ouvrent vers l'
 Une butte est un petit volcan, la plante au creux (idée d'Adrien). Sèche : rien d'autre que la plante, un peu jaune, qui pousse très lentement. Arrosée (pluie, rigole, arroseur) : la terre fonce, un peu d'eau reste au pied de la plante, son vert est plus vif et elle pousse cinq fois plus vite. Aucune herbe ne pousse sur une butte ni contre elle. Pas d'icône ; en la pointant, on lit si ça pousse vite ou lentement.
 
 À voir ensuite (demandé par Adrien le 27 décembre) : stabilité et fluidité avant les quatre biomes. Trois questions : installer quelque chose sur le PC du joueur pour accélérer le rendu ? Toute la carte est-elle chargée en continu ? Que peut-on ne charger ou n'animer qu'autour du joueur ?
+
+Rendu ++ (idée d'Adrien, en option) : mêmes modèles et même jeu, mais des textures peintes pixel par pixel, des feuillages découpés, et une lumière moderne (rayons, ombres des creux). Réglé dans les options, éteint au départ. Dans les deux rendus, une large fenêtre s'ouvre dans les arbres qui cachent le personnage.
