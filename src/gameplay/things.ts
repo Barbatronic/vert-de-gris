@@ -1,3 +1,6 @@
+import { layLid } from '../world/log';
+import { horn } from '../actors/soft';
+import { TWINE, lash, leaf, strand } from './lashing';
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -62,7 +65,7 @@ export function createItem(item: Item): THREE.Mesh {
   return mesh;
 }
 
-const BARK = '#7a5c40', TWINE = '#c9ab6b', WOOD = '#9a7650';
+const BARK = '#7a5c40', WOOD = '#9a7650';
 
 /** Matériaux et objets fabriqués : du bois noué, rien de lisse. */
 function buildTool(b: MeshBuilder, item: Item) {
@@ -108,15 +111,41 @@ function buildTool(b: MeshBuilder, item: Item) {
       b.cylinder(0.026, 0.026, 0.22, 6, '#6b5232', { at: [0.18, 0, 0], rot: [Math.PI / 2, 0, 0] }).box(0.05, 0.27, 0.05, '#4b4a48', { at: [0.18, 0.11, 0.1] });
       break;
     case 'loupe':
-      b.add(new THREE.TorusGeometry(0.15, 0.03, 6, 14), WOOD, { at: [0, 0.17, 0] }).ball(0.14, '#a9cfd4', { at: [0, 0.17, 0], scale: [1, 1, 0.24] });
-      b.cylinder(0.024, 0.03, 0.34, 5, BARK, { at: [0, -0.16, 0] });
-      knot(0, 0, 0, 0.034);
+      // Une branche fourchue dont on a refermé les bras autour d'un œil de machine.
+      horn(b, [[0.02, -0.35, 0], [-0.012, -0.2, 0.01], [0.014, -0.08, 0], [0, 0.01, 0]], 0.033, 0.03, BARK, 8, 6);
+      horn(b, [[0, 0, 0], [-0.1, 0.045, 0.012], [-0.172, 0.16, 0], [-0.13, 0.285, -0.012], [-0.02, 0.345, 0.012], [0.085, 0.372, 0.034]], 0.03, 0.013, BARK, 16, 6);
+      horn(b, [[0, 0, 0], [0.115, 0.055, -0.012], [0.17, 0.18, 0.006], [0.118, 0.295, 0.004], [0.02, 0.338, -0.012], [-0.075, 0.392, -0.03]], 0.027, 0.012, '#8a6a48', 16, 6);
+      horn(b, [[-0.008, -0.17, 0], [0.05, -0.12, 0.015], [0.062, -0.07, 0.02]], 0.016, 0.009, BARK, 4, 5);
+      horn(b, [[0.165, 0.2, 0], [0.215, 0.235, 0.01], [0.225, 0.28, 0.005]], 0.012, 0.006, '#8a6a48', 4, 4);
+      b.ball(0.138, '#a9cfd4', { at: [0, 0.18, 0], scale: [1, 1, 0.22] }, 2).add(new THREE.TorusGeometry(0.139, 0.011, 5, 16), '#6b4a34', { at: [0, 0.18, 0] });
+      // Ce qui tient l'œil dans sa fourche : de la filasse, et rien d'autre.
+      lash(b, [0, -0.012, 0], [0, 1, 0], 0.041, 5);
+      lash(b, [0.004, 0.341, 0], [1, 0.1, 0], 0.031, 4, 0.009);
+      lash(b, [-0.163, 0.165, 0], [-0.05, 1, 0], 0.033, 3, 0.009);
+      lash(b, [0.152, 0.235, 0.004], [-0.4, 1, 0], 0.03, 3, 0.009);
+      strand(b, [[0.03, -0.03, 0.03], [0.07, -0.08, 0.045], [0.06, -0.14, 0.04]]);
+      strand(b, [[0.01, 0.35, 0.03], [0.04, 0.3, 0.045], [0.03, 0.27, 0.05]], 0.006);
+      leaf(b, [0.222, 0.27, 0.005], [-0.5, 0.9, 0], 0.075);
       break;
-    case 'longuevue':
-      b.cylinder(0.055, 0.055, 0.3, 8, WOOD, { at: [0, -0.13, 0] }).cylinder(0.075, 0.075, 0.28, 8, BARK, { at: [0, 0.14, 0] }).cylinder(0.092, 0.092, 0.06, 8, '#5b5752', { at: [0, 0.29, 0] });
-      b.cylinder(0.07, 0.07, 0.02, 8, '#a9cfd4', { at: [0, 0.325, 0] });
-      knot(0, 0.02, 0, 0.078);
-      knot(0, -0.24, 0, 0.058);
+    case 'longuevue': {
+      // Un fagot creux roulé dans de l'écorce, plus large devant, ficelé à trois endroits.
+      b.add(new THREE.CylinderGeometry(0.062, 0.044, 0.52, 9, 1, true), '#3a2c1f', { at: [0, 0.0, 0] });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2, low = -0.285 + ((i * 5) % 7) * 0.008, top = 0.262 + ((i * 3) % 5) * 0.013, turn = 0.16;
+        const at = (r: number, y: number, t: number): [number, number, number] => [Math.cos(a + t) * r, y, Math.sin(a + t) * r];
+        horn(b, [at(0.05, low, 0), at(0.056, -0.09, turn * 0.4), at(0.066, 0.1, turn * 0.7), at(0.076, top, turn)], 0.02, 0.025, [BARK, '#8a6a48', WOOD, '#6b4f37'][(i * 3) % 4], 7, 5);
+      }
+      // L'œil est serré dans une badine courbée.
+      b.add(new THREE.TorusGeometry(0.082, 0.017, 5, 13), '#6b4f37', { at: [0, 0.287, 0], rot: [Math.PI / 2 + 0.06, 0, 0] }).cylinder(0.07, 0.07, 0.022, 12, '#a9cfd4', { at: [0, 0.296, 0] });
+      horn(b, [[0.075, 0.285, 0.03], [0.12, 0.3, 0.05], [0.15, 0.335, 0.045]], 0.013, 0.006, '#6b4f37', 4, 4);
+      for (const [y, r, turns] of [[-0.225, 0.075, 5], [-0.01, 0.084, 4], [0.215, 0.099, 5]] as const) lash(b, [0, y, 0], [0.03, 1, 0.02], r, turns, 0.012);
+      strand(b, [[0.07, -0.01, 0.05], [0.12, -0.05, 0.06], [0.11, -0.12, 0.065]]);
+      horn(b, [[-0.06, 0.09, 0.03], [-0.115, 0.13, 0.045], [-0.13, 0.17, 0.04]], 0.012, 0.007, BARK, 4, 4);
+      leaf(b, [-0.13, 0.165, 0.04], [-0.7, -0.8, 0], 0.07);
+      break;
+    }
+    case 'couvercle':
+      b.group({ at: [0, 0.02, 0], rot: [1.15, 0, 0], scale: 0.78 }, () => layLid(b));
       break;
     case 'toile':
       b.cylinder(0.11, 0.11, 0.46, 8, '#e2cda0', { rot: [0, 0, Math.PI / 2] });
