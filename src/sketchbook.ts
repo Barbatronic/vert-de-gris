@@ -57,22 +57,41 @@ export function paintKit() {
   });
 }
 
-/** Page à spirale des options. */
-export function paintPage(canvas: HTMLCanvasElement, w: number, h: number) {
+/** Hauteur de la spirale, au-dessus de la page. */
+const COIL = 46;
+
+/** Carnet à spirale des menus : la spirale est en haut. `turn` reçoit une page nue, celle qu'on voit tourner. */
+export function paintPad(canvas: HTMLCanvasElement, turn: HTMLCanvasElement, w: number, h: number) {
+  const sheet = (s: Sketch, x: number, y: number, right: number, bottom: number) => {
+    const shape = s.line([[x, y], [right, y - 1], [right + 1, bottom], [x - 1, bottom + 1], [x, y]], 1.6);
+    s.paper(shape, INK.paper);
+    s.wash(shape, INK.ochre, 0.45, 0.9);
+    s.stroke(shape, { width: 1.5, passes: 2, loose: 1.2 });
+  };
   size(canvas, w, h);
   // Grande surface : une échelle de 1 suffit et reste rapide.
   const s = new Sketch(canvas, w, h, 31, 1);
-  const sheet: Dot[] = s.line([[34, 10], [w + 12, 6], [w + 12, h - 6], [30, h - 10], [34, 10]], 3.2);
-  s.paper(sheet, INK.paper);
-  s.wash(sheet, INK.ochre, 0.5, 0.9);
-  s.wash(s.circle(w - 40, 60, 74, 18), INK.sky, 0.45, 0.5);
-  s.wash(s.circle(100, h - 70, 84, 20), INK.sage, 0.42, 0.5);
-  s.stroke(s.line([[w, 16], [42, 18], [40, h - 18], [w, h - 15]], 2), { width: 1.7, passes: 3, loose: 1.8 });
-  for (let y = 34; y < h - 24; y += 29) {
-    s.wash(s.circle(49, y, 4.6, 0.6), '#6d5c42', 0.9);
-    s.stroke(s.line([[49, y], [34, y - 7], [18, y - 2], [20, y + 6], [47, y + 3]], 0.7), { width: 1.9, passes: 2 });
+  // La couverture dépasse, puis quelques pages déjà un peu de travers.
+  const cover = s.box(3, COIL - 24, w - 6, h - COIL + 18, 12, 1.4);
+  s.paper(cover, '#8c5233');
+  s.stroke(cover, { closed: true, width: 1.6, passes: 2 });
+  sheet(s, 13, COIL - 14, w - 9, h - 14);
+  sheet(s, 11, COIL - 16, w - 13, h - 18);
+  s.wash(s.circle(w - 78, h - 86, 48, 10), INK.sky, 0.42, 0.5);
+  s.wash(s.circle(80, COIL + 58, 50, 10), INK.sage, 0.38, 0.5);
+  // Des anneaux doubles, chacun dans son trou.
+  const count = Math.round((w - 60) / 27), step = (w - 60) / count;
+  for (let i = 0; i <= count; i++) {
+    const x = 30 + i * step;
+    s.wash(s.circle(x, COIL, 4.6, 0.6), '#5a4a34', 0.95);
+    for (const d of [-2.2, 2.2]) s.stroke(s.line([[x + d, COIL], [x + d - 5, COIL - 15], [x + d - 3, COIL - 33], [x + d + 3, COIL - 34], [x + d + 5, COIL - 24]], 0.6), { width: 1.8, passes: 2 });
   }
   s.finish();
+
+  size(turn, w, h);
+  const page = new Sketch(turn, w, h, 33, 1);
+  sheet(page, 11, COIL - 16, w - 13, h - 18);
+  page.finish();
 }
 
 export function size(canvas: HTMLCanvasElement, w: number, h: number) {

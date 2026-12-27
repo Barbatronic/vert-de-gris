@@ -196,7 +196,10 @@ export class Input {
       this.look.zoom += deadzone(pad.axes[3] ?? 0) * 1.2 * dt;
       for (const b of ['jump', 'act', 'bag', 'menu', 'book', 'sit'] as const) {
         const down = PAD[b].some((i) => pad.buttons[i]?.pressed);
-        if (down && !this.padDown.has(b)) this.pressed.add(b);
+        if (down && !this.padDown.has(b)) {
+          this.pressed.add(b);
+          this.usingPad = true;
+        }
         if (down) this.padDown.add(b);
         else this.padDown.delete(b);
       }

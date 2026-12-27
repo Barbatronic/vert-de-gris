@@ -59,3 +59,12 @@ export const saves = new SaveStore<GameData>({
     settings: { quality: globalThis.matchMedia?.('(pointer: coarse)').matches ? 'legere' : 'normale', sound: true, timeFlows: true, sky: 'auto' },
   }),
 });
+
+/** Donne la partie en fichier, dessins compris. */
+export async function download(data: GameData, images: string[]) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([saves.exportText(data, await pictures.pack(images))], { type: 'application/json' }));
+  link.download = 'vert-de-gris-sauvegarde.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}

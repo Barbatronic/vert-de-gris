@@ -8,6 +8,7 @@ import type { Log } from './logs';
 import { Bag, CHEST_SLOTS, FEEDER_SLOTS, HAND, Item, Placeable, Stack, add, countOf, enlarge, gather, newBag, palm, shift, split, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
 import { AWAY_HAVEN, HABITS, HAVEN, oldForest, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
+import { LEVELS, Level } from './level';
 import { ANIMALS, type Animal } from './bestiary';
 import type { Link, Survey, Topic } from './field-notes';
 import { GIANTS, PYLONS, Giant, toRill } from '../world/clearing';
@@ -44,6 +45,8 @@ export interface Bed {
 export type Knowledge = 0 | 1;
 
 export interface Progress {
+  /** Façon de vivre la partie. Les parties d'avant le choix sont des aventures. */
+  level?: Level;
   bag: Bag;
   /** Objets posés au sol par le joueur. */
   dropped: (Stack & { x: number; z: number })[];
@@ -261,9 +264,12 @@ export function dig(p: Progress, x: number, z: number): Soil {
 /** La prairie tient-elle assez bien pour s'occuper d'autre chose ? */
 export const readyForMachines = (p: Progress) => p.eco.birds >= 1 && livingArea(p.eco) > 500;
 
+/** Ce que la pluie et le vent font aux rouages, selon la façon de jouer. */
+const harshness = (p: Progress) => LEVELS[p.level ?? 'aventure'].harsh;
+
 /** La pluie rouille, l'abri et le temps sec dérouillent. */
 export function weather(p: Progress, dt: number, rain: number, sheltered: boolean) {
-  if (rain > 0.15 && !sheltered) p.rust = clamp(p.rust + (dt / 95) * rain);
+  if (rain > 0.15 && !sheltered) p.rust = clamp(p.rust + (dt / 95) * rain * harshness(p));
   else p.rust = clamp(p.rust - dt / (sheltered ? 60 : 130));
 }
 
@@ -274,7 +280,7 @@ const SEIZE_SECONDS = 8, CLEAN_SECONDS = 5;
 export function gritty(p: Progress, dt: number, dry: number, harsh = 1) {
   if (dry <= 0.3) p.grit = clamp(p.grit - dt / CLEAN_SECONDS);
   else {
-    p.grit = clamp(p.grit + (dt / SEIZE_SECONDS) * dry * harsh);
+    p.grit = clamp(p.grit + (dt / SEIZE_SECONDS) * dry * harsh * harshness(p));
     if (p.grit >= 1) p.rust = clamp(p.rust + dt / 25);
   }
 }

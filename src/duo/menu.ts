@@ -4,15 +4,13 @@ import { Hosting } from './stroll';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** « Jouer à deux », dans la pause : donner son code, ou entrer celui d'un ami. */
+/** « Jouer à deux », dans le carnet des menus : donner son code, ou entrer celui d'un ami. */
 export class DuoMenu {
   private host: Hosting | null = null;
   private text = $('duo-text');
   private usual = this.text.textContent!;
 
   constructor(private game: Game) {
-    const panel = $('duo'), toggle = $('pause-duo');
-    toggle.onclick = () => toggle.setAttribute('aria-expanded', String(!(panel.hidden = !panel.hidden)));
     $('duo-open').onclick = () => void this.open();
     $('duo-copy').onclick = () => void this.copy();
     $('duo-end').onclick = () => this.close();

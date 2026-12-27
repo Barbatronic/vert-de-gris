@@ -6,7 +6,7 @@ Une terre stérile, un géant endormi, une petite malle-lanterne, et une seule f
 
 ![Vert-de-gris](public/partage.jpg)
 
-> **Version alpha.** Le jeu change souvent, et une mise à jour peut abîmer une partie. Pense à l'exporter (Options → Sauvegarde). Les retours sont bienvenus dans les [tickets](https://github.com/Barbatronic/vert-de-gris/issues).
+> **Version alpha.** Le jeu change souvent, et une mise à jour peut abîmer une partie. Pense à l'exporter (Pause → Options → Ma partie). Les retours sont bienvenus dans les [tickets](https://github.com/Barbatronic/vert-de-gris/issues).
 
 ## Lancer le projet
 

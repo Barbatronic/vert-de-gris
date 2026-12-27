@@ -10,17 +10,19 @@ import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
 import { journal } from './journal';
 import { DuoMenu } from './duo/menu';
+import { Pad } from './pad';
+import { StartMenu } from './start-menu';
 import { MorningTag } from './morning';
-import { Waking } from './waking';
+import { Waking, skipStart } from './waking';
 import { Dialogue } from './dialogue';
 import { picturesOf } from './gameplay/intro';
 import { Notebook } from './notebook';
 import { Game } from './game';
-import { paintKit, paintPage } from './sketchbook';
+import { paintKit } from './sketchbook';
 import { paintLogo } from './title-art';
 import { logoFile } from './drawings';
 import { SKIES, SkyChoice } from './render/weather';
-import { GameData, QUALITIES, QualityName, pictures, saves } from './settings';
+import { GameData, QUALITIES, QualityName, download, pictures, saves } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -29,12 +31,11 @@ export class Ui {
   private mends = new Map<string, HTMLElement>();
   /** Le jeu est-il figé ? */
   readonly pause: Pause;
-  private menu = $<HTMLDialogElement>('menu');
+  private pad = new Pad();
   private hour = $<HTMLInputElement>('hour');
   private status = $('status');
   private key = $('key');
   private idle = 0;
-  private painted = '';
   private bubble: Bubble;
   private notebook: Notebook;
   private desk: DrawingDesk;
@@ -52,10 +53,10 @@ export class Ui {
   private debug: Debug;
   private scope: Scope;
   private tip = $('tip');
-  private still = 0;
+  private poised = 0;
   private aim = { x: 0, y: 0, label: '' };
 
-  constructor(private game: Game, private restart: (data: GameData) => void) {
+  constructor(private game: Game, private reload: (data: GameData) => void) {
     const { settings } = game.data;
     paintKit();
     this.bubble = new Bubble(game, game.icons);
@@ -72,8 +73,9 @@ export class Ui {
     });
     this.waking = new Waking(game, () => logo(false));
     logo(!game.gameplay.awake);
+    new StartMenu(game, this.pad, this.waking, (data) => this.begin(data));
 
-    // Le bouton Options n'apparaît que quand la souris bouge.
+    // Le bouton Pause n'apparaît que quand la souris bouge.
     const reveal = () => {
       document.body.classList.add('pointer');
       clearTimeout(this.idle);
@@ -81,13 +83,9 @@ export class Ui {
     };
     addEventListener('pointermove', reveal);
     addEventListener('pointerdown', reveal);
-    addEventListener('resize', () => this.menu.open && this.paintMenu());
-    this.pause = new Pause(game, () => this.toggle());
-    $('open-menu').onclick = () => this.toggle();
-    $('close-menu').onclick = () => this.toggle();
-    this.menu.addEventListener('click', (e) => {
-      if (e.target === this.menu) this.menu.close();
-    });
+    this.pause = new Pause(game, this.pad);
+    // La partie est enregistrée, puis le jeu se rouvre à l'écran de départ.
+    $('pause-leave').onclick = () => this.reload(game.snapshot());
 
     $('seat-paint').onclick = (e) => {
       (e.currentTarget as HTMLElement).blur();
@@ -218,13 +216,9 @@ export class Ui {
         this.say('Copie refusée par le navigateur.');
       }
     };
-    $('download').onclick = async () => {
-      const data = game.snapshot(), files = await pictures.pack(picturesOf(data.progress));
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([saves.exportText(data, files)], { type: 'application/json' }));
-      link.download = 'vert-de-gris-sauvegarde.json';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    $('download').onclick = () => {
+      const data = game.snapshot();
+      void download(data, picturesOf(data.progress));
     };
     // Une page intégrée dans un autre site n'a pas le droit de lancer un téléchargement.
     $('download').hidden = window.self !== window.top;
@@ -255,7 +249,6 @@ export class Ui {
     $('open-lab').onclick = () => this.openLab();
     new DuoMenu(game);
     if (location.hash === '#reglages' && !game.gameplay.visiting) this.openLab();
-    $('reset').onclick = () => this.restart(saves.defaults());
   }
 
   private showFriend() {
@@ -269,22 +262,33 @@ export class Ui {
   }
 
   get paused() {
-    return this.menu.open || this.lab.isOpen;
+    return (this.pause.on && this.pad.deep) || this.lab.isOpen;
   }
 
-  toggle() {
-    if (this.menu.open) this.menu.close();
-    else {
-      this.menu.showModal();
-      this.paintMenu();
-    }
+  /** Rien ne bouge : en pause, ou à l'écran de départ. */
+  get still() {
+    return this.pause.on || this.waking.waiting;
   }
 
-  private paintMenu() {
-    const { offsetWidth: w, offsetHeight: h } = this.menu;
-    if (`${w}x${h}` === this.painted) return;
-    this.painted = `${w}x${h}`;
-    paintPage($<HTMLCanvasElement>('menu-art'), w, h);
+  /** Une image d'arrêt : on n'écoute plus que le carnet. */
+  rest(dt: number) {
+    const { input } = this.game;
+    input.poll(dt);
+    if (!this.lab.isOpen) this.pad.listen(input);
+    input.flush();
+    if (this.pad.at === 'monde') this.showHour();
+  }
+
+  /** Recharge le jeu. Depuis la partie, on y revient tout droit. */
+  private restart(data: GameData) {
+    if (this.game.gameplay.awake) skipStart();
+    this.reload(data);
+  }
+
+  /** Recharge le jeu sur une partie neuve, qui commence aussitôt. */
+  private begin(data: GameData) {
+    skipStart();
+    this.reload(data);
   }
 
   update(dt: number) {
@@ -298,8 +302,8 @@ export class Ui {
     this.scope.update();
     this.showTip(dt);
     this.showSeat(dt);
-    if (this.game.input.take('options')) this.toggle();
-    if (this.game.input.take('pause') || (this.game.input.take('menu') && !this.menu.open)) this.pause.toggle();
+    if (this.game.input.take('options')) this.pause.set(true, 'options');
+    if (this.game.input.take('pause') || this.game.input.take('menu')) this.pause.set(true);
     this.waking.update(dt);
     this.morning.update(dt, this.game.gameplay.progress.day, this.game.hour, !this.paused && !this.game.gameplay.reading && !this.game.gameplay.scope);
     const { intro } = this.game.gameplay.progress;
@@ -324,8 +328,6 @@ export class Ui {
       this.key.style.left = `${hint.x * 100}%`;
       this.key.style.top = `${hint.y * 100}%`;
     }
-    if (this.menu.open && document.activeElement !== this.hour) this.hour.value = String(this.game.hour);
-    this.showHour();
   }
 
   /** « Tu as de quoi le réparer » : les pièces dessinées dans une bulle, au-dessus de la machine. */
@@ -402,14 +404,14 @@ export class Ui {
   }
 
   private openLab() {
-    this.menu.close();
+    this.pause.set(false);
     const { gameplay } = this.game;
     this.lab.open({
       rules: gameplay.progress.rules,
       skip: (days) => gameplay.skip(days),
       restart: (rules) => {
         const data = saves.defaults();
-        this.restart({ ...data, seed: this.game.data.seed, settings: this.game.data.settings, progress: { ...data.progress, rules } });
+        this.begin({ ...data, seed: this.game.data.seed, settings: this.game.data.settings, progress: { ...data.progress, level: gameplay.progress.level, rules } });
       },
     });
   }
@@ -431,10 +433,10 @@ export class Ui {
   private showTip(dt: number) {
     const { pointer } = this.game.input, label = this.game.label;
     const x = pointer.x * innerWidth, y = pointer.y * innerHeight;
-    if (label !== this.aim.label || (!this.tip.classList.contains('on') && Math.hypot(x - this.aim.x, y - this.aim.y) > 3)) this.still = 0;
+    if (label !== this.aim.label || (!this.tip.classList.contains('on') && Math.hypot(x - this.aim.x, y - this.aim.y) > 3)) this.poised = 0;
     this.aim = { x, y, label };
-    this.still += dt;
-    const on = !!label && pointer.over && this.still > 0.4;
+    this.poised += dt;
+    const on = !!label && pointer.over && this.poised > 0.4;
     this.tip.classList.toggle('on', on);
     if (!on) return;
     this.tip.textContent = label;
@@ -448,6 +450,7 @@ export class Ui {
   }
 
   private showHour() {
+    if (document.activeElement !== this.hour) this.hour.value = String(this.game.hour);
     const h = Math.floor(this.game.hour), m = Math.floor((this.game.hour % 1) * 60);
     $('hour-text').textContent = `${h} h ${String(m).padStart(2, '0')}`;
   }

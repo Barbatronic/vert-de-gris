@@ -64,7 +64,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Arbres : environ cinq branches chacun. Le feuillage s'éclaircit à chaque prise ; nu, l'arbre finit par mourir debout. Les arbres morts donnent aussi du bois, une seule fois. Leur dernière branche prise, ils tombent, et le tronc reste au sol (idée d'Adrien, voir « Tronc creux »).
 - Souris et doigt : un appui court marche ou regarde, un appui maintenu prélève, sème ou pose.
 - Pause : P, Échap ou le bouton en haut à droite (Start à la manette). Plus rien ne bouge ni ne s'entend, l'image pâlit comme un vieux papier. Quitter l'onglet met aussi en pause. `pause.ts`.
-- Labo de réglage (Options, ou adresse terminée par #reglages) : curseurs, joueurs types, courbes et carte, avec le même code que le jeu.
+- Labo de réglage (Options, Le monde, ou adresse terminée par #reglages) : curseurs, joueurs types, courbes et carte, avec le même code que le jeu.
 - Ronce-voile : elle pique et renverse, sauf entre 11 h et 14 h ou avec une pince. Elle supporte une terre pauvre et nourrit les oiseaux.
 - Le géant sert de maison. Son ventre cache un grand coffre de 24 cases (mousse à arracher), ouvert avec la malle quand on est à son pied. Une voile d'ombrage en triangle, fabriquée, se tend entre son épaule, le pylône et un piquet. Au camp, l'atelier se sert aussi dans le grand coffre.
 - Rouille : la pluie raidit le personnage et le compagnon. Léger ralentissement, accrocs, grincements ; ça sèche vite sous la voile, lentement au sec. Le compagnon en parle et se tache ; le personnage, lui, note des excuses.
@@ -87,7 +87,8 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - L'état du biome se lit dans la lumière plutôt que dans une jauge.
 - Le carnet appartient au personnage : machines, plantes et souvenirs s'y dessinent peu à peu.
 - Personnage : jamais faim, mieux au soleil, reconnu par certaines machines.
-- Difficultés : Balade (rien perdu), Aventure (une partie), Survie (tout à récupérer sur place).
+- Difficultés : Balade (rien perdu), Aventure (une partie), Survie (tout à récupérer sur place). On choisit en commençant une partie ; réglages dans `src/gameplay/level.ts`, à ajuster avec les testeurs. Balade : lanterne qui passe la nuit, rien ne rouille, sol plus patient. Aventure : le jeu d'origine. Survie : lanterne plus faible, vent sec et pluie plus durs, aucune graine portée par le vent.
+- Les menus sont un carnet à spirale, spirale en haut (idée d'Adrien) : une page courte par sujet, et des boutons qui tournent la page, comme dans Minecraft. Le même carnet sert à l'écran de départ (Continuer, Nouvelle partie, Rejoindre un ami, Options) et à la pause. `src/pad.ts`, `src/start-menu.ts`.
 
 - **Dangereux mais nécessaires** (idée d'Adrien) : les biomes lointains abritent une faune et une flore dangereuses pour le joueur, mais indispensables au cycle naturel. Il faut composer avec elles, pas les éliminer.
 - **S'asseoir pour observer** (idée d'Adrien) : l'état du biome et sa chaîne alimentaire ne s'affichent jamais directement. Il faut s'asseoir, regarder, prendre des notes, et revenir vérifier.

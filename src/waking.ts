@@ -7,29 +7,57 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const INK = '#1d1914';
 /** Durée de la tache, en secondes ; la scène apparaît un peu après l'encre. */
 const SPREAD = 4.2, BEHIND = 0.17;
+/** On retrouve sa partie plus vite qu'on ne se réveille la première fois. */
+const RETURN = 1.8;
+/** Retenu le temps d'un rechargement : la suite commence sans repasser par l'écran de départ. */
+const NEXT = 'regain/suite';
+export const skipStart = () => {
+  try {
+    sessionStorage.setItem(NEXT, '1');
+  } catch {
+    // Stockage refusé : on repassera par l'écran de départ, sans rien perdre.
+  }
+};
+const skipping = () => {
+  try {
+    const next = sessionStorage.getItem(NEXT);
+    sessionStorage.removeItem(NEXT);
+    return !!next;
+  } catch {
+    return false;
+  }
+};
 
 interface Drop { a: number; far: number; r: number; at: number; seed: number }
 
-/** Écran de départ : une page, puis une tache d'encre qui s'étale et laisse voir la scène en son cœur. */
+/** Écran de départ : le carnet des menus sur une page, puis une tache d'encre qui s'étale et laisse voir la scène en son cœur. */
 export class Waking {
   private canvas = $<HTMLCanvasElement>('wake-ink');
   private c = this.canvas.getContext('2d')!;
   private time = -1;
   private drops: Drop[] = [];
   private page: HTMLCanvasElement | null = null;
+  private spread = SPREAD;
 
   constructor(private game: Game, private onAwake: () => void) {
-    if (game.gameplay.progress.intro !== 'reveil') return;
+    const fresh = game.gameplay.progress.intro === 'reveil', skip = skipping();
+    if (game.gameplay.visiting || (skip && !fresh)) return;
+    if (!fresh) this.spread = RETURN;
     game.gameplay.awake = false;
     document.body.classList.add('waking');
     // Éclaboussures : la plupart près du bord, quelques-unes loin.
     for (let i = 0; i < 26; i++) this.drops.push({ a: Math.random() * 6.283, far: 0.16 + Math.random() ** 1.6 * 0.6, r: 0.006 + Math.random() ** 3 * 0.045, at: 0.03 + Math.random() * 0.3, seed: Math.random() * 9 });
-    $('wake-up').addEventListener('click', () => this.start());
     addEventListener('resize', () => this.time < 0 && this.paint(0));
     this.paint(0);
+    if (skip) this.start();
   }
 
-  private start() {
+  /** Le carnet est ouvert et rien n'a commencé : le monde attend. */
+  get waiting() {
+    return !this.game.gameplay.awake && this.time < 0;
+  }
+
+  start() {
     if (this.time >= 0) return;
     this.time = 0;
     this.game.audio.start();
@@ -39,14 +67,10 @@ export class Waking {
 
   update(dt: number) {
     if (this.game.gameplay.awake) return;
-    const { input } = this.game;
-    if (this.time < 0) {
-      if (input.take('act') || input.take('jump')) this.start();
-      return;
-    }
+    if (this.time < 0) return;
     this.time += dt;
-    this.paint(this.time / SPREAD);
-    if (this.time < SPREAD) return;
+    this.paint(this.time / this.spread);
+    if (this.time < this.spread) return;
     this.game.gameplay.awake = true;
     // Ce qui a été pressé pendant la tache ne le réveille pas.
     this.game.input.flush();
