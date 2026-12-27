@@ -55,7 +55,7 @@ const onCloth = (p: Posture): Posture => {
   return { ...p, hands: [a, b] };
 };
 
-const HOLD = [16, 38], SHIFT = 1.5, LATE = 0.35;
+const HOLD = [50, 100], SHIFT = 2.6, LATE = 0.8;
 const ease = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 
 /** Il garde une pose un moment, puis en change, une main après l'autre. */
@@ -114,4 +114,19 @@ export class Fidget {
       now.press[i] = from.press[i] + (to.press[i] - from.press[i]) * t;
     }
   }
+}
+
+/** Le réveil, en secondes depuis le premier clic : la tête se relève, il s'étire, il regarde autour de lui, puis il se lève. */
+export const RISING = { head: 1.9, end: 8.6 };
+const between = (a: number, b: number, t: number) => ease((t - a) / (b - a));
+/** Bras levés, de 0 à 1. */
+export const stretchAt = (t: number) => between(1.8, 3.4, t) * (1 - between(4.1, 5.3, t));
+/** Où va son regard, vers +x : d'un côté, puis vers la malle qui l'attend. */
+export const peerAt = (t: number) => 0.8 * between(5, 5.9, t) - 1.3 * between(6.5, 7.6, t);
+
+const VIA = [v(-0.66, 0.72, 0.22), v(0.66, 0.72, 0.22)], HIGH = [v(-0.42, 1.18, 0.02), v(0.42, 1.18, 0.02)];
+/** La main part du genou, passe au large, et monte : jamais à travers la capuche. */
+export function raise(hand: THREE.Vector3, i: 0 | 1, k: number): THREE.Vector3 {
+  const u = 1 - k, a = VIA[i], b = HIGH[i];
+  return hand.set(u * u * hand.x + 2 * u * k * a.x + k * k * b.x, u * u * hand.y + 2 * u * k * a.y + k * k * b.y, u * u * hand.z + 2 * u * k * a.z + k * k * b.z);
 }
