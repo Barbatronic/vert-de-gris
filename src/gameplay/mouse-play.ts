@@ -72,7 +72,7 @@ export class MousePlay {
 
   update(dt: number, input: Input) {
     const { pointer } = input;
-    if (this.gameplay.reading || !this.gameplay.awake || this.gameplay.scope) {
+    if (this.gameplay.reading || !this.gameplay.awake || this.gameplay.rising !== null || this.gameplay.scope) {
       this.hover = null;
       input.take('click');
       input.take('hold');
@@ -113,7 +113,7 @@ export class MousePlay {
 
   /** Sa page, sur ses genoux : on y prend le crayon. */
   private page(x: number, y: number): Hover {
-    if (!this.gameplay.pencilFree && !this.gameplay.drawn) return null;
+    if (!this.gameplay.pencilFree && !this.gameplay.finished) return null;
     this.player.pageAt(this.probe).project(this.camera);
     const d = Math.hypot((this.probe.x * 0.5 + 0.5 - x) * this.camera.aspect, 0.5 - this.probe.y * 0.5 - y);
     return d < 0.13 * this.reach ? { kind: 'page' } : null;
@@ -136,7 +136,7 @@ export class MousePlay {
     if (hover?.kind === 'giant') return 'oeil';
     if (hover?.kind === 'companion') return 'malle';
     if (hover?.kind === 'self') return 'assis';
-    if (hover?.kind === 'page') return this.gameplay.drawn ? 'oeil' : 'crayon';
+    if (hover?.kind === 'page') return this.gameplay.finished ? 'oeil' : 'crayon';
     if (hover?.kind === 'target') return hover.target.cursor;
     if (this.soil === null) return 'marche';
     return this.soil !== 'ok' ? 'non' : gameplay.sowing ? 'graine' : gameplay.digging ? 'houe' : 'poser';

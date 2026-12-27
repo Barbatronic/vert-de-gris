@@ -328,7 +328,7 @@ export class Ui {
     this.seatState = state;
     this.calm = stirred ? 0 : this.calm + dt;
     // Son dessin est fini : les choix restent là, sans hâte.
-    const { drawn } = gameplay, on = ((state === 'rencontre' && gameplay.pencilFree) || state === 'regarde' || state === 'fini' || state === 'repose' || drawn) && !gameplay.reading && !gameplay.glancing && (this.calm < 5 || drawn);
+    const { drawn } = gameplay, on = ((state === 'rencontre' && gameplay.pencilFree) || state === 'regarde' || state === 'fini' || state === 'repose' || drawn) && !gameplay.reading && !gameplay.glancing && gameplay.rising === null && (this.calm < 5 || gameplay.finished);
     this.seat.classList.toggle('on', on);
     this.seat.inert = !on;
     this.seat.classList.toggle('done', state === 'fini');
@@ -336,15 +336,15 @@ export class Ui {
     const craft = state === 'regarde' && !this.choosing && !gameplay.frozen;
     $('seat-bag').hidden = !craft && !(drawn && gameplay.pencilFree);
     this.seat.querySelector('#seat-bag span')!.textContent = drawn ? 'Dessiner moi-même' : 'Bricoler';
-    $('seat-paint').hidden = state !== 'rencontre' && !craft;
+    $('seat-paint').hidden = state !== 'rencontre' && state !== 'fini' && !craft;
     $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || !gameplay.home || gameplay.asleep || this.choosing;
     $('seat-rest').hidden = state !== 'regarde' || !gameplay.home || gameplay.frozen;
     $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
     for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;
     $('seat-rise').hidden = this.choosing;
     $('rest-turn').textContent = this.untilTurn().label;
-    this.seat.querySelector('#seat-paint span')!.textContent = drawn ? 'Regarder la page' : state === 'rencontre' ? 'Dessiner moi-même' : { libre: 'Dessiner ce que je vois', refaire: 'Repeindre la page du jour', plein: 'Carnet plein : arracher une page' }[gameplay.paper];
-    this.seat.querySelector('#seat-rise span')!.textContent = state === 'fini' ? 'Se relever et voir la page' : state === 'repose' ? "S'arrêter là" : 'Se relever';
+    this.seat.querySelector('#seat-paint span')!.textContent = gameplay.finished ? 'Observer la page' : state === 'rencontre' ? 'Dessiner moi-même' : { libre: 'Dessiner ce que je vois', refaire: 'Repeindre la page du jour', plein: 'Carnet plein : arracher une page' }[gameplay.paper];
+    this.seat.querySelector('#seat-rise span')!.textContent = state === 'repose' ? "S'arrêter là" : 'Se relever';
     const keys = this.seat.querySelectorAll('kbd');
     keys[0].textContent = input.usingPad ? 'X' : 'E';
     keys[1].textContent = input.usingPad ? 'Y' : 'I';

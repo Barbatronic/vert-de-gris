@@ -7,6 +7,7 @@ import { RetroPipeline } from '@shared/retro-pipeline';
 import { hashSeed } from '@shared/rng';
 import { Companion } from './actors/companion';
 import { Player } from './actors/player';
+import { RISING } from './actors/postures';
 import { Audio } from './audio';
 import { paintScene } from '@shared/sketch';
 import type { Animal } from './gameplay/bestiary';
@@ -152,6 +153,9 @@ export class Game {
     Object.assign(look, { turn: 0, tilt: 0, zoom: 0, rise: 0 });
   }
 
+  /** Secondes avant le prochain signe de la malle, tant qu'il dort. */
+  private patience = 6;
+
   /** Une partie commence assis dans la main du géant, la malle au pied. */
   private wakeInPalm() {
     const { palm } = this.world.sleeper, { player } = this;
@@ -171,6 +175,43 @@ export class Game {
     player.pool = 0.2;
     player.fidget.settle('sol', true);
     player.drowse = 1;
+    this.gameplay.rising = -1;
+    this.audio.asleep = true;
+  }
+
+  /**
+   * Il dort jusqu'au premier geste du joueur. Alors la musique commence : il relève la tête, s'étire,
+   * regarde autour de lui, puis se lève. En attendant, des feuilles, et la malle qui sautille.
+   */
+  private stir(dt: number) {
+    const { gameplay, input, audio, companion } = this;
+    if (gameplay.rising === null || !gameplay.awake) return;
+    // La partie a repris ailleurs : il est déjà debout.
+    if (!this.player.sitting) {
+      gameplay.rising = null;
+      audio.asleep = false;
+      return;
+    }
+    if (gameplay.rising < 0) {
+      if (((this.patience -= dt) <= 0)) {
+        this.patience = 7 + Math.random() * 3;
+        audio.leaves();
+        companion.call();
+      }
+      const asked = (['click', 'hold', 'aside', 'act', 'jump', 'sit', 'bag', 'book'] as const).filter((b) => input.take(b)).length > 0;
+      if (!asked && Math.hypot(input.move.x, input.move.y) < 0.3) return;
+      gameplay.rising = 0;
+      audio.greet();
+      return;
+    }
+    for (const b of ['act', 'jump', 'sit', 'bag', 'book'] as const) input.take(b);
+    const before = gameplay.rising;
+    gameplay.rising += dt;
+    // Quand son regard arrive sur elle.
+    if (before < 7.3 && gameplay.rising >= 7.3) companion.call();
+    if (gameplay.rising < RISING.end) return;
+    gameplay.rising = null;
+    gameplay.sit();
   }
 
   /** Mesure le temps des images, et allège le rendu si la machine peine. */
@@ -241,13 +282,15 @@ export class Game {
     const sin = Math.sin(orbit.turn), cos = Math.cos(orbit.turn);
     const { x, y } = input.move;
     // Malle ouverte : les commandes servent à ranger, le personnage attend.
-    const { scope } = this.gameplay, sorting = this.gameplay.reading || !this.gameplay.awake || !!scope;
+    const { scope } = this.gameplay, sorting = this.gameplay.reading || !this.gameplay.awake || this.gameplay.rising !== null || !!scope;
+    this.stir(dt);
     this.mouse.update(dt, input);
     const { hover, walk } = this.mouse;
     this.gameplay.hovered = this.mouse.pursued ?? (hover?.kind === 'target' ? hover.target.at : null);
-    this.canvas.style.cursor = cursorOf(input.pointer.turning ? 'tourner' : this.mouse.cursor);
+    this.canvas.style.cursor = cursorOf(input.pointer.turning ? 'tourner' : this.gameplay.rising === -1 ? 'main' : this.mouse.cursor);
     const clicked = this.mouse.active;
-    player.asleep = !this.gameplay.awake;
+    player.asleep = this.gameplay.rising === -1;
+    player.rising = player.asleep ? null : this.gameplay.rising;
     player.update(dt, this.time, sorting ? { x: 0, z: 0, run: false, jump: false, jumpHeld: false } : clicked ? {
       x: walk.x, z: walk.z, run: walk.run || input.isHeld('run'), jump: walk.jump || input.take('jump'), jumpHeld: true,
     } : {
@@ -473,14 +516,14 @@ export class Game {
     const view = orbit.turn + Math.PI, gaze = posing ? this.pose : view;
     if (sitting) {
       player.lookTo(gaze);
-      // Sur un banc, la malle reste à côté du siège, sans tourner avec la vue.
-      const side = player.perch ? player.heading : gaze;
+      // La malle reste où elle s'est installée, tournée comme lui au moment de s'asseoir : la vue peut tourner, pas elle.
+      const side = player.seatTurn;
       this.lift = clamp(this.lift + input.look.tilt, posing ? -0.9 : -0.35, 0.5);
-      // Le coffre s'installe à ta gauche, et regarde avec toi.
-const across = 1.25, ahead = posing ? -0.25 : 0.55;
+      // Elle s'installe à sa gauche.
+      const across = 1.25, ahead = posing ? -0.25 : 0.55;
       // Au réveil, elle attend dans la clairière, à côté des doigts du géant et non au travers.
       if (this.gameplay.progress.intro === 'reveil') companion.seatSpot = { ...this.world.sleeper.beside, look: Math.atan2(player.position.x - companion.position.x, player.position.z - companion.position.z) };
-      else companion.seatSpot = { x: player.position.x + Math.cos(side) * across + Math.sin(side) * ahead, z: player.position.z - Math.sin(side) * across + Math.cos(side) * ahead, look: gaze };
+      else companion.seatSpot = { x: player.position.x + Math.cos(side) * across + Math.sin(side) * ahead, z: player.position.z - Math.sin(side) * across + Math.cos(side) * ahead, look: side };
     } else {
       companion.seatSpot = null;
       if (this.rest < 0.05) {

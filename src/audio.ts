@@ -32,6 +32,10 @@ export class Audio {
   private weight?: GainNode;
   private grit?: AudioBuffer;
 
+  /** Il dort encore : le monde se tait, sauf quelques feuilles. */
+  asleep = false;
+  private hush = 1;
+
   private halted = false;
   /** Pause : tout se tait d'un coup, et reprend où on en était. */
   halt(yes: boolean) {
@@ -123,17 +127,19 @@ export class Audio {
       this.music.volume = this.tune;
       this.music.update(dt, this.calm && sky.rain < 0.8, this.enabled);
     }
-    this.wind!.gain.value = this.level.wind;
-    this.crickets!.gain.value = this.level.crickets;
-    this.rain!.gain.value = sky.rain * 0.075;
-    this.hum!.gain.value = this.level.hum;
+    // Au réveil, le vent et l'eau reviennent peu à peu.
+    this.hush = damp(this.hush, this.asleep ? 0 : 1, this.asleep ? 40 : 0.45, dt);
+    this.wind!.gain.value = this.level.wind * this.hush;
+    this.crickets!.gain.value = this.level.crickets * this.hush;
+    this.rain!.gain.value = sky.rain * 0.075 * this.hush;
+    this.hum!.gain.value = this.level.hum * this.hush;
     this.roll!.gain.value = damp(this.roll!.gain.value, this.wheel * 0.16, 9, dt);
     this.rollTone!.frequency.value = 200 + this.wheel * 420;
     this.rollBeat!.frequency.value = 3 + this.wheel * 11;
-    this.brook!.gain.value = damp(this.brook!.gain.value, this.stream * 0.085, 2, dt);
+    this.brook!.gain.value = damp(this.brook!.gain.value, this.stream * 0.085 * this.hush, 2, dt);
     if (time > this.nextBird) {
       this.nextBird = time + 2.5 + Math.random() * 7;
-      if (night < 0.4 && sky.rain < 0.1) this.bird();
+      if (night < 0.4 && sky.rain < 0.1 && this.hush > 0.6) this.bird();
     }
   }
 
@@ -287,6 +293,33 @@ export class Audio {
       source.connect(new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 2300 + Math.random() * 2200, Q: 0.6 })).connect(envelope);
       source.start(start, Math.random() * 0.5, length + 0.05);
     }
+  }
+
+  /** Un souffle dans les feuilles : il monte, frissonne, et s'éteint. */
+  leaves() {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
+    const at = this.ctx.currentTime + 0.15, long = 2.6 + Math.random() * 0.8;
+    const source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, loop: true, playbackRate: 0.9 });
+    const tone = new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 2300, Q: 0.5 }), swell = gain(this.ctx, 0, this.master);
+    tone.frequency.linearRampToValueAtTime(3100, at + long * 0.4);
+    tone.frequency.linearRampToValueAtTime(1900, at + long);
+    swell.gain.setValueAtTime(0, at);
+    swell.gain.linearRampToValueAtTime(0.03, at + long * 0.4);
+    swell.gain.linearRampToValueAtTime(0, at + long);
+    source.connect(tone).connect(swell);
+    source.start(at);
+    source.stop(at + long + 0.05);
+    // Feuille contre feuille, sans ordre.
+    for (let i = 0; i < 16; i++) {
+      const t = Math.random();
+      this.brush(0.3 + t * (long - 0.7), 0.05 + Math.random() * 0.09, 'bandpass', 2400 + Math.random() * 2600, 0.055 * Math.sin((0.12 + t * 0.8) * Math.PI));
+    }
+  }
+
+  /** Premier geste du joueur : le monde se remet à bruire, et la musique commence. */
+  greet() {
+    this.asleep = false;
+    if (this.enabled && this.tune > 0) this.music?.begin();
   }
 
   /** Bois taillé et noué. */

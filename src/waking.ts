@@ -33,6 +33,7 @@ export class Waking {
     if (this.time >= 0) return;
     this.time = 0;
     this.game.audio.start();
+    this.game.audio.leaves();
     document.body.classList.add('inking');
   }
 
@@ -47,6 +48,8 @@ export class Waking {
     this.paint(this.time / SPREAD);
     if (this.time < SPREAD) return;
     this.game.gameplay.awake = true;
+    // Ce qui a été pressé pendant la tache ne le réveille pas.
+    this.game.input.flush();
     this.onAwake();
     document.body.classList.remove('waking', 'inking');
   }

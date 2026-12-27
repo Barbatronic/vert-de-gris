@@ -92,7 +92,7 @@ export interface Desk { subject?: Subject; /** Dessin demandé par le géant. */
 interface Sitting {
   kind: Subject; asked: boolean; heading: number; phase: 'regarde' | 'dessine' | 'bureau' | 'fini' | 'lit'; time: number;
   /** Déjà dans le carnet, et déjà lu ? */
-  known?: boolean; seen?: boolean;
+  known?: boolean;
   /** Bête dessinée, et le verre qui sert à la vérifier. */
   creature?: Creature; tool?: Look['tool'];
   /** Coup d'œil en cours, en secondes, et combien il en a déjà donné. */
@@ -171,6 +171,8 @@ export class Gameplay {
   desk: Desk | null = null;
   /** Faux tant que l'écran de départ couvre la scène. */
   awake = true;
+  /** Au tout début, il dort encore dans la paume (-1), puis s'éveille : secondes écoulées. Null une fois levé. */
+  rising: number | null = null;
   /** Le géant s'est réveillé à son tour. */
   private roused = false;
   private alone = 0;
@@ -186,6 +188,7 @@ export class Gameplay {
   private restLeft = 0;
   private painting: { url: string; image: Blob; hour: number; sky: string } | null = null;
   private pageReady = false;
+  private pageSeen = false;
   /** Temps passé à peindre ; null tant qu'il regarde seulement. */
   private brushwork: number | null = null;
   private finds: { id: string; item: Item; mesh: THREE.Object3D; at: THREE.Vector3 }[] = [];
@@ -430,7 +433,7 @@ export class Gameplay {
 
   /** Laisse le temps de regarder autour de soi, puis le géant remue à son tour. */
   private rouse(dt: number) {
-    if (this.roused || !this.awake || this.progress.intro !== 'reveil') return;
+    if (this.roused || !this.awake || this.rising !== null || this.progress.intro !== 'reveil') return;
     this.alone += dt;
     if (!this.player.sitting) this.upright += dt;
     if (this.upright < 6 && this.alone < 30) return;
@@ -599,7 +602,7 @@ export class Gameplay {
   private showPage(kind: Subject) {
     if (this.session) {
       const { pencil, color } = this.plates(kind);
-      Object.assign(this.session, { phase: 'fini', seen: true });
+      Object.assign(this.session, { phase: 'fini' });
       this.player.showSketch(pencil, color, 1, 1);
     }
     this.audio.page();
@@ -708,10 +711,8 @@ export class Gameplay {
     } else if (s.phase === 'lit' && !this.reading) this.rise();
   }
 
-  /** Il range son carnet et se relève. La page se découvre alors, si on ne l'a pas encore lue. */
+  /** Il range son carnet et se relève. */
   private rise() {
-    const s = this.session;
-    if (s?.known && !s.seen && s.phase === 'fini') this.showPage(s.kind);
     this.scope = null;
     this.session = null;
     this.study = null;
@@ -731,9 +732,17 @@ export class Gameplay {
     return this.session?.phase === 'fini';
   }
 
-  /** Lit la page de ce qu'il vient de dessiner. */
+  /** Une page finie est sur ses genoux, plante, bête ou paysage : on peut l'observer sans se lever. */
+  get finished(): boolean {
+    return this.drawn || this.seated === 'fini';
+  }
+
+  /** Observe la page qu'il vient de finir. Refermée, on le retrouve assis où il était. */
   readPage() {
-    if (this.session && this.drawn && !this.reading) this.showPage(this.session.kind);
+    if (this.reading || !this.finished) return;
+    if (this.session) return this.showPage(this.session.kind);
+    this.openNotebook({ section: 'clairiere', ...(this.pageSeen ? {} : { fresh: 'paysage' as const }) });
+    this.pageSeen = true;
   }
 
   /** Prend le crayon : la page s'ouvre, blanche. */
@@ -783,7 +792,7 @@ export class Gameplay {
     if (this.session) return this.drawn ? this.readPage() : this.takePencil();
     if (this.frozen && this.player.sitting) return this.sit();
     if (this.seated === 'regarde') return this.paint();
-    if (this.seated === 'fini') return this.sit();
+    if (this.seated === 'fini') return this.readPage();
     if (this.player.busy || !this.player.grounded) return;
     if (this.target) this.perform(this.target);
     else if (this.placeable || this.sowing || this.digging) this.placeAhead();
@@ -894,7 +903,8 @@ export class Gameplay {
 
   /** Sort le carnet : à partir de là, le personnage ne bouge plus. */
   paint() {
-    if (this.session) return this.drawn ? this.readPage() : this.takePencil();
+    if (this.session && !this.drawn) return this.takePencil();
+    if (this.finished) return this.readPage();
     if (this.seated !== 'regarde' || this.sat < 0.6 || this.frozen) return;
     // Plus une page blanche : il faut d'abord en sacrifier une.
     if (this.paper === 'plein') return this.openNotebook({ section: 'clairiere', full: true });
@@ -904,13 +914,8 @@ export class Gameplay {
 
   private watch(dt: number, time: number) {
     if (!this.player.sitting) {
-      if (this.pageReady) {
-        // La page se découvre en se relevant : rien n'interrompt la contemplation.
-        this.pageReady = false;
-        this.openNotebook({ section: 'clairiere', fresh: 'paysage' });
-      } else if ((this.brushwork ?? 0) > 3) {
-        this.advise('assis');
-      }
+      if (!this.pageReady && (this.brushwork ?? 0) > 3) this.advise('assis');
+      this.pageReady = false;
       this.sat = 0;
       this.brushwork = null;
       this.painting = null;
@@ -956,6 +961,7 @@ export class Gameplay {
     keepPage(progress.album, { id, day: progress.day, hour, sky, notes });
     void pictures.put(id, image);
     this.pageReady = true;
+    this.pageSeen = false;
     this.audio.pick(1);
   }
 
