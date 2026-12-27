@@ -39,6 +39,20 @@ export function eye(b: MeshBuilder, spark: MeshBuilder, side: number, r: number,
   spark.ball(r * 0.27, '#fff6e2', { at: [r * (side > 0 ? 0.5 : 0.16), r * 0.58, r * 0.5] }, 1);
 }
 
+/** Bois, corne ou branche : un tube qui s'affine jusqu'au bout. */
+export function horn(b: MeshBuilder, points: [number, number, number][], thick: number, thin: number, color: string, steps = 8, sides = 5) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), g = new THREE.TubeGeometry(curve, steps, 1, sides), at = g.attributes.position;
+  for (let i = 0; i <= steps; i++) {
+    const c = curve.getPointAt(i / steps), r = thick + (thin - thick) * (i / steps);
+    for (let k = 0; k <= sides; k++) {
+      const n = i * (sides + 1) + k;
+      at.setXYZ(n, c.x + (at.getX(n) - c.x) * r, c.y + (at.getY(n) - c.y) * r, c.z + (at.getZ(n) - c.z) * r);
+    }
+  }
+  g.computeVertexNormals();
+  b.add(g, color);
+}
+
 /** Petit œil rond tourné vers le côté : l'éclat reste collé à la bille, vu de partout. */
 export function bead(dark: MeshBuilder, spark: MeshBuilder, side: number, r: number, out: number, [x, y, z]: [number, number, number]) {
   dark.ball(r, '#1f1612', { at: [side * x, y, z], scale: [0.85, 1.12, 0.6], rot: [0, side * out, 0] }, 2);

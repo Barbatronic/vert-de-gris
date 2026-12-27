@@ -3,25 +3,14 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { damp, dampAngle } from '@shared/math';
 import { ATMOSPHERE_GLSL, atmosphere, styledMaterial } from '../render/atmosphere';
 import { CLEARING, Pond } from '../world/clearing';
+import { FishBody } from '../actors/fish';
 import { FrogBody } from '../actors/frog';
 import type { Animal } from './bestiary';
 import type { Creature, Threat } from './fauna';
 
 export const createFrog = () => new FrogBody(styledMaterial({ grain: 0.08 }));
 
-export function createFish(): { group: THREE.Group; tail: THREE.Object3D } {
-  const group = new THREE.Group(), m = styledMaterial({ grain: 0.12 });
-  const b = new MeshBuilder().ball(0.12, '#c98a3a', { scale: [0.55, 0.8, 1.9] }).ball(0.1, '#e7cf9a', { at: [0, -0.035, 0.03], scale: [0.5, 0.6, 1.7] });
-  // Le piston : trois anneaux de métal clair au milieu du corps.
-  for (let i = 0; i < 3; i++) b.box(0.135 - i * 0.012, 0.2 - i * 0.02, 0.026, '#8d9aa0', { at: [0, 0, -0.03 - i * 0.05] });
-  b.box(0.012, 0.09, 0.14, '#a0562c', { at: [0, 0.12, -0.02], rot: [-0.25, 0, 0] });
-  for (const s of [-1, 1]) b.box(0.014, 0.024, 0.024, '#17130e', { at: [s * 0.05, 0.025, 0.16] }).box(0.09, 0.01, 0.06, '#a0562c', { at: [s * 0.09, -0.04, 0.05], rot: [0, 0, s * 0.5] });
-  const tail = new THREE.Group();
-  tail.position.z = -0.2;
-  tail.add(new THREE.Mesh(new MeshBuilder().box(0.012, 0.17, 0.12, '#a0562c', { at: [0, 0, -0.06] }).build(), m));
-  group.add(new THREE.Mesh(b.build(), m), tail);
-  return { group, tail };
-}
+export const createFish = () => new FishBody(styledMaterial({ grain: 0.07 }));
 
 export function createSkater(): THREE.Group {
   const b = new MeshBuilder().ball(0.03, '#3b4046', { scale: [0.7, 0.6, 2.6] }).box(0.02, 0.012, 0.09, '#a9b7bd', { at: [0, 0.018, -0.01] });
@@ -44,7 +33,7 @@ const DISC = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
 
 interface Swimmer extends Creature { group: THREE.Group; target: THREE.Vector3; rest: number; seed: number; shown: number; leap: number; from: THREE.Vector3 }
 interface Frog extends Swimmer { body: FrogBody; tongue: THREE.Mesh; lick: number; at: THREE.Vector3; hidden: number }
-interface Fish extends Swimmer { tail: THREE.Object3D; shade: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }
+interface Fish extends Swimmer { body: FishBody; shade: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }
 
 /**
  * La vie d'une mare, une fois l'eau revenue. Une seule mare est animée à la fois : la plus proche.
@@ -78,10 +67,10 @@ export class PondLife {
       this.frogs.push({ ...base('grenouille', i, group), body, tongue, lick: 0, at: new THREE.Vector3(), hidden: 0 });
     }
     for (let i = 0; i < 4; i++) {
-      const { group, tail } = createFish(), shade = new THREE.Mesh(DISC, surface(false));
+      const body = createFish(), { group } = body, shade = new THREE.Mesh(DISC, surface(false));
       shade.renderOrder = 2;
       this.group.add(shade);
-      this.fish.push({ ...base('poisson', i, group), tail, shade });
+      this.fish.push({ ...base('poisson', i, group), body, shade });
     }
     for (let i = 0; i < 4; i++) this.skaters.push(base('gerris', i, createSkater()));
     for (let i = 0; i < 6; i++) {
@@ -211,7 +200,8 @@ export class PondLife {
         f.position.lerpVectors(f.from, f.target, f.leap);
         f.group.position.y = CLEARING.waterY - 0.25 + Math.sin(f.leap * Math.PI) * 1.15;
         f.group.rotation.x = Math.cos(f.leap * Math.PI) * -1.05;
-        f.tail.rotation.y = Math.sin(time * 30) * 0.5;
+        // Il se cambre en l'air, et bat encore de la queue.
+        f.body.pose(dt, 0.75, Math.sin(f.leap * Math.PI), 26);
         if (f.leap >= 1) {
           this.onSplash(f.target, false);
           this.ripple(f.target, 1.3);
