@@ -371,6 +371,11 @@ export class Player {
     this.aiming = seconds;
   }
 
+  /** Assis, il lève sa longue-vue un instant. */
+  peek(seconds: number) {
+    this.aiming = seconds;
+  }
+
   /** Piqué : repoussé en arrière. */
   recoil(from: THREE.Vector3) {
     const away = this.position.clone().sub(from).setY(0).normalize();
@@ -574,7 +579,7 @@ export class Player {
     this.poseSeated(time, seat);
     this.poseSpyglass();
     this.notebook.visible = draws > 0.05 || this.easel > 0.05;
-    if (this.held) this.held.visible = (draws < 0.05 || this.heldItem === 'loupe') && seat < 0.05;
+    if (this.held) this.held.visible = ((draws < 0.05 || this.heldItem === 'loupe') && seat < 0.05) || (this.heldItem === 'longuevue' && this.aim > 0.15);
 
     this.torso.updateMatrix();
     this.head.updateMatrix();
@@ -599,7 +604,7 @@ export class Player {
       this.notebook.position.set(0.12, -0.3, 0.02);
       this.notebook.rotation.set(1.25, 0, 0);
     }
-    this.brush.visible = resting && out > 0.6 && this.page.visible && this.painted < 1 && !this.idleBrush;
+    this.brush.visible = resting && out > 0.6 && this.page.visible && this.painted < 1 && !this.idleBrush && this.aim < 0.1;
     if (!resting) return;
     this.notebook.position.set(-0.04, lerp(0.3, 0.66, out), 0.5);
     this.notebook.rotation.set(-0.9, 0.08, 0, 'YXZ');

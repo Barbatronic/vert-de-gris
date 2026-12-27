@@ -135,6 +135,12 @@ export class Ui {
       game.clicks = settings.clicks = document.body.dataset.clicks = split.value as Clicks;
     };
 
+    for (const [id, key] of [['flip-x', 'flipX'], ['flip-y', 'flipY']] as const) {
+      const flip = $<HTMLInputElement>(id);
+      flip.checked = !!settings[key];
+      flip.onchange = () => (settings[key] = flip.checked);
+    }
+
     const adapt = $<HTMLInputElement>('adapt');
     adapt.checked = settings.adapt !== false;
     adapt.onchange = () => (settings.adapt = adapt.checked);
@@ -321,20 +327,23 @@ export class Ui {
     this.pointed = { x, y };
     this.seatState = state;
     this.calm = stirred ? 0 : this.calm + dt;
-    const on = ((state === 'rencontre' && gameplay.pencilFree) || state === 'regarde' || state === 'fini' || state === 'repose') && !gameplay.reading && this.calm < 5;
+    // Son dessin est fini : les choix restent là, sans hâte.
+    const { drawn } = gameplay, on = ((state === 'rencontre' && gameplay.pencilFree) || state === 'regarde' || state === 'fini' || state === 'repose' || drawn) && !gameplay.reading && !gameplay.glancing && (this.calm < 5 || drawn);
     this.seat.classList.toggle('on', on);
     this.seat.inert = !on;
     this.seat.classList.toggle('done', state === 'fini');
     if (state !== 'regarde') this.choosing = false;
-    $('seat-bag').hidden = state !== 'regarde' || this.choosing || gameplay.frozen;
-    $('seat-paint').hidden = state !== 'rencontre' && $('seat-bag').hidden;
+    const craft = state === 'regarde' && !this.choosing && !gameplay.frozen;
+    $('seat-bag').hidden = !craft && !(drawn && gameplay.pencilFree);
+    this.seat.querySelector('#seat-bag span')!.textContent = drawn ? 'Dessiner moi-même' : 'Bricoler';
+    $('seat-paint').hidden = state !== 'rencontre' && !craft;
     $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || !gameplay.home || gameplay.asleep || this.choosing;
     $('seat-rest').hidden = state !== 'regarde' || !gameplay.home || gameplay.frozen;
     $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
     for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;
     $('seat-rise').hidden = this.choosing;
     $('rest-turn').textContent = this.untilTurn().label;
-    this.seat.querySelector('#seat-paint span')!.textContent = state === 'rencontre' ? 'Prendre le crayon' : { libre: 'Dessiner ce que je vois', refaire: 'Repeindre la page du jour', plein: 'Carnet plein : arracher une page' }[gameplay.paper];
+    this.seat.querySelector('#seat-paint span')!.textContent = drawn ? 'Regarder la page' : state === 'rencontre' ? 'Dessiner moi-même' : { libre: 'Dessiner ce que je vois', refaire: 'Repeindre la page du jour', plein: 'Carnet plein : arracher une page' }[gameplay.paper];
     this.seat.querySelector('#seat-rise span')!.textContent = state === 'fini' ? 'Se relever et voir la page' : state === 'repose' ? "S'arrêter là" : 'Se relever';
     const keys = this.seat.querySelectorAll('kbd');
     keys[0].textContent = input.usingPad ? 'X' : 'E';
@@ -392,7 +401,7 @@ export class Ui {
     this.tip.textContent = label;
     const half = this.tip.offsetWidth / 2 + 8;
     this.tip.style.left = `${Math.max(half, Math.min(innerWidth - half, x))}px`;
-    this.tip.style.top = `${Math.max(54, y - 14)}px`;
+    this.tip.style.top = `${Math.max(this.tip.offsetHeight + 8, y - 14)}px`;
   }
 
   say(text: string) {

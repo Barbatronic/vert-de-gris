@@ -1,22 +1,16 @@
 import * as THREE from 'three';
-import { MeshBuilder } from '@shared/mesh-builder';
 import { damp, dampAngle } from '@shared/math';
 import { ATMOSPHERE_GLSL, atmosphere, styledMaterial } from '../render/atmosphere';
 import { CLEARING, Pond } from '../world/clearing';
 import { FishBody } from '../actors/fish';
 import { FrogBody } from '../actors/frog';
+import { createSkater } from '../actors/insect';
 import type { Animal } from './bestiary';
 import type { Creature, Threat } from './fauna';
 
 export const createFrog = () => new FrogBody(styledMaterial({ grain: 0.08 }));
 
 export const createFish = () => new FishBody(styledMaterial({ grain: 0.07 }));
-
-export function createSkater(): THREE.Group {
-  const b = new MeshBuilder().ball(0.03, '#3b4046', { scale: [0.7, 0.6, 2.6] }).box(0.02, 0.012, 0.09, '#a9b7bd', { at: [0, 0.018, -0.01] });
-  for (const s of [-1, 1]) for (const [z, far] of [[0.05, 0.12], [0, 0.2], [-0.05, 0.17]]) b.tube([[0, 0, z], [s * far * 0.5, 0.055, z * 2.2], [s * far, -0.03, z * 3.4]], 0.005, '#2a2d31', 3, 3);
-  return new THREE.Group().add(new THREE.Mesh(b.build(), styledMaterial({ grain: 0.05 })));
-}
 
 /** Ombre d'un poisson ou rond dans l'eau, posés juste sur la surface. */
 const surface = (ring: boolean) => new THREE.ShaderMaterial({

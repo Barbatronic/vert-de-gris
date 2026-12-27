@@ -118,9 +118,9 @@ export class Companion {
     mesh(cage, this.lantern).castShadow = false;
     // Un fil sous la lanterne, avec une perle par graine de côté.
     const seed = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.25, 0.6), fog: false });
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const bead = new THREE.Mesh(new THREE.IcosahedronGeometry(0.027, 1), seed);
-      bead.position.y = -0.345 - i * 0.062;
+      bead.position.y = -0.34 - i * 0.056;
       bead.visible = false;
       this.beads.push(bead);
       this.lantern.add(bead);

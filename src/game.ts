@@ -65,7 +65,8 @@ export class Game {
   private posing = false;
   private pose = 0;
   /** De combien la vue plonge vers la page, par radian tourné. */
-  private dip = 0.32;
+  /** Ce qu'il lui reste à baisser les yeux, pour que la page soit dans l'image. */
+  private dip = 0;
   private nudge = 0;
   private around = 0;
   private stepBack = 0;
@@ -86,7 +87,7 @@ export class Game {
   private swing = 0;
   private eye = new THREE.Vector3();
   private gazeAt = new THREE.Vector3();
-  private animals = new Map<Animal, string>();
+  private animals = new Map<Animal, ReturnType<typeof drawAnimal>>();
   private veiled = new THREE.Vector3();
   private plates = new Map<Species | Tree, ReturnType<typeof drawPlant>>();
   private orbit = { turn: 0.12, zoom: 0.45, zoomTo: 0.45, /** Inclinaison choisie par le joueur, en plus de celle du zoom. */ rise: 0, riseTo: 0, focus: new THREE.Vector3() };
@@ -111,7 +112,7 @@ export class Game {
     this.player = new Player(this.world);
     this.companion = new Companion(this.world);
     this.gameplay = new Gameplay(this.world, this.player, this.companion, this.audio, structuredClone(data.progress), quality.height / 480);
-    this.gameplay.plates = (kind) => this.drawPlant(kind);
+    this.gameplay.plates = (kind) => (isAnimal(kind) ? this.plateOf(kind) : this.drawPlant(kind));
     this.scene.add(this.world.group, this.player.group, this.player.track.mesh, this.companion.group, this.gameplay.group);
     this.mouse = new MousePlay(this.world, this.player, this.companion, this.gameplay, this.camera);
     this.clicks = data.settings.clicks ?? (data.settings.split ? 'deux' : 'un');
@@ -142,9 +143,11 @@ export class Game {
     const fine = scope.tool === 'loupe' ? 1 : lerp(0.75, 0.12, scope.zoom);
     if (!this.gameplay.reading) {
       scope.zoom = clamp(scope.zoom - look.zoom * 0.55);
-      scope.yaw += look.turn * fine - move.x * dt * 1.1 * fine;
+      // Longue-vue seulement : chacun son sens. Les touches du clavier gardent le leur.
+      const { flipX, flipY } = this.data.settings, far = scope.tool === 'longuevue', x = far && flipX ? -1 : 1, y = far && flipY ? -1 : 1, pad = this.input.usingPad;
+      scope.yaw += (look.turn * x - move.x * (pad ? x : 1) * dt * 1.1) * fine;
       const [low, high] = scope.tool === 'loupe' ? [-1.25, 0.1] : [-0.8, 0.7];
-      scope.pitch = clamp(scope.pitch - (look.tilt * this.input.tiltSense * -1.6 + move.y * dt * 0.8) * fine, low, high);
+      scope.pitch = clamp(scope.pitch - (look.tilt * this.input.tiltSense * -1.6 * y + move.y * (pad ? y : 1) * dt * 0.8) * fine, low, high);
     }
     Object.assign(look, { turn: 0, tilt: 0, zoom: 0, rise: 0 });
   }
@@ -448,7 +451,7 @@ export class Game {
       const gap = this.pose - Math.PI - orbit.turn;
       const up = this.gameplay.looksUp, aside = up ? 0.46 : facing === null ? 0.72 : 1;
       this.nudge = aside + Math.atan2(Math.sin(gap), Math.cos(gap));
-      this.dip = (facing === null ? 0.23 : up ? 0.14 : 0.3) / (Math.abs(this.nudge) < 0.1 ? 0.1 : this.nudge);
+      this.dip = facing === null ? 0.23 : up ? 0.14 : 0.4;
     }
     this.posing = posing;
     this.around = damp(this.around, posing ? 1 : 0, 1.8, dt);
@@ -456,7 +459,9 @@ export class Game {
       const step = this.nudge * (1 - Math.exp(-1.8 * dt));
       this.nudge -= step;
       orbit.turn += step;
-      this.lift -= step * this.dip;
+      const down = this.dip * (1 - Math.exp(-1.8 * dt));
+      this.dip -= down;
+      this.lift -= down;
     }
     const view = orbit.turn + Math.PI, gaze = posing ? this.pose : view;
     if (sitting) {
@@ -594,6 +599,10 @@ const across = 1.25, ahead = posing ? -0.25 : 0.55;
   }
 
   drawAnimal(animal: Animal) {
+    return this.plateOf(animal).color;
+  }
+
+  private plateOf(animal: Animal) {
     let plate = this.animals.get(animal);
     if (!plate) this.animals.set(animal, (plate = drawAnimal(this.renderer, animal)));
     return plate;

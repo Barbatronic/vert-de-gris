@@ -199,7 +199,7 @@ export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, 
 /** Elle entame sa réserve quand il ne reste presque plus rien. */
 const HUNGRY = 0.12;
 /** Trois diodelles d'avance, pas plus : trois nuits. */
-export const RESERVE = 3;
+export const RESERVE = 4;
 /** Ce que la lanterne sait brûler. */
 export const burns = (item: Item) => (infoOf(speciesOfSeed(item) ?? 'crosse').light ?? 0) > 0;
 

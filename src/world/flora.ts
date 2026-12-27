@@ -4,6 +4,7 @@ import { createRng } from '@shared/rng';
 import { Eco, HABITS, KINDS, Kind, Plant, SIZE, isTreeKind, thirstOf } from '../gameplay/eco';
 import { atmosphere, styledMaterial, swayingShadow } from '../render/atmosphere';
 import { FRUITS as FRUITS_EACH } from '../gameplay/progress';
+import { landingOn } from './landing';
 import { thinOut, treeShape } from './plants';
 import type { Tree } from '../gameplay/trees';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -118,6 +119,11 @@ export class Flora {
   fruitSpots(p: Plant): THREE.Vector3[] {
     const m = this.placeOf(p, 0), { spots } = this.batches.find((b) => b.kind === p.kind)!.fruits!.geometry.userData as { spots: THREE.Vector3[] };
     return spots.map((s) => s.clone().applyMatrix4(m));
+  }
+
+  /** Où un insecte se pose sur cette plante, dans le monde. */
+  landing(p: Plant): THREE.Vector3 {
+    return landingOn(this.batches.find((b) => b.kind === p.kind)!.body.geometry).clone().applyMatrix4(this.placeOf(p, 0));
   }
 
   /** Copie d'un arbre mort, à faire tomber : son pied est à l'origine du groupe. */

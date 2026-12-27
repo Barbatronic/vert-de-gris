@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BAG_SLOTS, Bag, CHEST, CHEST_SLOTS, HAND, add, countOf, gather, move, newBag, shift, split, stow, useOne } from '../src/gameplay/inventory';
+import { BAG_SLOTS, Bag, CHEST, CHEST_SLOTS, HAND, ITEMS, add, countOf, gather, move, newBag, shift, split, stow, useOne } from '../src/gameplay/inventory';
 
 describe('malle', () => {
   it('empile les graines et sépare les pièces', () => {
     const bag = newBag();
-    add(bag, 'graine', 11);
+    add(bag, 'graine', 66);
     add(bag, 'roue', 2);
     expect(bag.slice(0, 5)).toEqual([
-      { item: 'graine', count: 9 }, { item: 'graine', count: 2 }, { item: 'roue', count: 1 }, { item: 'roue', count: 1 }, null,
+      { item: 'graine', count: 64 }, { item: 'graine', count: 2 }, { item: 'roue', count: 1 }, { item: 'roue', count: 1 }, null,
     ]);
   });
 
@@ -19,16 +19,16 @@ describe('malle', () => {
 
   it('déplace, échange et regroupe sans rien perdre', () => {
     const bag = newBag();
-    add(bag, 'graine', 12);
+    add(bag, 'graine', 67);
     add(bag, 'roue');
     move(bag, 2, HAND);
     expect(bag[HAND]).toEqual({ item: 'roue', count: 1 });
     move(bag, HAND, 0);
     expect(bag[0]?.item).toBe('roue');
-    expect(bag[HAND]).toEqual({ item: 'graine', count: 9 });
+    expect(bag[HAND]).toEqual({ item: 'graine', count: 64 });
     move(bag, HAND, 5);
     move(bag, 1, 5);
-    expect(countOf(bag, 'graine')).toBe(12);
+    expect(countOf(bag, 'graine')).toBe(67);
     move(bag, 3, 4);
     move(bag, 0, 0);
     expect(countOf(bag, 'roue')).toBe(1);
@@ -38,9 +38,9 @@ describe('malle', () => {
     const bag = newBag();
     expect(gather(bag, 'graine', 2)).toEqual({ inHand: 0, left: 0 });
     expect(bag[HAND]).toBeNull();
-    bag[HAND] = { item: 'graine', count: 8 };
+    bag[HAND] = { item: 'graine', count: 63 };
     expect(gather(bag, 'graine', 3)).toEqual({ inHand: 1, left: 0 });
-    expect(bag[HAND]?.count).toBe(9);
+    expect(bag[HAND]?.count).toBe(64);
     expect(bag[0]?.count).toBe(4);
     bag[HAND] = { item: 'roue', count: 1 };
     expect(gather(bag, 'graine', 1).inHand).toBe(0);
@@ -48,16 +48,20 @@ describe('malle', () => {
 
   it('utilise la main avant la malle', () => {
     const bag = newBag();
-    add(bag, 'graine', 9);
+    add(bag, 'graine', 64);
     add(bag, 'graine', 1);
     move(bag, 1, HAND);
     expect(useOne(bag, 'graine')).toBe(true);
     expect(bag[HAND]).toBeNull();
-    expect(bag[0]?.count).toBe(9);
+    expect(bag[0]?.count).toBe(64);
     expect(useOne(bag, 'bobine')).toBe(false);
-    expect(split(bag, 0)?.count).toBe(9);
+    expect(split(bag, 0)?.count).toBe(64);
     expect(countOf(bag, 'graine')).toBe(0);
   });
+});
+
+it('compte en puissances de deux, comme un robot', () => {
+  for (const { name, stack } of Object.values(ITEMS)) expect(Number.isInteger(Math.log2(stack)), name).toBe(true);
 });
 
 describe('grand coffre', () => {

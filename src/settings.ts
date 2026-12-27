@@ -32,7 +32,7 @@ export interface GameData {
   hour: number;
   player: { x: number; z: number };
   progress: Progress;
-  settings: { quality: QualityName; sound: boolean; timeFlows: boolean; sky: SkyChoice; /** Allège l'image tout seul si le jeu rame. */ adapt?: boolean; /** Volumes, de 0 à 1. */ ambience?: number; tune?: number; /** Premier essai des commandes à deux boutons, remplacé par `clicks`. */ split?: boolean; clicks?: Clicks };
+  settings: { quality: QualityName; sound: boolean; timeFlows: boolean; sky: SkyChoice; /** Allège l'image tout seul si le jeu rame. */ adapt?: boolean; /** Volumes, de 0 à 1. */ ambience?: number; tune?: number; /** Premier essai des commandes à deux boutons, remplacé par `clicks`. */ split?: boolean; clicks?: Clicks; /** Longue-vue : sens inversé, à l'horizontale et à la verticale. */ flipX?: boolean; flipY?: boolean };
 }
 
 // Nom de code d'origine : le changer ferait perdre les parties déjà enregistrées.

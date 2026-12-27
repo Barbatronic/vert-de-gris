@@ -2,7 +2,7 @@ import { paintBubble } from './bubble-art';
 import { personalDrawings } from './drawings';
 import { Game } from './game';
 import { RECIPES, canCraft, hasRoom, needsOf } from './gameplay/crafting';
-import { CHEST, FEEDER, HAND, ITEMS, Item, LAMP, Stack, countOf } from './gameplay/inventory';
+import { CHEST, FEEDER, HAND, ITEMS, Item, LAMP, Stack, countOf, FEEDER_STACK } from './gameplay/inventory';
 import { RESERVE, foodIn } from './gameplay/progress';
 
 const BOTH = 'Double-clic ou double appui : d\'un coffre à l\'autre.';
@@ -237,7 +237,7 @@ export class Bubble {
       slot.setAttribute('aria-label', stack ? `${place} : ${ITEMS[stack.item].name}, ${stack.count}` : `${place} : vide`);
     });
     if (feederOpen) {
-      const n = foodIn(feederOpen), full = feederOpen.food.length * 9;
+      const n = foodIn(feederOpen), full = feederOpen.food.length * FEEDER_STACK;
       document.getElementById('feeder-gauge')!.style.setProperty('--full', String(n / full));
       document.getElementById('feeder-text')!.textContent = n ? `${n} sur ${full}` : 'Vide';
     }
@@ -330,7 +330,8 @@ export class Bubble {
     const { held, carried } = this;
     if (!held || !carried || carried.dragging) return;
     if ((held.left -= dt) > 0) return;
-    held.left = NEXT;
+    // Par un d'abord, puis de plus en plus vite : une pile peut en tenir soixante-quatre.
+    held.left = NEXT / (1 + (held.counting ? carried.count : 0) / 5);
     const stack = this.at(carried.from);
     if (!stack || stack.count < 2 || (held.counting && carried.count >= stack.count)) return;
     carried.count = held.counting ? carried.count + 1 : 1;

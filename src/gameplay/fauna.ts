@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { MeshBuilder } from '@shared/mesh-builder';
 import { damp, dampAngle, smoothstep } from '@shared/math';
 import { BirdBody, type BirdKind } from '../actors/bird';
 import { HedgehogBody } from '../actors/hedgehog';
+import { InsectBody, type InsectKind } from '../actors/insect';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import type { Species } from './species';
 import { Tree, isTree } from './trees';
@@ -23,46 +23,39 @@ export interface Home { at: THREE.Vector3; turn: number }
 /** Places sur le fagot, côté devant puis derrière : x, hauteur, sens. */
 const HOLES: readonly [number, number, number][] = [[-0.1, 0.7, 1], [0.11, 0.56, 1], [0.03, 0.62, -1], [-0.13, 0.52, -1]];
 
-const material = () => styledMaterial({ foliage: true, flutter: false, grain: 0.04 });
-
 // --- Insectes -------------------------------------------------------------
 
-/** Allure de chaque insecte. `wings` : ailes larges, lames étroites, ou capot qui s'ouvre. */
+/** Allure de chaque insecte : une couleur par individu. Le corps est dans `actors/insect.ts`. */
 interface Style {
   colors: readonly string[];
-  wings: 'voile' | 'lame' | 'capot';
-  body: string;
-  /** Rayures ou points sur le corps. */
-  mark?: string;
-  /** Longueur et largeur du corps. */
-  size: [number, number];
   speed: number;
   /** Ampleur des détours en vol. */
   drift: number;
-  beat: number;
   /** Activité le jour, puis la nuit. */
   hours: [number, number];
-  glow?: boolean;
   scale: number;
 }
-const STYLES: Partial<Record<Animal, Style>> = {
-  luciole: { colors: ['#6b5a3a', '#7a6640', '#5e5238', '#74603c'], wings: 'capot', body: '#3a3226', size: [0.1, 0.04], speed: 0.6, drift: 1.2, beat: 26, hours: [0.55, 1], glow: true, scale: 1.05 },
-  papillon: { colors: ['#f3e6b8', '#a9b8e6', '#f0d9e0', '#d8c04a', '#b9c9e8'], wings: 'voile', body: '#3a2f28', size: [0.12, 0.025], speed: 1, drift: 1, beat: 24, hours: [1, 0.25], scale: 1.25 },
-  abeille: { colors: ['#e9f0ee', '#e9f0ee', '#e9f0ee', '#e9f0ee'], wings: 'lame', body: '#d99a2b', mark: '#3a2a1a', size: [0.11, 0.075], speed: 1.35, drift: 0.55, beat: 60, hours: [1, 0], scale: 1 },
-  libellule: { colors: ['#cfeaf2', '#d6f0e6', '#cfeaf2'], wings: 'lame', body: '#2f7fa8', mark: '#1d4e70', size: [0.26, 0.026], speed: 2, drift: 0.3, beat: 48, hours: [1, 0.05], scale: 1.45 },
-  scarabee: { colors: ['#3f6a4a', '#5a4a7a', '#2f5f66'], wings: 'capot', body: '#23211f', size: [0.13, 0.08], speed: 0.65, drift: 0.7, beat: 38, hours: [0.8, 0.7], scale: 1.15 },
-  cigale: { colors: ['#e8d9a0', '#ecdfae', '#e8d9a0'], wings: 'lame', body: '#b8892c', mark: '#6b4a1a', size: [0.17, 0.07], speed: 1.1, drift: 0.5, beat: 44, hours: [1, 0], scale: 1.15 },
-  coccinelle: { colors: ['#d23b2a', '#de4a2e', '#c93424'], wings: 'capot', body: '#1d1a18', mark: '#1d1a18', size: [0.1, 0.09], speed: 0.8, drift: 0.8, beat: 36, hours: [1, 0.1], scale: 1.05 },
-  phalene: { colors: ['#c9c4b8', '#b9b6b0', '#d6d0bf'], wings: 'voile', body: '#6f6a62', size: [0.12, 0.035], speed: 0.85, drift: 1.4, beat: 18, hours: [0.12, 1], scale: 1.35 },
+const same = (n: number) => Array<string>(n).fill('#ffffff');
+const STYLES: Record<InsectKind, Style> = {
+  luciole: { colors: ['#6b5a3a', '#7a6640', '#5e5238', '#74603c'], speed: 0.6, drift: 1.2, hours: [0.55, 1], scale: 1.1 },
+  papillon: { colors: ['#ecd98f', '#8fa3e0', '#e9b9c6', '#dfa63f', '#a9c3ea'], speed: 1, drift: 1, hours: [1, 0.25], scale: 1.25 },
+  abeille: { colors: same(4), speed: 1.35, drift: 0.55, hours: [1, 0], scale: 0.95 },
+  libellule: { colors: same(3), speed: 2, drift: 0.3, hours: [1, 0.05], scale: 1.4 },
+  scarabee: { colors: ['#3f7a4a', '#6a558f', '#2f6d74'], speed: 0.65, drift: 0.7, hours: [0.8, 0.7], scale: 1 },
+  cigale: { colors: same(3), speed: 1.1, drift: 0.5, hours: [1, 0], scale: 1.05 },
+  coccinelle: { colors: ['#d8402c', '#e0552f', '#c93424'], speed: 0.8, drift: 0.8, hours: [1, 0.1], scale: 0.95 },
+  phalene: { colors: ['#c9c0ae', '#bdb3a4', '#d6ccb4'], speed: 0.85, drift: 1.4, hours: [0.12, 1], scale: 1.35 },
 };
 
 interface Insect extends Creature {
   group: THREE.Group;
-  wings: THREE.Object3D[];
+  body: InsectBody;
   velocity: THREE.Vector3;
   target: THREE.Vector3;
   style: Style;
-  lamp: THREE.MeshBasicMaterial | null;
+  /** Quand il se tournera un peu, posé sur sa fleur, et vers où. */
+  turn: number;
+  facing: number;
   shown: number;
   /** Secondes avant qu'un autre prenne sa place, quand il a été mangé. */
   eaten: number;
@@ -77,48 +70,7 @@ interface Insect extends Creature {
   seed: number;
 }
 
-export function createInsect(kind: Animal, color?: string): { group: THREE.Group; wings: THREE.Object3D[]; lamp: THREE.MeshBasicMaterial | null } {
-  const style = STYLES[kind]!, tone = color ?? style.colors[0], group = new THREE.Group(), m = material();
-  const [long, wide] = style.size, b = new MeshBuilder();
-  if (wide < 0.03) b.box(wide, wide, long, style.body);
-  else b.ball(0.5, style.body, { scale: [wide, wide * 0.85, long] }, 1);
-  // Rayures, ou une tête et des anneaux pour les corps en aiguille.
-  if (style.mark && kind !== 'coccinelle') for (let i = 0; i < 3; i++) b.box(wide * 0.92, wide * 0.86, long * 0.12, style.mark, { at: [0, wide * 0.03, long * (0.2 - i * 0.24)] });
-  b.ball(0.5, style.mark ?? style.body, { at: [0, 0, long * 0.5], scale: [Math.max(0.035, wide * 0.6), Math.max(0.035, wide * 0.6), 0.04] }, 0);
-  if (kind === 'phalene' || kind === 'papillon') for (const s of [-1, 1]) b.box(0.004, 0.004, 0.06, style.body, { at: [s * 0.018, 0.02, long * 0.5 + 0.04], rot: [-0.5, s * 0.4, 0] });
-  group.add(new THREE.Mesh(b.build(), m));
-  const wings = [-1, 1].map((side) => {
-    const wing = new THREE.Group();
-    const shape = new THREE.BufferGeometry();
-    const quad = (a: number[], c: number[], d: number[], e: number[]) => [...a, ...c, ...d, ...a, ...d, ...e];
-    const p = style.wings === 'voile'
-      ? [0, 0, 0.05, 0.13 * side, 0, 0.09, 0.11 * side, 0, 0, 0, 0, 0.02, 0.11 * side, 0, 0, 0.08 * side, 0, -0.08, 0, 0, 0.05, 0.11 * side, 0, 0, 0, 0, 0.02]
-      : style.wings === 'lame'
-      ? [...quad([0, 0, 0.04], [0.15 * side, 0, 0.075], [0.155 * side, 0, 0.045], [0, 0, 0.015]), ...quad([0, 0, 0.0], [0.13 * side, 0, 0.0], [0.13 * side, 0, -0.03], [0, 0, -0.022])]
-      : quad([0, 0, 0.03], [0.1 * side, 0, 0.05], [0.11 * side, 0, -0.03], [0, 0, -0.03]);
-    shape.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    shape.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
-    wing.add(new THREE.Mesh(tinted(shape, style.wings === 'capot' ? '#d9d4c4' : tone), m));
-    if (kind === 'phalene') wing.add(new THREE.Mesh(tinted(new THREE.CircleGeometry(0.018, 6).rotateX(-Math.PI / 2).translate(side * 0.075, 0.004, 0.035), '#f2ecd6'), m));
-    group.add(wing);
-    return wing;
-  });
-  let lamp: THREE.MeshBasicMaterial | null = null;
-  if (style.wings === 'capot') {
-    // Le capot : deux demi-coques posées sur le dos.
-    const shell = new MeshBuilder();
-    for (const s of [-1, 1]) shell.ball(0.5, tone, { at: [s * wide * 0.27, wide * 0.16, -long * 0.06], scale: [wide * 0.62, wide * 0.85, long * 0.92] }, 1);
-    if (kind === 'coccinelle') for (const [x, z] of [[-0.3, 0.12], [0.3, 0.12], [-0.38, -0.18], [0.38, -0.18], [-0.18, -0.4], [0.18, -0.4], [0, 0.32]]) shell.box(0.018, 0.01, 0.018, '#1d1a18', { at: [x * wide * 1.25, wide * (0.6 - Math.abs(x) * 0.42), z * long * 1.1] });
-    group.add(new THREE.Mesh(shell.build(), m));
-  }
-  if (style.glow) {
-    lamp = new THREE.MeshBasicMaterial({ color: '#d8ff9a', fog: false });
-    const bulb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.024, 0), lamp);
-    bulb.position.set(0, -0.004, -long * 0.5);
-    group.add(bulb);
-  }
-  return { group, wings, lamp };
-}
+export const createInsect = (kind: Animal, color = STYLES[kind as InsectKind].colors[0], seed = 0) => new InsectBody(kind as InsectKind, color, seed);
 
 /** Insectes : chacun va vers ses fleurs, les ressème, et n'aime pas qu'on l'approche. */
 export class Insects {
@@ -129,14 +81,14 @@ export class Insects {
   private presence = new Map<Animal, number>();
 
   constructor() {
-    for (const kind of INSECTS) STYLES[kind]!.colors.forEach((color, i) => {
-      const { group, wings, lamp } = createInsect(kind, color), n = this.insects.length;
+    for (const kind of INSECTS) STYLES[kind as InsectKind].colors.forEach((color, i) => {
+      const n = this.insects.length, body = createInsect(kind, color, n), { group } = body;
       group.position.set((n % 9) * 2 - 8, 2, n % 5);
       group.rotation.order = 'YXZ';
       group.visible = false;
       this.group.add(group);
       this.insects.push({
-        kind, key: `${kind}-${i}`, position: group.position, group, wings, lamp, style: STYLES[kind]!, shown: 0, eaten: 0, velocity: new THREE.Vector3(),
+        kind, key: `${kind}-${i}`, position: group.position, group, body, turn: 1, facing: 0, style: STYLES[kind as InsectKind], shown: 0, eaten: 0, velocity: new THREE.Vector3(),
         target: group.position.clone(), on: null, rest: i * 0.7, errand: false, home: null, hole: 0, afraid: 0, landed: false, seed: n * 7.3,
       });
     });
@@ -158,6 +110,12 @@ export class Insects {
     const spot = caught.position.clone();
     caught.eaten = 6 + Math.random() * 8;
     return spot;
+  }
+
+  /** Accroché à un gîte : de quel côté le regarder pour l'avoir en face. */
+  viewOf(key: string): number | null {
+    const insect = this.insects.find((i) => i.key === key);
+    return insect && insect.home !== null && insect.landed ? insect.group.rotation.y : null;
   }
 
   /** Garde l'insecte posé le temps de l'observer. */
@@ -187,7 +145,7 @@ export class Insects {
     const fans = new Map(INSECTS.map((kind) => [kind, flowers.filter((f) => likes(kind, f.species))]));
     const total = Math.max(1, [...fans.values()].reduce((n, list) => n + Math.sqrt(list.length), 0));
     for (const kind of INSECTS) {
-      const mine = fans.get(kind)!, [day, dark] = STYLES[kind]!.hours, want = mine.length && room > 0.5 ? Math.max(1, Math.min(14, room) * (Math.sqrt(mine.length) / total)) : 0;
+      const mine = fans.get(kind)!, [day, dark] = STYLES[kind as InsectKind].hours, want = mine.length && room > 0.5 ? Math.max(1, Math.min(14, room) * (Math.sqrt(mine.length) / total)) : 0;
       this.presence.set(kind, damp(this.presence.get(kind) ?? 0, want * (day + (dark - day) * night) * shelter, 1, dt));
     }
     const alarm = threat.calm ? 0 : threat.gentle && threat.speed < 2 ? 0.35 : threat.speed > 4 ? 3.6 : threat.speed > 0.6 ? 2.5 : 1.5;
@@ -197,7 +155,8 @@ export class Insects {
       const { group, velocity, target, style } = insect, i = ranks.get(insect.kind) ?? 0, liked = fans.get(insect.kind)!;
       ranks.set(insect.kind, i + 1);
       insect.eaten -= dt;
-      const shown = insect.eaten > 0 ? 0 : Math.min(1, Math.max(0, this.presence.get(insect.kind)! - i));
+      // Là, ou pas là : jamais un insecte à moitié grand.
+      const shown = insect.eaten > 0 ? 0 : damp(insect.shown, this.presence.get(insect.kind)! - i > (insect.shown > 0.5 ? 0.3 : 0.45) ? 1 : 0, 3, dt);
       insect.shown = shown;
       // Il réapparaît près de ses fleurs, pas là où on l'avait laissé.
       if (shown > 0.02 && !group.visible && liked.length) {
@@ -208,10 +167,10 @@ export class Insects {
       group.visible = shown > 0.02;
       group.scale.setScalar(style.scale * shown);
       if (!group.visible) continue;
-      if (insect.lamp) {
+      if (insect.body.lamp) {
         // Sa loupiote s'allume et s'éteint à son rythme ; de jour, à peine.
         const pulse = Math.pow(0.5 + 0.5 * Math.sin(time * 1.4 + insect.seed), 2) * (0.25 + night * 2.6);
-        insect.lamp.color.setRGB(0.3 + pulse * 0.75, 0.34 + pulse, 0.12 + pulse * 0.3);
+        insect.body.lamp.color.setRGB(0.3 + pulse * 0.75, 0.34 + pulse, 0.12 + pulse * 0.3);
       }
 
       insect.afraid -= dt;
@@ -235,6 +194,8 @@ export class Insects {
         if (!insect.landed && insect.on) this.onVisit(insect.kind, insect.on, group.position);
         insect.rest -= dt;
         velocity.multiplyScalar(1 - Math.min(1, dt * 8));
+        // Il finit sa descente et pose vraiment ses pattes.
+        group.position.lerp(target, 1 - Math.exp(-7 * dt));
         if (insect.rest <= 0 && liked.length) this.choose(insect, liked, threat, homes);
       } else {
         const speed = insect.afraid > 0 ? 4.4 : Math.min(2.6, 0.6 + gap * 0.9) * style.speed;
@@ -248,23 +209,28 @@ export class Insects {
       }
       insect.landed = landed;
       group.position.addScaledVector(velocity, dt);
+      const far = Math.hypot(group.position.x - threat.at.x, group.position.z - threat.at.z) > 9;
       if (insect.home !== null && landed) {
-        // Accroché au fagot, tête en haut, les ailes presque closes.
+        // Accroché au fagot, tête en haut, à moitié endormi.
         const [, , side] = HOLES[insect.hole];
         group.rotation.y = dampAngle(group.rotation.y, homes[insect.home].turn + (side > 0 ? Math.PI : 0), 6, dt);
         group.rotation.x = damp(group.rotation.x, -1.35, 5, dt);
-        const breath = 0.95 + Math.sin(time * 0.6 + insect.seed) * 0.12 + Math.pow(Math.max(0, Math.sin(time * 0.37 + insect.seed)), 30) * -0.5;
-        insect.wings[0].rotation.z = -breath;
-        insect.wings[1].rotation.z = breath;
-        if (style.wings === 'capot') for (const w of insect.wings) w.visible = false;
+        insect.body.pose(dt, { air: false, home: true, far });
         continue;
       }
       group.rotation.x = damp(group.rotation.x, 0, 6, dt);
-      if (velocity.lengthSq() > 0.05) group.rotation.y = dampAngle(group.rotation.y, Math.atan2(velocity.x, velocity.z), 6, dt);
-      const flap = landed ? (style.wings === 'capot' ? 0.02 : style.wings === 'lame' ? 0.3 : 0.75 + Math.sin(time * 2.2 + insect.seed) * 0.5) : Math.sin(time * style.beat * (insect.afraid > 0 ? 1.4 : 1) + insect.seed) * 1.05 + 0.2;
-      insect.wings[0].rotation.z = -flap;
-      insect.wings[1].rotation.z = flap;
-      if (style.wings === 'capot') for (const w of insect.wings) w.visible = !landed;
+      if (landed) {
+        // Il fait le tour de sa fleur, par petits à-coups.
+        if ((insect.turn -= dt) < 0) {
+          insect.turn = 0.8 + Math.random() * 1.8;
+          insect.facing = group.rotation.y + (Math.random() - 0.5) * 1.8;
+        }
+        group.rotation.y = dampAngle(group.rotation.y, insect.facing, 7, dt);
+      } else if (velocity.lengthSq() > 0.05) {
+        group.rotation.y = dampAngle(group.rotation.y, Math.atan2(velocity.x, velocity.z), 6, dt);
+        insect.facing = group.rotation.y;
+      }
+      insect.body.pose(dt, { air: !landed, haste: insect.afraid > 0, far });
     }
   }
 
@@ -289,7 +255,9 @@ export class Insects {
     const range = (f: Flower) => Math.hypot(f.at.x - threat.at.x, f.at.z - threat.at.z);
     // Quand on se tient tranquille, ils finissent par venir tout près.
     const good = flowers.filter((f) => (threat.calm ? range(f) < 11 : range(f) > 3.5 && range(f) < 15));
-    const list = good.length && Math.random() < 0.85 ? good : flowers;
+    const near = good.length && Math.random() < 0.85 ? good : flowers, free = near.filter((f) => !this.insects.some((i) => i !== insect && i.group.visible && i.target.distanceToSquared(f.at) < 0.01));
+    // Une fleur où personne n'est posé, s'il en reste.
+    const list = free.length ? free : near;
     const flower = list[Math.floor(Math.random() * list.length)];
     insect.target.copy(flower.at);
     insect.on = flower.species;
@@ -559,10 +527,4 @@ export class Hedgehog implements Creature {
     this.body.pose(dt, { speed: moving ? 0.45 : 0, ball, peek: ball && this.curled < 1.9, dig: !moving && Math.sin(time * 0.8) > -0.35 });
     position.y = this.groundAt(position.x, position.z);
   }
-}
-
-function tinted(geometry: THREE.BufferGeometry, color: string) {
-  const c = new THREE.Color(color), n = geometry.attributes.position.count;
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
-  return geometry;
 }

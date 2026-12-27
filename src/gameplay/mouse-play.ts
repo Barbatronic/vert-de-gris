@@ -91,7 +91,7 @@ export class MousePlay {
     // Au doigt, le pointeur a déjà quitté la scène quand l'appui est lu.
     if (input.take('click')) {
       this.hover = seated ? this.page(pointer.x, pointer.y) : this.find(pointer.x, pointer.y);
-      if (this.hover?.kind === 'page') return this.gameplay.takePencil();
+      if (this.hover?.kind === 'page') return this.gameplay.act();
       if (this.clicks === 'inverse' && !input.usingTouch) this.stroll(pointer.x, pointer.y);
       else this.click(pointer.x, pointer.y);
     }
@@ -113,7 +113,7 @@ export class MousePlay {
 
   /** Sa page, sur ses genoux : on y prend le crayon. */
   private page(x: number, y: number): Hover {
-    if (!this.gameplay.pencilFree) return null;
+    if (!this.gameplay.pencilFree && !this.gameplay.drawn) return null;
     this.player.pageAt(this.probe).project(this.camera);
     const d = Math.hypot((this.probe.x * 0.5 + 0.5 - x) * this.camera.aspect, 0.5 - this.probe.y * 0.5 - y);
     return d < 0.13 * this.reach ? { kind: 'page' } : null;
@@ -136,7 +136,7 @@ export class MousePlay {
     if (hover?.kind === 'giant') return 'oeil';
     if (hover?.kind === 'companion') return 'malle';
     if (hover?.kind === 'self') return 'assis';
-    if (hover?.kind === 'page') return 'crayon';
+    if (hover?.kind === 'page') return this.gameplay.drawn ? 'oeil' : 'crayon';
     if (hover?.kind === 'target') return hover.target.cursor;
     if (this.soil === null) return 'marche';
     return this.soil !== 'ok' ? 'non' : gameplay.sowing ? 'graine' : gameplay.digging ? 'houe' : 'poser';
@@ -145,9 +145,9 @@ export class MousePlay {
   /** Appui maintenu : prélever, semer ou poser. Tout ce qui change la prairie passe par là. */
   private hold(x: number, y: number) {
     if (this.hover?.kind === 'target') {
-      const { at, key } = this.hover.target;
+      const { at, key, held } = this.hover.target;
       this.stop();
-      this.goTo(at, key);
+      this.goTo(at, held?.key ?? key);
     } else if (!this.hover) this.walkTo(x, y, true);
   }
 
@@ -159,7 +159,7 @@ export class MousePlay {
   /** L'appui maintenu ferait-il quelque chose ici ? Sert à dessiner l'anneau autour du curseur. */
   get holdable(): boolean {
     if (this.player.sitting || this.gameplay.reading) return false;
-    return this.hover ? this.hover.kind === 'target' && this.hover.target.takes : this.soil === 'ok';
+    return this.hover ? this.hover.kind === 'target' && (this.hover.target.takes || !!this.hover.target.held) : this.soil === 'ok';
   }
 
   /** Tient-on de quoi agir sur le sol ? */
@@ -299,7 +299,7 @@ export class MousePlay {
         best = hover;
       }
     };
-    for (const target of this.gameplay.targets()) test(target.at, target.lift, GRAB * target.grab, { kind: 'target', target });
+    for (const target of this.gameplay.targets()) if (!target.second) test(target.at, target.lift, GRAB * target.grab, { kind: 'target', target });
     // Le géant : on lui parle de loin, tant qu'on le voit bien.
     const { face } = this.world.sleeper, calls = this.gameplay.calling;
     if (!best && (calls || Math.hypot(face.x - this.player.position.x, face.z - this.player.position.z) < 9)) test(face, 0, GRAB * (calls ? 3.4 : 2), { kind: 'giant' });
@@ -318,8 +318,8 @@ export class MousePlay {
     if (this.hover?.kind === 'companion') return this.gameplay.asleep ? 'Elle dort. Il lui faut une diodelle, ou le jour' : this.gameplay.progress.lamp < 0.3 && !this.gameplay.progress.lantern[0] ? 'Ouvrir la malle (sa lanterne baisse)' : 'Ouvrir la malle';
     if (this.hover?.kind === 'self') return this.gameplay.hasSpyglass && !this.player.sitting ? 'Regarder dans la longue-vue' : "S'asseoir et regarder";
     if (this.hover?.kind === 'target') {
-      const { target } = this.hover, { label } = target;
-      return !target.takes ? label : this.guarded(target) ? `Maintenir : ${label}` : label[0].toUpperCase() + label.slice(1);
+      const { target } = this.hover, { label, held, note } = target, more = held ? `\nMaintenir : ${held.label}` : note ? `\n${note}` : '';
+      return (held ? `Clic : ${label}` : !target.takes ? label : this.guarded(target) ? `Maintenir : ${label}` : label[0].toUpperCase() + label.slice(1)) + more;
     }
     const { placeable, sowing, digging } = this.gameplay;
     if (this.route.length || !this.overScene || this.soil === null) return '';

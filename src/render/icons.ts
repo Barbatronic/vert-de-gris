@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { sketchImage } from '@shared/sketch';
 import { ITEMS, Item } from '../gameplay/inventory';
 import { createBird, createHedgehog, createInsect } from '../gameplay/fauna';
-import { createFish, createFrog, createSkater } from '../gameplay/pond-life';
+import { createSkater } from '../actors/insect';
+import { createFish, createFrog } from '../gameplay/pond-life';
 import { createFox, createOwl, createSquirrel, createStag } from '../gameplay/forest-life';
 import { Animal, FAUNA } from '../gameplay/bestiary';
 import { treeOfFruit } from '../gameplay/trees';
@@ -43,15 +44,14 @@ export function drawTree(renderer: THREE.WebGLRenderer, tree: Tree): { pencil: s
 }
 
 /** Animal à l'aquarelle : la page le montre flou tant qu'on ne l'a pas vu de près. */
-export function drawAnimal(renderer: THREE.WebGLRenderer, animal: Animal): string {
+export function drawAnimal(renderer: THREE.WebGLRenderer, animal: Animal): { pencil: string; color: string } {
   const group = new THREE.Group();
   const { family } = FAUNA[animal];
   if (family === 'insecte') {
-    const { group: insect, wings } = createInsect(animal);
-    // Vu de dessus et de trois quarts, les ailes ouvertes.
-    wings[0].rotation.z = -0.4;
-    wings[1].rotation.z = 0.4;
-    insect.rotation.set(0.95, 0.5, 0);
+    const body = createInsect(animal), { group: insect } = body, open = animal === 'papillon' || animal === 'phalene' || animal === 'libellule';
+    // Vu de trois quarts, un peu du dessus. Le voltillon a les ailes ouvertes.
+    for (let i = 0; i < 60; i++) body.pose(1 / 60, { air: false });
+    insect.rotation.set(open ? 0.95 : 0.5, open ? 0.5 : 0.75, 0);
     group.add(insect);
   } else if (family === 'bete') {
     const wild = { ecureuil: createSquirrel, hibou: createOwl, renard: createFox, cerf: createStag } as Partial<Record<Animal, () => { group: THREE.Group }>>;
@@ -63,7 +63,8 @@ export function drawAnimal(renderer: THREE.WebGLRenderer, animal: Animal): strin
     bird.rotation.y = 0.95;
     group.add(bird);
   }
-  return toDrawing(photograph(renderer, group, 360, 0.95), 360, 63, true);
+  const pixels = photograph(renderer, group, 360, 0.95);
+  return { pencil: toDrawing(pixels, 360, 63, false), color: toDrawing(pixels, 360, 63, true) };
 }
 
 const glowing = () => new THREE.MeshLambertMaterial({ color: '#7fe8cc', emissive: '#2c8f7a', flatShading: true });

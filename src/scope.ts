@@ -21,8 +21,8 @@ export class Scope {
   update() {
     const { gameplay, spyglass, input } = this.game, { scope } = gameplay, power = Math.min(1, spyglass * 1.6);
     this.layer.style.opacity = String(power);
-    this.bar.classList.toggle('on', !!scope && !gameplay.reading);
-    this.bar.inert = !scope || gameplay.reading;
+    this.bar.classList.toggle('on', !!scope && !gameplay.reading && !gameplay.glancing);
+    this.bar.inert = !scope || gameplay.reading || gameplay.glancing;
     if (power < 0.01) return;
     if (scope) this.paint(scope.tool === 'loupe');
     if (!scope) return;
