@@ -11,16 +11,18 @@ describe('Façons de s\'asseoir', () => {
       const f = new Fidget();
       f.settle(on);
       const seen = new Set<number>();
-      let changes = 0, last = f.index;
+      let changes = 0, last = f.index, closest = 9, jump = 0;
       const before = [f.now.hands[0].clone(), f.now.hands[1].clone()];
       for (let i = 0; i < 9000 * 20; i++) {
         f.update(1 / 20, on, true);
         seen.add(f.index);
         if (f.index !== last) { changes++; last = f.index; }
-        expect(f.now.hands[1].distanceTo(f.now.hands[0])).toBeGreaterThan(0.35);
+        closest = Math.min(closest, f.now.hands[1].distanceTo(f.now.hands[0]));
         // Jamais de main qui saute d'un endroit à l'autre.
-        for (const h of [0, 1] as const) { expect(f.now.hands[h].distanceTo(before[h])).toBeLessThan(0.1); before[h].copy(f.now.hands[h]); }
+        for (const h of [0, 1] as const) { jump = Math.max(jump, f.now.hands[h].distanceTo(before[h])); before[h].copy(f.now.hands[h]); }
       }
+      expect(closest).toBeGreaterThan(0.35);
+      expect(jump).toBeLessThan(0.1);
       expect(changes).toBeGreaterThan(90);
       expect(changes).toBeLessThan(180);
       expect(seen.size).toBe(POSTURES.filter((p) => fits(p, on)).length);
