@@ -1,7 +1,7 @@
 import { Bag, Item, add, countOf, useOne } from './inventory';
 
 /** Ce que le coffre sait fabriquer. Du bois tombé, des herbes sèches : rien de compliqué. */
-export interface Recipe { makes: Item; needs: Partial<Record<Item, number>>; /** Temps de fabrication, assis. */ seconds: number; /** Heures qui passent dehors pendant ce temps (idée d'Adrien). */ hours: number }
+export interface Recipe { makes: Item; needs: Partial<Record<Item, number>>; /** Temps de fabrication, assis. */ seconds: number; /** Heures qui passent dehors pendant ce temps (idée de Barbatronic). */ hours: number }
 
 export const RECIPES: readonly Recipe[] = [
   { makes: 'houe', needs: { branche: 2, fibre: 1 }, seconds: 7, hours: 1 },

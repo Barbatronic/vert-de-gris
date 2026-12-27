@@ -379,7 +379,7 @@ export function repairPylon(p: Progress, id: string): boolean {
 }
 
 /**
- * Force du courant dans les fils, de 0 à 1 (idée d'Adrien). Au début, le géant n'a presque plus rien : les lampes
+ * Force du courant dans les fils, de 0 à 1 (idée de Barbatronic). Au début, le géant n'a presque plus rien : les lampes
  * tremblent et grésillent. Chaque pylône réparé perd moins en route, et chaque géant réveillé rend un peu du sien.
  */
 export function currentOf(p: Progress): number {

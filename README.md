@@ -64,6 +64,6 @@ Les intentions de jeu sont dans [`CONCEPTION.md`](CONCEPTION.md).
 ## Licence
 
 - **Code** : [PolyForm Noncommercial 1.0.0](LICENSE). On peut le lire, le modifier et le partager, mais pas pour un usage commercial.
-- **Nom, logo, personnages, textes, dessins et univers** : © 2026 Adrien Bracq (Barbatronic), tous droits réservés.
+- **Nom, logo, personnages, textes, dessins et univers** : © 2026 Barbatronic, tous droits réservés.
 
 Police : [Caveat](https://github.com/googlefonts/caveat) (SIL Open Font License). Rendu 3D : [three.js](https://threejs.org) (MIT).

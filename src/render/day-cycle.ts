@@ -25,7 +25,7 @@ const MOODS: Mood[] = [
   { hour: 22.4, sun: '#86a8ff', sunPower: 1.3, sky: '#3a5590', ground: '#1a2338', ambient: 1.35, fog: '#1b2846', fogFar: 50, mist: 0.35, shaft: 0.1, exposure: 1.15, bloom: 1.25 },
 ];
 
-// Rendu ++ : des fins de journée moins ambrées, une brume plus bleue et plus profonde.
+// Rendu complet : des fins de journée moins ambrées, une brume plus bleue et plus profonde.
 if (PIXEL) for (const m of MOODS) {
   const soften = (hex: string, to: string, k: number) => `#${new THREE.Color(hex).lerp(new THREE.Color(to), k).getHexString()}`;
   if (m.hour > 7 && m.hour < 19) { m.sun = soften(m.sun, '#fff3e0', 0.3); m.fog = soften(m.fog, '#a9c0cc', m.hour > 15 ? 0.28 : 0.5); m.fogFar *= 1.12; m.sky = soften(m.sky, '#8fc0f0', 0.3); }

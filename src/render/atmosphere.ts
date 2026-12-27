@@ -108,7 +108,7 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
 `;
 
 export interface StyleOptions {
-  /** Rendu ++ : la texture de pixels, sa finesse (pixels par mètre), et les cartes de feuilles découpées. */
+  /** La texture de pixels, sa finesse (pixels par mètre), et les cartes de feuilles découpées. */
   matter?: Matter; px?: number; cards?: boolean; uvMap?: boolean;
   /** 0 à 1 : mousse sur les faces tournées vers le ciel. */
   moss?: number;

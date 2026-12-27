@@ -184,11 +184,11 @@ export class Ui {
     if (help.after) note.append(line('p', help.after));
     ask.onclick = () => ask.setAttribute('aria-expanded', String(!(note.hidden = !note.hidden)));
 
-    const plus = $<HTMLInputElement>('plus');
-    plus.checked = PIXEL;
-    plus.onchange = () => {
-      if (chooseRendering(plus.checked)) return this.restart(game.snapshot());
-      plus.checked = PIXEL;
+    const simple = $<HTMLInputElement>('simple');
+    simple.checked = !PIXEL;
+    simple.onchange = () => {
+      if (chooseRendering(simple.checked)) return this.restart(game.snapshot());
+      simple.checked = !PIXEL;
       this.say('Ce navigateur refuse de retenir ce choix.');
     };
 

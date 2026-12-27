@@ -337,6 +337,10 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 .waking #wake { visibility: visible; }
 #wake-ink { position: absolute; inset: 0; width: 100%; height: 100%; }
 .waking #title { z-index: 4; left: 50%; top: max(-10px, 3vh); translate: -50% 0; transition: opacity .5s; }
+/* Crédits et licence, en bas de l'écran de départ. */
+#credits { display: none; position: absolute; left: 0; right: 0; bottom: max(6px, env(safe-area-inset-bottom)); margin: 0; padding: 0 16px; font-size: 19px; line-height: 1.05; text-align: center; text-wrap: balance; }
+#credits a { color: var(--red); }
+.waking #credits { display: block; }
 /* En largeur, le titre tient dans la place que laisse le carnet. */
 @media (min-aspect-ratio: 1/1) {
   .waking { --pad: min(500px, 48vw); }
@@ -537,10 +541,20 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 @media (min-aspect-ratio: 1/1) {
   .waking #pause { place-items: center end; padding: 0 max(12px, 7vw) 0 0; }
   .waking #pad { width: var(--pad); height: min(590px, 100dvh - 12px); }
+  #credits { right: auto; width: calc(93vw - var(--pad)); bottom: 14px; }
 }
 @media (max-aspect-ratio: 1/1) {
+  .waking #pause { padding-bottom: 76px; }
+  .waking #pad { height: min(470px, 100dvh - 225px); }
+  .waking #pause:has(#pad:not([data-at=depart])) { padding-bottom: 6px; }
+  .waking #pad:not([data-at=depart]) ~ #credits { display: none; }
   .waking #pad:not([data-at=depart]) { height: min(630px, 100dvh - 12px); }
   .waking:has(#pad:not([data-at=depart])) #title { visibility: hidden; }
+}
+#pad[data-at=depart] footer { display: none; }
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) {
+  [data-leaf=depart] { gap: 6px !important; }
+  [data-leaf=depart] button { min-height: 50px; }
 }
 @media (max-height: 480px) {
   #pad { padding-top: 54px; }

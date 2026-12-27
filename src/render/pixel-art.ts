@@ -4,21 +4,23 @@ import { createRng } from '@shared/rng';
 const KEY = 'regain/rendu';
 
 /**
- * Rendu ++ : textures de pixels et lumière moderne. Les modèles et le jeu restent les mêmes.
+ * Le rendu du jeu : textures de pixels et lumière moderne. Le rendu simple, celui des débuts, reste pour
+ * les machines qui peinent. Les modèles et le jeu sont les mêmes dans les deux.
  * Lu avant tout le reste, car les matières en dépendent dès leur création : le changer recharge le jeu.
  */
 export const PIXEL = (() => {
   try {
-    return localStorage.getItem(KEY) === '++';
+    // Vide : le joueur a lui-même choisi le rendu simple.
+    return localStorage.getItem(KEY) !== '';
   } catch {
-    return false;
+    return true;
   }
 })();
 
 /** Faux si le navigateur refuse de retenir le choix. */
-export function chooseRendering(plus: boolean): boolean {
+export function chooseRendering(simple: boolean): boolean {
   try {
-    localStorage.setItem(KEY, plus ? '++' : '');
+    localStorage.setItem(KEY, simple ? '' : '++');
     return true;
   } catch {
     return false;

@@ -1,6 +1,6 @@
 /**
  * La malle du compagnon : des cases, et une case à part pour ce que tu tiens en main.
- * C'est un robot : ses piles comptent en puissances de deux (idée d'Adrien). Plus c'est petit, plus il en tient.
+ * C'est un robot : ses piles comptent en puissances de deux (idée de Barbatronic). Plus c'est petit, plus il en tient.
  */
 export const ITEMS = {
   roue: { name: 'Roue', text: "Un pneu plein, encore souple. Il manque à quelqu'un près du champ.", stack: 1 },

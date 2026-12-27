@@ -1334,7 +1334,7 @@ export class Gameplay {
     if (words && !this.progress.asleep && !this.reading) this.speak(words);
   }
 
-  /** On lui montre un tronc : la malle dit où il en est (idée d'Adrien). Une fois par coup d'œil. */
+  /** On lui montre un tronc : la malle dit où il en est (idée de Barbatronic). Une fois par coup d'œil. */
   private showing(dt: number) {
     const key = !this.reading && this.pointed?.key.startsWith('tronc-') ? this.pointed.key : '', { eyed } = this;
     if (key !== eyed.key) this.eyed = { key, time: 0, told: false };

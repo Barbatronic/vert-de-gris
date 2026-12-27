@@ -7,7 +7,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export type Leaf = 'depart' | 'pause' | 'niveau' | 'remplacer' | 'duo' | 'options' | 'image' | 'son' | 'commandes' | 'touches' | 'monde' | 'partie' | 'apropos';
 
 /**
- * Carnet à spirale des menus (idée d'Adrien) : une page courte par sujet, et des boutons
+ * Carnet à spirale des menus (idée de Barbatronic) : une page courte par sujet, et des boutons
  * qui tournent la page. La spirale est en haut, donc la page se lève et passe par-dessus.
  */
 export class Pad {

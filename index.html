@@ -175,8 +175,8 @@
           <label for="quality"><span>Qualité graphique</span><select id="quality"></select></label>
           <p id="gpu-line"><span id="gpu-name"></span> <button id="gpu-help" type="button" aria-expanded="false" aria-controls="gpu-note" aria-label="Aide : carte graphique">?</button></p>
           <div id="gpu-note" hidden></div>
-          <label class="check"><span>Rendu ++</span><input id="plus" type="checkbox" /></label>
-          <p>Textures en pixels, feuillages plus fins, rayons de soleil. Le jeu se recharge, ta partie reste.</p>
+          <label class="check"><span>Rendu simple</span><input id="simple" type="checkbox" /></label>
+          <p>L'image des débuts du jeu, pour les appareils qui peinent. Le jeu se recharge, ta partie reste.</p>
           <label class="check"><span>Alléger l'image si le jeu ralentit</span><input id="adapt" type="checkbox" /></label>
           <p>Choisis « Légère » si l'image saccade encore.</p>
         </div>
@@ -258,11 +258,12 @@
           <p>Affiche l'état de la prairie, de l'objet sous le curseur, et ce qui vient de se passer.</p>
           <div id="journal" hidden><p>Le jeu a noté un souci sur cet appareil. Rien n'est envoyé : tu peux copier le journal et nous le transmettre.</p><button id="copy-journal" type="button">Copier le journal</button></div>
           <p>Le jeu change souvent : une mise à jour peut abîmer ta partie, pense à la copier. Un souci, une idée ? <a href="https://github.com/Barbatronic/vert-de-gris/issues" target="_blank" rel="noopener">Dis-le ici</a>.</p>
-          <p>© 2026 Adrien Bracq, Barbatronic.</p>
+          <p>© 2026 <a href="https://barbatronic.fr" target="_blank" rel="noopener">Barbatronic</a>. Code sous licence <a href="https://github.com/Barbatronic/vert-de-gris/blob/main/LICENSE" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>. Nom, textes, dessins et univers : tous droits réservés.</p>
         </div>
         </div>
         <footer><button id="pad-back" type="button">Retour</button><p id="status" role="status"></p></footer>
       </section>
+      <p id="credits">© 2026 <a href="https://barbatronic.fr" target="_blank" rel="noopener">Barbatronic</a>. Code sous licence <a href="https://github.com/Barbatronic/vert-de-gris/blob/main/LICENSE" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>. Nom, textes, dessins et univers : tous droits réservés.</p>
     </div>
 
     <aside id="debug" aria-label="Débogage" hidden>

@@ -10,10 +10,10 @@ export const isSmall = (name: string) => /intel|uhd|iris|sans carte|radeon\(tm\)
 
 /** Ce qu'il faut faire pour que le navigateur prenne la bonne carte. */
 export function gpuHelp(name: string, windows: boolean): { text: string; steps: string[]; after: string } {
-  if (!isSmall(name)) return { text: 'Le jeu utilise ta carte graphique. Tout va bien de ce côté.', steps: [], after: 'Si ça rame quand même, choisis « Légère » ou coupe le Rendu ++.' };
+  if (!isSmall(name)) return { text: 'Le jeu utilise ta carte graphique. Tout va bien de ce côté.', steps: [], after: 'Si ça rame quand même, choisis « Légère » ou coche « Rendu simple ».' };
   if (/sans carte/.test(name)) return { text: "Le navigateur dessine sans carte graphique : ce sera lent.", steps: ["Ouvre les paramètres du navigateur, puis « Système ».", "Active l'accélération graphique.", 'Ferme tout le navigateur et rouvre-le.'], after: '' };
   const text = 'Le jeu tourne sur la petite puce de ton ordinateur. Si tu as aussi une carte NVIDIA ou AMD, tu peux la lui donner.';
   return windows
-    ? { text, steps: ['Dans Windows : Paramètres, Système, Affichage, Graphiques.', 'Choisis ton navigateur, ou ajoute-le.', 'Options : « Hautes performances ».', 'Ferme tout le navigateur et rouvre-le.'], after: 'Pas de deuxième carte ? Choisis « Légère » ou coupe le Rendu ++.' }
-    : { text, steps: [], after: 'Le réglage dépend de ton système. Sinon, choisis « Légère » ou coupe le Rendu ++.' };
+    ? { text, steps: ['Dans Windows : Paramètres, Système, Affichage, Graphiques.', 'Choisis ton navigateur, ou ajoute-le.', 'Options : « Hautes performances ».', 'Ferme tout le navigateur et rouvre-le.'], after: 'Pas de deuxième carte ? Choisis « Légère » ou coche « Rendu simple ».' }
+    : { text, steps: [], after: 'Le réglage dépend de ton système. Sinon, choisis « Légère » ou coche « Rendu simple ».' };
 }

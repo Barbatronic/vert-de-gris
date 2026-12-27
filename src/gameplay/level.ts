@@ -1,6 +1,6 @@
 import { Rules, defaultRules } from './eco';
 
-/** Façon de vivre la partie, choisie en la commençant (idée d'Adrien). */
+/** Façon de vivre la partie, choisie en la commençant (idée de Barbatronic). */
 export type Level = 'balade' | 'aventure' | 'survie';
 
 export interface LevelInfo {

@@ -2,7 +2,7 @@ import type { Tree } from './trees';
 import { Bag, HAND } from './inventory';
 
 /**
- * Le tronc d'un arbre tombé (idée d'Adrien). Les insectes s'y installent, le vident, puis s'en vont.
+ * Le tronc d'un arbre tombé (idée de Barbatronic). Les insectes s'y installent, le vident, puis s'en vont.
  * Il reste l'écorce : avec un couvercle, on y range ce qu'on veut. Sans couvercle, il finit en terre.
  */
 export interface Log {

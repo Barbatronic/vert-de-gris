@@ -20,7 +20,7 @@ export const REVEIL = [
 /** On revient le voir sans le dessin. */
 export const ATTENTE = ["La diodelle est juste là, entre les touffes. Prends ton temps. Attendre, j'ai l'habitude."];
 
-/** Son dernier courant (idée d'Adrien) : il voudrait l'envoyer à un autre géant, mais les pylônes ne suivent plus. */
+/** Son dernier courant (idée de Barbatronic) : il voudrait l'envoyer à un autre géant, mais les pylônes ne suivent plus. */
 export const COURANT = [
   "Il me reste un peu de courant. Juste assez pour en envoyer à un autre, plus loin. Un grand robot, comme moi.",
   "Mais les pylônes sont vieux. Leur lumière tremble, et ça grésille. Il faudrait les réparer, un par un.",
