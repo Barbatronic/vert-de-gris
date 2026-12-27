@@ -150,7 +150,7 @@ export const FAUNA = {
     glimpse: "Un éclair roux, au pied d'un tronc. Puis plus haut. Puis plus rien.",
     want: "Il faudrait marcher tout doucement, ou l'attendre assis.",
     name: 'Écroureuil',
-    portrait: "Un écroureuil. Sa queue est un ressort, avec un écrou au bout, qu'il n'a jamais perdu. Il se redresse, il écoute, et il recommence.",
+    portrait: "Un écroureuil. Sa queue est plus grande que lui. Un contrepoids, sûrement. Il se redresse, il écoute, et il recommence.",
     role: "Il vit dans la forêt de l'est. Il enterre des écaillons partout et il oublie où. C'est lui qui replante les arbres, sans le savoir.",
   },
   hibou: {
