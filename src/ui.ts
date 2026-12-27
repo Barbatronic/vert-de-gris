@@ -9,6 +9,7 @@ import { Scope } from './scope';
 import { Bubble } from './bubble';
 import { DrawingDesk } from './drawing-desk';
 import { journal } from './journal';
+import { MorningTag } from './morning';
 import { Waking } from './waking';
 import { Dialogue } from './dialogue';
 import { picturesOf } from './gameplay/intro';
@@ -38,6 +39,7 @@ export class Ui {
   private desk: DrawingDesk;
   private dialogue: Dialogue;
   private waking: Waking;
+  private morning: MorningTag;
   private speech = $('speech');
   private seat = $('seat');
   private seatState = '';
@@ -61,6 +63,7 @@ export class Ui {
     this.debug = new Debug(game);
     this.scope = new Scope(game);
     this.dialogue = new Dialogue(game);
+    this.morning = new MorningTag(game.gameplay.progress.day, game.hour);
     // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
     const logo = (bare: boolean) => void document.fonts.load('700 104px Caveat').finally(() => {
       const title = $('title');
@@ -286,6 +289,7 @@ export class Ui {
     if (this.game.input.take('options')) this.toggle();
     if (this.game.input.take('pause') || (this.game.input.take('menu') && !this.menu.open)) this.pause.toggle();
     this.waking.update(dt);
+    this.morning.update(dt, this.game.gameplay.progress.day, this.game.hour, !this.paused && !this.game.gameplay.reading && !this.game.gameplay.scope);
     const { intro } = this.game.gameplay.progress;
     // Dans la main du géant, rien d'autre à l'écran ; les commandes s'affichent une fois debout.
     document.body.classList.toggle('palm', intro === 'reveil' && this.game.gameplay.seated !== 'debout');

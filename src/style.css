@@ -434,6 +434,12 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #sail-sign.on { opacity: 1; animation: bob 1.8s ease-in-out infinite; }
 #sail-sign:not(.away)::after { content: ''; position: absolute; left: 50%; bottom: -24px; width: 20px; height: 18px; translate: -50% 0; background: var(--red); clip-path: polygon(0 0, 100% 12%, 46% 100%); }
 
+/* « Jour 12 », le matin. */
+#morning { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); margin: 0; padding: 0 12px 4px; border: 16px solid transparent; border-image: var(--ink-tag) 34 fill / 22px; font-size: 36px; font-weight: 700; line-height: 1; white-space: nowrap; translate: -50% -12px; pointer-events: none; opacity: 0; transition: opacity .8s, translate .8s; }
+#morning.on { opacity: 1; translate: -50% 0; }
+/* Écran étroit : sous les boutons Pause et Options. */
+@media (max-width: 540px) { #morning { top: calc(66px + env(safe-area-inset-top)); font-size: 32px; } }
+
 /* On a de quoi réparer : les pièces, dans une bulle au-dessus de la machine. */
 .mend { position: fixed; translate: -50% -100%; display: flex; border: 13px solid transparent; border-image: var(--ink-tag) 34 fill / 18px; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .mend.on { opacity: 1; animation: bob 1.8s ease-in-out infinite; }

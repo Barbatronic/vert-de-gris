@@ -75,6 +75,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Arbres dans l'herbier : quatre espèces à dessiner. Observation seule pour l'instant.
 - Les arbres plient sous le grand vent et l'orage, par rafales.
 - Le coffre commente par étapes, rarement, sans répéter.
+- Chaque matin, une petite étiquette « Jour 12 » s'affiche quelques secondes en haut de l'écran (idée d'Adrien). Elle attend le lever du jour, et qu'on ait refermé la malle ou le carnet (`src/morning.ts`).
 - Au survol, une étiquette dit ce que le clic va faire. Le coffre se tient toujours derrière le personnage.
 - Disparition : une espèce cueillie jusqu'au dernier pied ne revient que si on la ressème, ou par une rare graine portée par le vent.
 - Lueurs : prendre les graines en main, semer, laisser pousser, récolter. Une butte rend une à trois graines selon la terre.
