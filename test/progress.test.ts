@@ -1,8 +1,9 @@
 import { PLACES } from '../src/world/beacons';
+import { nightAt } from '../src/render/day-cycle';
 import { lifeAt, stepEco, defaultRules } from '../src/gameplay/eco';
 import { describe, expect, it } from 'vitest';
 import { HAND, add, countOf, move, onlyHand, useOne } from '../src/gameplay/inventory';
-import { dig, isLost, dryness, readiness, eatSeed, feedLamp, fillFeeder, discover, pickPlant, pullTuft, upgradeProgress, weather, fieldHealth, fitPart, harvest, isRepaired, isRipe, newProgress, sow as sowFromHand, takePart, tick } from '../src/gameplay/progress';
+import { dig, isLost, dryness, readiness, eatSeed, feedLamp, menuOf, dozesAt, discover, pickPlant, pullTuft, upgradeProgress, weather, fieldHealth, fitPart, harvest, isRepaired, isRipe, newProgress, sow as sowFromHand, takePart, tick } from '../src/gameplay/progress';
 
 const wait = (p: ReturnType<typeof newProgress>, seconds: number, night = 0) => {
   for (let i = 0; i < seconds * 10; i++) tick(p, 0.1, night);
@@ -87,15 +88,15 @@ describe('objets et lanterne', () => {
     const p = newProgress();
     wait(p, 60, 0);
     expect(p.lamp).toBe(1);
-    wait(p, 60, 1);
-    expect(p.lamp).toBeCloseTo(0.6);
+    wait(p, 66, 1);
+    expect(p.lamp).toBeCloseTo(0.7);
     for (let i = 0; i < 200; i++) tick(p, 0.1, 0, 0, 1);
-    expect(p.lamp).toBeLessThan(0.4);
+    expect(p.lamp).toBeLessThan(0.5);
   });
 
   it("vide, le coffre s'endort ; une lueur ou le jour le réveille", () => {
     const p = newProgress();
-    wait(p, 200, 1);
+    wait(p, 240, 1);
     expect(p.asleep).toBe(true);
     p.bag[HAND] = { item: 'graine', count: 2 };
     expect(feedLamp(p)).toBe(true);
@@ -185,12 +186,32 @@ describe('espèces au champ', () => {
 
 it('une mangeoire garnie laisse parfois partir une graine', () => {
   const p = newProgress();
-  p.placed.push({ kind: 'mangeoire', x: 0, z: 0, food: null });
-  p.bag[HAND] = { item: 'songe', count: 2 };
-  expect(fillFeeder(p, 0)).toBe(true);
-  expect(eatSeed(p, 0, 0.9)).toBeNull();
-  expect(eatSeed(p, 0, 0.1)).toBe('songe');
-  expect(p.placed[0].food).toBeNull();
+  p.placed.push({ kind: 'mangeoire', x: 0, z: 0, food: [{ item: 'songe', count: 2 }, { item: 'framboulon', count: 1 }, null] });
+  expect(menuOf(p.placed[0])).toEqual(['songe', 'framboulon']);
+  expect(eatSeed(p, 0, 0.9, 'songe')).toBeNull();
+  // Il prend ce qu'il préfère, tant qu'il y en a.
+  expect(eatSeed(p, 0, 0.1, 'songe')).toBe('songe');
+  expect(menuOf(p.placed[0])).toEqual(['framboulon']);
+  expect(eatSeed(p, 0, 0.1, 'songe')).toBe('framboulon');
+  expect(eatSeed(p, 0, 0.1)).toBeNull();
+});
+
+it('une diodelle de côté suffit à passer la nuit, et la malle le sait d\'avance', () => {
+  const p = newProgress();
+  p.lamp = 1;
+  expect(dozesAt(p, 19, nightAt)).not.toBeNull();
+  p.lantern[0] = { item: 'graine', count: 1 };
+  expect(dozesAt(p, 19, nightAt)).toBeNull();
+  // Une vraie nuit, seconde par seconde.
+  for (let t = 0; t < 11.4 * 30; t += 0.1) tick(p, 0.1, nightAt((19 + t / 30) % 24));
+  expect([p.asleep, p.lantern[0]]).toEqual([false, null]);
+});
+
+it('une mangeoire d\'avant garde ses graines', () => {
+  const old = { ...newProgress(), placed: [{ kind: 'mangeoire', x: 1, z: 2, food: { species: 'songe', count: 4 } }, { kind: 'gite', x: 3, z: 4, food: null }] };
+  const [feeder, home] = upgradeProgress(old).placed;
+  expect(feeder.food).toEqual([{ item: 'songe', count: 4 }, null, null]);
+  expect(home.food).toEqual([]);
 });
 
 it("ouvre les parties d'avant l'écosystème", () => {

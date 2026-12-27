@@ -4,7 +4,7 @@
  */
 import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
-import { Bag, CHEST_SLOTS, HAND, Item, Placeable, Stack, add, countOf, enlarge, gather, newBag, palm, stash, useOne } from './inventory';
+import { Bag, CHEST_SLOTS, FEEDER_SLOTS, HAND, Item, Placeable, Stack, add, countOf, enlarge, gather, newBag, palm, shift, split, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
 import { AWAY_HAVEN, HABITS, HAVEN, oldForest, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
 import { ANIMALS, type Animal } from './bestiary';
@@ -56,6 +56,8 @@ export interface Progress {
   fitted: Part[];
   /** Réserve de la lanterne, 0 à 1. */
   lamp: number;
+  /** Réserve de la lanterne : une seule case, où elle se sert toute seule quand elle baisse. */
+  lantern: Bag;
   /** Lanterne vide : le coffre dort là où il est. */
   asleep: boolean;
   /** Lieux réveillés, une fois la terre revenue autour. */
@@ -106,7 +108,8 @@ export interface Progress {
   learned: number;
 }
 
-export interface Shelter { kind: Placeable; x: number; z: number; food: { species: Species | Tree; count: number } | null }
+/** `food` : les cases d'une mangeoire. Un gîte n'en a pas. */
+export interface Shelter { kind: Placeable; x: number; z: number; food: Bag }
 
 const REST_SECONDS = 100;
 /** Réserve à partir de laquelle il se réveille. */
@@ -125,6 +128,7 @@ export const newProgress = (): Progress => ({
   taken: [],
   fitted: [],
   lamp: 0.8,
+  lantern: [null],
   asleep: false,
   machines: false,
   places: [],
@@ -169,8 +173,9 @@ export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, 
     if (p.lamp >= WAKE) p.asleep = false;
   } else {
     p.lamp = clamp(p.lamp + dt * ((sun * (1 - dry)) / rules.lampDay - (night * (resting ? 0.1 : 1)) / rules.lampNight - dry / rules.lampDry));
-    if (p.lamp <= 0) p.asleep = true;
+    if (p.lamp <= 0 && !p.lantern[0]) p.asleep = true;
   }
+  refuel(p);
 
   // La roue garde le champ humide, et sa rigole abreuve les buttes qui la bordent.
   const wheel = p.places.includes('roue'), shaded = wheel || p.beds.some((b) => b.species && infoOf(b.species).shade);
@@ -191,14 +196,45 @@ export function tick(p: Progress, dt: number, night: number, rain = 0, dry = 0, 
 
 }
 
-/** Donne à la lanterne une graine tenue en main. Les lueurs valent bien plus que les autres. */
-export function feedLamp(p: Progress): boolean {
-  const species = seedInHand(p), hand = p.bag[HAND];
-  if (!species || !hand || !infoOf(species).light || p.lamp > 0.97) return false;
-  if (--hand.count <= 0) p.bag[HAND] = null;
-  p.lamp = clamp(p.lamp + infoOf(species).light);
+/** Elle entame sa réserve quand il ne reste presque plus rien. */
+const HUNGRY = 0.12;
+/** Trois diodelles d'avance, pas plus : trois nuits. */
+export const RESERVE = 3;
+/** Ce que la lanterne sait brûler. */
+export const burns = (item: Item) => (infoOf(speciesOfSeed(item) ?? 'crosse').light ?? 0) > 0;
+
+/** Brûle une graine de sa réserve. */
+function burn(p: Progress) {
+  const seed = split(p.lantern, 0, 1);
+  if (!seed) return;
+  p.lamp = clamp(p.lamp + infoOf(speciesOfSeed(seed.item)!).light);
   if (p.lamp >= WAKE) p.asleep = false;
+}
+
+/** Vide ou presque, elle se sert dans sa réserve. */
+export function refuel(p: Progress) {
+  while (p.lantern[0] && (p.asleep || p.lamp < HUNGRY)) burn(p);
+}
+
+/** Donne à la lanterne une graine tenue en main : elle la met de côté, et la brûle tout de suite si elle dort. */
+export function feedLamp(p: Progress): boolean {
+  if (!shift({ bag: p.bag, index: HAND }, { bag: p.lantern, index: 0, max: RESERVE, accepts: burns }, 1)) return false;
+  refuel(p);
   return true;
+}
+
+/** Heure à laquelle elle s'endormirait cette nuit, au vert, sans rien de plus ; null si elle tient jusqu'au matin. */
+export function dozesAt(p: Progress, hour: number, nightAt: (hour: number) => number): number | null {
+  const step = 0.05, trial = { ...p, lantern: p.lantern.map((s) => s && { ...s }) }, { rules } = p;
+  // Jusqu'au prochain matin : la nuit en cours, ou celle qui vient.
+  const span = hour < 6.4 ? 6.4 - hour : 30.4 - hour;
+  for (let t = 0; t < span; t += step) {
+    const night = nightAt((hour + t) % 24), dt = (step / 24) * DAY_SECONDS;
+    trial.lamp = clamp(trial.lamp + dt * ((1 - night) / rules.lampDay - night / rules.lampNight));
+    if (trial.lamp < HUNGRY) refuel(trial);
+    if (trial.lamp <= 0) return (hour + t) % 24;
+  }
+  return null;
 }
 
 /** Creuse une butte. Il faut une terre encore un peu vivante. */
@@ -382,25 +418,19 @@ export function shakeFruit(plant: Plant): Item | null {
 
 // --- Mangeoires et gîtes ---
 
-/** Verse les graines tenues en main dans une mangeoire. */
-export function fillFeeder(p: Progress, index: number): boolean {
-  const feeder = p.placed[index], species = kindInHand(p), hand = p.bag[HAND];
-  if (feeder?.kind !== 'mangeoire' || !species || !hand) return false;
-  if (feeder.food && feeder.food.species !== species) return false;
-  const have = feeder.food?.count ?? 0, moved = Math.min(hand.count, 9 - have);
-  if (moved <= 0) return false;
-  feeder.food = { species, count: have + moved };
-  hand.count -= moved;
-  if (!hand.count) p.bag[HAND] = null;
-  return true;
-}
+/** Ce qu'une mangeoire accepte : tout ce qui se sème ou se mange. */
+export const edible = (item: Item) => !!(speciesOfSeed(item) ?? treeOfFruit(item));
+export const isFed = (s: Shelter) => s.food.some(Boolean);
+export const foodIn = (s: Shelter) => s.food.reduce((sum, stack) => sum + (stack?.count ?? 0), 0);
+/** Les espèces qu'on y trouve. */
+export const menuOf = (s: Shelter): (Species | Tree)[] => [...new Set(s.food.flatMap((stack) => (stack ? [(speciesOfSeed(stack.item) ?? treeOfFruit(stack.item))!] : [])))];
 
-/** Un oiseau mange une graine. Parfois il en emporte une plus loin : c'est l'espèce qu'il faut alors ressemer. */
-export function eatSeed(p: Progress, index: number, luck: number): Species | Tree | null {
-  const feeder = p.placed[index];
-  if (!feeder?.food) return null;
-  const { species } = feeder.food;
-  if (--feeder.food.count <= 0) feeder.food = null;
+/** Un oiseau mange une graine, de celles qu'il préfère s'il y en a. Parfois il en emporte une plus loin : c'est l'espèce qu'il faut alors ressemer. */
+export function eatSeed(p: Progress, index: number, luck: number, favourite?: Species | Tree): Species | Tree | null {
+  const shelter = p.placed[index], menu = shelter ? menuOf(shelter) : [];
+  if (!menu.length) return null;
+  const species = favourite && menu.includes(favourite) ? favourite : menu[Math.floor(luck * 997) % menu.length];
+  split(shelter.food, shelter.food.findIndex((s) => s?.item === seedOf(species)), 1);
   return luck < 0.4 ? species : null;
 }
 
@@ -485,9 +515,18 @@ export function harvest(p: Progress, index: number, byHand = false): Harvest | n
 // --- Anciennes parties ---
 
 /** Anciennes valeurs par défaut : une règle jamais touchée suit le nouveau réglage. */
-const FORMER: Partial<Record<keyof Rules, number>> = { tip: 0.55, insectsCome: 1.6, insectsLeave: 2, birdsCome: 0.6, birdsLeave: 0.8, arrive: 4, seedsPicked: 2 };
+const FORMER: Partial<Record<keyof Rules, number>> = { tip: 0.55, insectsCome: 1.6, insectsLeave: 2, birdsCome: 0.6, birdsLeave: 0.8, arrive: 4, seedsPicked: 2, lampNight: 150 };
 const freshen = (old: Partial<Rules> = {}): Rules =>
   ({ ...defaultRules(), ...Object.fromEntries(Object.entries(old).filter(([k, v]) => v !== FORMER[k as keyof Rules])) });
+
+type OldFood = { species: Species | Tree; count: number } | null | undefined;
+/** Une mangeoire n'avait qu'une sorte de graine, sans case. */
+const larder = (food: Bag | OldFood): Bag => {
+  if (Array.isArray(food)) return food;
+  const cases: Bag = Array.from({ length: FEEDER_SLOTS }, () => null);
+  if (food) cases[0] = { item: seedOf(food.species), count: food.count };
+  return cases;
+};
 
 /** Convertit toute partie enregistrée par une version précédente. */
 export function upgradeProgress(old: unknown): Progress {
@@ -536,7 +575,7 @@ export function upgradeProgress(old: unknown): Progress {
   // Un pylône rallumé sans celui d'avant : le courant arrive quand même.
   const places = [...(p.places ?? [])];
   for (const q of PYLONS) if (q.prev && places.includes(q.id) && !places.includes(q.prev)) places.push(q.prev);
-  return { ...fresh, ...p, bestiaire, places, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, jus, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [] };
+  return { ...fresh, ...p, bestiaire, places, intro: p.intro ?? 'libre', croquis: p.croquis ?? [], bag, beds, chest, herbier, jus, taken, album, rules: freshen(p.rules), machines: p.machines ?? (p.fitted?.length ? true : taken.length > 0), survey: kept, dropped: p.dropped ?? [], placed: (p.placed ?? []).map((s) => ({ ...s, food: s.kind === 'mangeoire' ? larder(s.food) : [] })) };
 }
 
 /** Filet de sécurité : tout champ absent prend sa valeur de départ, même si la version n'a pas changé. */

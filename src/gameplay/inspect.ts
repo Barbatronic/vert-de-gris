@@ -34,7 +34,7 @@ export const inspectPlace = (p: Progress, place: Place): string[] => [
   place.kind === 'pylone' && !p.places.includes(place.id) ? `${pylonState(p, place.id)}, manque : ${missingFor(p).join(', ') || 'rien'}` : p.places.includes(place.id) ? `réveillé${isSpent(place, p.places, p.taken) ? ', lumière éteinte' : ''}` : `endormi, terre ${pc(readiness(p, place))}`,
 ];
 
-export const inspectShelter = (s: Shelter): string[] => [`${s.kind} ${at(s)}`, s.food ? `${s.food.count} × ${nameOfKind(s.food.species)}` : 'vide'];
+export const inspectShelter = (s: Shelter): string[] => [`${s.kind} ${at(s)}`, s.food.flatMap((f) => (f ? [`${f.count} × ${f.item}`] : [])).join(', ') || 'vide'];
 
 /** Pourquoi la prochaine espèce n'est pas encore là. */
 export function inspectNext(p: Progress, site: Site, here?: { x: number; z: number }): string {

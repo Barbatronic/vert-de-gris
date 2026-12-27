@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { findClue, mark, seen } from '../src/gameplay/clues';
 import { OPEN_SITE, bandCells, breakBranch, branchesLeft, falls, inBand, lifeAt, stepEco, thirstOf } from '../src/gameplay/eco';
-import { HAND, add, countOf, move, transfer } from '../src/gameplay/inventory';
+import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
@@ -245,7 +245,6 @@ it('chaque géant réveillé ajoute une rangée à la malle, et son coffre garde
   expect(p.bag).toHaveLength(13);
   expect(add(p.bag, 'roue', 5)).toBe(1);
   expect(p.bag[HAND]).toBeNull();
-  transfer(p.bag, p.chest, 0, 14);
   expect(p.bag).toHaveLength(13);
   expect(p.bag[0]?.item).toBe('roue');
   wake(p, est);

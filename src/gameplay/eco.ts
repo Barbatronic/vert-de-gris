@@ -91,7 +91,7 @@ export const RULES = {
   seedsPicked: { group: 'Joueur', label: 'Graines par cueillette', hint: "Ce que rend une plante de pleine terre. Une butte, elle, en rend jusqu'à trois.", min: 1, max: 4, step: 1, value: 1 },
   branches: { group: 'Joueur', label: 'Branches par arbre', hint: "Nombre de branches qu'on peut casser avant qu'il soit nu.", min: 1, max: 10, step: 1, value: 5 },
   branchDays: { group: 'Joueur', label: 'Repousse des branches', hint: 'Jours pour qu\'un arbre nu retrouve toutes ses branches.', min: 0.25, max: 10, step: 0.25, value: 2.5 },
-  lampNight: { group: 'Lanterne', label: 'Durée la nuit', hint: "Secondes que tient une lanterne pleine, la nuit. Une nuit dure environ 4 minutes. Sans effet sur les courbes.", min: 40, max: 400, step: 10, value: 150 },
+  lampNight: { group: 'Lanterne', label: 'Durée la nuit', hint: "Secondes que tient une lanterne pleine, la nuit. Une nuit dure environ 4 minutes : à 220, il lui manque une diodelle pour voir le matin. Sans effet sur les courbes.", min: 40, max: 400, step: 10, value: 220 },
   lampDry: { group: 'Lanterne', label: 'Durée en terre sèche', hint: 'Secondes que tient une lanterne pleine, de jour, loin du vert.', min: 15, max: 300, step: 5, value: 75 },
   lampDay: { group: 'Lanterne', label: 'Recharge au soleil', hint: 'Secondes de jour, dans le vert, pour la remplir.', min: 40, max: 600, step: 10, value: 200 },
 } satisfies Record<string, RuleInfo>;

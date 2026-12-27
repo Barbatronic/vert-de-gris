@@ -315,7 +315,7 @@ export class MousePlay {
   /** Texte de l'action sous le curseur. */
   get label(): string {
     if (this.hover?.kind === 'giant') return 'Écouter le géant';
-    if (this.hover?.kind === 'companion') return this.gameplay.asleep ? 'Elle dort. Il lui faut une diodelle, ou le jour' : 'Ouvrir la malle';
+    if (this.hover?.kind === 'companion') return this.gameplay.asleep ? 'Elle dort. Il lui faut une diodelle, ou le jour' : this.gameplay.progress.lamp < 0.3 && !this.gameplay.progress.lantern[0] ? 'Ouvrir la malle (sa lanterne baisse)' : 'Ouvrir la malle';
     if (this.hover?.kind === 'self') return this.gameplay.hasSpyglass && !this.player.sitting ? 'Regarder dans la longue-vue' : "S'asseoir et regarder";
     if (this.hover?.kind === 'target') {
       const { target } = this.hover, { label } = target;

@@ -1,5 +1,5 @@
 import { Dot, Sketch } from '@shared/sketch';
-import { CHEST, HAND } from './gameplay/inventory';
+import { CHEST, FEEDER, HAND, LAMP } from './gameplay/inventory';
 import { INK, size as resize } from './sketchbook';
 
 /** Marge du dessin autour de la bulle, pour les débords de peinture et de crayon. */
@@ -32,7 +32,7 @@ export function paintBubble(bubble: HTMLElement, slots: HTMLElement[]) {
       s.stroke(s.circle(cx, cy, size * 0.5, 1.5, 1.9), { width: 1.4, passes: 1 });
       return;
     }
-    s.wash(s.box(x + 2, y + 2, size - 2, size - 2, 9, 2.6), i >= CHEST ? (i % 3 ? '#c9b48c' : '#bda27a') : i % 3 === 1 ? '#d3c795' : STRAW, 0.62);
+    s.wash(s.box(x + 2, y + 2, size - 2, size - 2, 9, 2.6), i === LAMP ? '#f0bf55' : i >= FEEDER ? '#c3cf9a' : i >= CHEST ? (i % 3 ? '#c9b48c' : '#bda27a') : i % 3 === 1 ? '#d3c795' : STRAW, 0.62);
     // Quatre traits qui dépassent un peu aux angles, comme tracés à main levée.
     const o = 3.5, sides: Dot[][] = [
       [[x - o, y], [x + size + o, y]], [[x + size, y - o], [x + size, y + size + o]],
@@ -40,6 +40,13 @@ export function paintBubble(bubble: HTMLElement, slots: HTMLElement[]) {
     ];
     sides.forEach((side, k) => s.stroke(s.line(side, 1.1), { width: k === 1 || k === 2 ? 1.6 : 1.1, passes: 2, alpha: k === 1 || k === 2 ? 0.85 : 0.6 }));
   });
+
+  // Jauges : un tube tracé à la main, que la feuille de style remplit.
+  for (const gauge of bubble.querySelectorAll<HTMLElement>('.gauge')) {
+    const r = gauge.getBoundingClientRect();
+    if (!r.width) continue;
+    s.stroke(s.box(r.left - frame.left + BLEED - 1, r.top - frame.top + BLEED - 1, r.width + 2, r.height + 2, r.height / 2, 1.1), { closed: true, width: 1.4, passes: 2 });
+  }
 
   const close = document.getElementById('close-bag')!.getBoundingClientRect();
   const cx = close.left - frame.left + BLEED + close.width / 2, cy = close.top - frame.top + BLEED + close.height / 2;

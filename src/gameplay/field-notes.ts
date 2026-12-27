@@ -201,6 +201,8 @@ export const ADVICE = {
   trappe: ["Oh… Il y a de la place, là-dedans. Bien plus que chez moi."],
   maison: ['Écoute la pluie. On est bien, ici.', "Ça ressemble à une maison, tu ne trouves pas ?"],
   assis: ["On s'en va déjà ? Tu n'avais pas fini ta page."],
+  veille: ["La nuit tombe, et je n'ai pas de quoi veiller. Une diodelle dans ma lanterne, et je reste avec toi.", 'Il me manque une petite graine qui brille pour voir le matin.', "Cette nuit, je m'endormirai avant toi. Il me faudrait une diodelle."],
+  veillee: ["La nuit peut venir. J'ai de quoi veiller.", 'Ma lanterne est garnie. On restera debout tous les deux.'],
   lampe: ["J'y vois moins bien, tu sais.", 'Ma flamme a faim. Ça brillait, ce que tu as cueilli.', 'Une graine de diodelle, et je repars.'],
   eteinte: ['Il n\'y en a plus une seule dehors.', "S'il te reste une graine, sème-la. Il suffit d'une."],
   oubli: ["Une butte s'est affaissée. Personne n'y avait rien semé.", 'Trois jours sans rien, et la terre reprend sa place.'],

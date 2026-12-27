@@ -44,10 +44,20 @@
         <canvas id="bubble-art" aria-hidden="true"></canvas>
         <canvas id="bubble-tail" aria-hidden="true"></canvas>
         <div id="store" role="listbox" aria-label="Grand coffre du géant"><span>Le grand coffre</span></div>
+        <div id="feeder" role="listbox" aria-label="Mangeoire">
+          <span>La mangeoire</span>
+          <div class="gauge" id="feeder-gauge"><i></i></div>
+          <p id="feeder-text"></p>
+          <button id="unbuild" type="button">Démonter</button>
+        </div>
         <div id="cases">
           <div id="slots" role="listbox" aria-label="Cases de la malle"></div>
           <div id="hand" role="listbox" aria-label="En main"><span>En main</span></div>
           <button id="open-carnet" type="button">Carnet</button>
+        </div>
+        <div id="lamp" role="listbox" aria-label="Lanterne">
+          <div class="gauge" id="lamp-gauge"><i></i></div>
+          <p id="lamp-text"></p>
         </div>
         <div id="about" aria-live="polite"><strong id="item-name"></strong><p id="item-text"></p></div>
         <button id="open-atelier" type="button">Atelier</button>
@@ -175,9 +185,10 @@
           <dt>Espace</dt><dd>sauter (A)</dd>
           <dt>E</dt><dd>agir (X)</dd>
           <dt>P ou Échap</dt><dd>mettre en pause (Start)</dd>
-          <dt>E maintenu</dt><dd>casser une branche d'un arbre chargé de fruits ; démonter une mangeoire ou un gîte</dd>
+          <dt>E maintenu</dt><dd>casser une branche d'un arbre chargé de fruits ; démonter un gîte</dd>
           <dt>E, longue-vue en main</dt><dd>regarder dedans : glisser pour viser, molette pour zoomer</dd>
           <dt>I ou Tab</dt><dd>ouvrir la malle (Y)</dd>
+          <dt>Dans la malle</dt><dd>clic droit, appui long ou R : un seul objet à la fois ; double-clic : de l'autre côté (B)</dd>
           <dt>H</dt><dd>ouvrir le carnet de terrain (Select)</dd>
           <dt>R, ou clic sur soi</dt><dd>s'asseoir ; E pour peindre la vue (B, puis X)</dd>
           <dt>Banc près du géant</dt><dd>s'installer au camp : dessiner, bricoler, se reposer</dd>
@@ -185,10 +196,10 @@
           <dt class="one-click">Clic maintenu</dt><dd class="one-click">cueillir, arracher, casser une branche ; semer ou poser ce qu'on tient</dd>
           <dt class="two-clicks">Clic gauche</dt><dd class="two-clicks">regarder, cueillir, casser une branche, semer ou poser ce qu'on tient, ouvrir la malle</dd>
           <dt class="two-clicks">Clic droit</dt><dd class="two-clicks">marcher</dd>
-          <dt class="two-clicks">Clic gauche maintenu</dt><dd class="two-clicks">démonter un abri, nourrir la lanterne</dd>
+          <dt class="two-clicks">Clic gauche maintenu</dt><dd class="two-clicks">démonter un gîte, garnir la lanterne</dd>
           <dt class="swapped">Clic droit</dt><dd class="swapped">regarder, cueillir, casser une branche, semer ou poser ce qu'on tient, ouvrir la malle</dd>
           <dt class="swapped">Clic gauche</dt><dd class="swapped">marcher</dd>
-          <dt class="swapped">Clic droit maintenu</dt><dd class="swapped">démonter un abri, nourrir la lanterne</dd>
+          <dt class="swapped">Clic droit maintenu</dt><dd class="swapped">démonter un gîte, garnir la lanterne</dd>
           <dt>Cliquer-glisser</dt><dd>tourner la caméra, ou regarder autour une fois assis</dd>
           <dt>Clic droit glissé</dt><dd>tourner, et monter ou baisser la caméra</dd>
           <dt>Molette</dt><dd>zoomer</dd>

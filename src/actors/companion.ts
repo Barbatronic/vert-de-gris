@@ -50,6 +50,10 @@ export class Companion {
   private lantern = new THREE.Group();
   private legs: THREE.Mesh[] = [];
   private eyes: THREE.Mesh[] = [];
+  /** Graines de côté : on les voit pendre sous la lanterne. */
+  reserve = 0;
+  private beads: THREE.Mesh[] = [];
+  private bulb!: THREE.Mesh;
   private flame = new THREE.MeshBasicMaterial({ fog: false });
   private speed = 0;
   private facing = 0;
@@ -107,10 +111,20 @@ export class Companion {
     const cage = new MeshBuilder()
       .cylinder(0.03, 0.1, 0.07, 6, IRON, { at: [0, -0.07, 0] })
       .cylinder(0.09, 0.07, 0.04, 6, IRON, { at: [0, -0.29, 0] });
-    const cageMesh = mesh(cage, this.lantern);
-    cageMesh.castShadow = false;
-    const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.17, 6), this.flame);
-    bulb.position.y = -0.185;
+    // La flamme monte et descend dans son verre : c'est la jauge.
+    const bulb = (this.bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.058, 0.17, 6).translate(0, 0.085, 0), this.flame));
+    bulb.position.y = -0.27;
+    for (const a of [0, 2.1, 4.2]) cage.cylinder(0.008, 0.008, 0.19, 4, IRON, { at: [Math.cos(a) * 0.084, -0.185, Math.sin(a) * 0.084] });
+    mesh(cage, this.lantern).castShadow = false;
+    // Un fil sous la lanterne, avec une perle par graine de côté.
+    const seed = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.25, 0.6), fog: false });
+    for (let i = 0; i < 3; i++) {
+      const bead = new THREE.Mesh(new THREE.IcosahedronGeometry(0.027, 1), seed);
+      bead.position.y = -0.345 - i * 0.062;
+      bead.visible = false;
+      this.beads.push(bead);
+      this.lantern.add(bead);
+    }
     this.light.position.y = -0.2;
     this.lantern.add(bulb, this.light);
     this.lantern.position.set(0, 0.93, 0.3);
@@ -262,9 +276,17 @@ export class Companion {
       leg.rotation.x = Math.sin(this.stride) * s * 0.8 * walk - sit * 1.25;
     });
 
+    // Endormi, il respire lentement ; le couvercle suit, à peine.
+    const breath = this.asleep ? 0.5 + 0.5 * Math.sin(time * 1.15) : 0;
+    this.body.scale.y += breath * 0.035;
+    this.lid.rotation.x -= breath * 0.07;
     if (time > this.blinkAt) this.blinkAt = time + 1.5 + Math.random() * 4;
     const closed = this.blinkAt - time > 0 && time < this.blinkAt - 1.4 && this.blinkAt - time < 1.52;
-    this.eyes.forEach((eye) => (eye.scale.y = this.asleep ? 0.05 : closed ? 0.12 : interest ? 1.15 : 1));
+    // Les paupières tombent avec la réserve : à moitié closes, il lui reste peu de temps.
+    const awake = clamp(0.28 + this.fuel * 1.7, 0.28, 1);
+    this.eyes.forEach((eye) => (eye.scale.y = this.asleep ? 0.05 : closed ? 0.12 : interest ? 1.15 : awake));
+    this.bulb.scale.y = this.asleep ? 0.06 : 0.1 + clamp(this.fuel) * 0.9;
+    this.beads.forEach((bead, i) => (bead.visible = i < this.reserve));
 
     this.lantern.rotation.x = Math.sin(time * 2.1) * 0.08 - walk * 0.3 + Math.sin(this.stride) * 0.12 * walk;
     this.lantern.rotation.z = Math.sin(time * 1.5) * 0.08;

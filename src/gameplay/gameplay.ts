@@ -26,15 +26,16 @@ import { Animal, FAUNA, FOREST } from './bestiary';
 import { PondLife } from './pond-life';
 import { pictures } from '../settings';
 import { keepPage, nextPage, tearPage } from './album';
+import { nightAt } from '../render/day-cycle';
 import { TREES, Tree, isTree, treeOfFruit } from './trees';
-import { Bag, CHEST, HAND, ITEMS, Item, Placeable, Stack, add, countOf, isPlaceable, onlyHand, palm, removeAt, stow, transfer } from './inventory';
+import { Bag, CHEST, FEEDER, FEEDER_SLOTS, HAND, ITEMS, Item, LAMP, Placeable, Slot, Stack, add, countOf, isPlaceable, onlyHand, palm, shift, split, stash, stow } from './inventory';
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
-  Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, fillFeeder, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
-  REPAIR, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, seedOf, wake, wokenBy,
+  Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, burns, dozesAt, edible, foodIn, isFed, menuOf, refuel, RESERVE, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
+  REPAIR, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
-import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom, speciesOfSeed } from './species';
+import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom } from './species';
 import { Aura, Auras, Plant, Puffs, buildShelter, createItem, createPart, createPlant } from './things';
 import { Waterer } from './waterer';
 
@@ -102,12 +103,11 @@ const BED_CLEAR = 1.05;
 
 const bounce = (t: number, long: number, high: number) => high * 4 * (t / long) * (1 - t / long);
 const inBag = (i: number) => i < CHEST && i !== HAND;
-const glows = (item: Item) => (infoOf(speciesOfSeed(item) ?? 'crosse').light ?? 0) > 0;
 const pickFrom = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 /** Distance au-delà de laquelle une plante ne réagit plus au curseur. */
 const AWARE = 17;
 /** La prairie avance par petits pas, en secondes. Un jour de jeu dure 12 minutes. */
-const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80;
+const ECO_STEP = 0.5, DAY_SECONDS = 720, REST_PACE = 80, DUSK = 19.3;
 /** Hauteur où un insecte se pose, quand ce n'est pas celle des autres fleurs. */
 const PERCH_HEIGHT: Partial<Record<Wild['kind'], number>> = { ronce: 0.42, crosse: 0.4, edelvis: 0.4, tournevisol: 1.3, quenouille: 1.1, framboulon: 0.95, myrtivet: 0.65, soudemure: 1 };
 /** Particules réservées aux plantes proches. */
@@ -123,6 +123,11 @@ export class Gameplay {
   bagOpen = false;
   /** Le grand coffre du géant est ouvert avec la malle. */
   chestOpen = false;
+  /** Mangeoire ouverte devant nous, si c'est elle qu'on remplit. */
+  feederOpen: Shelter | null = null;
+  private dusk = 24;
+  /** Elle a encore son mot à dire sur la nuit qui vient. */
+  private toBid = false;
   readonly camp: Camp;
   private beacons: Beacons;
   private zone: Zone;
@@ -274,7 +279,7 @@ export class Gameplay {
     this.insects.onVisit = (animal, species, at) => this.witness(animal, species, at);
     this.birds.onPeck = (animal, species, at, perch) => {
       this.witness(animal, species, at);
-      if (perch !== null && Math.random() < 0.06) this.feedBird(perch);
+      if (perch !== null && Math.random() < 0.06) this.feedBird(perch, species);
     };
     this.group.add(this.insects.group, this.birds.group, this.hedgehog.group, this.pondLife.group, this.forestLife.group);
 
@@ -753,7 +758,7 @@ export class Gameplay {
     if (!this.player.sitting) this.restLeft = 0;
     this.restLeft -= (dt * REST_PACE * 24) / DAY_SECONDS;
     // Les oiseaux picorent pendant ce temps-là : une mangeoire dure un jour et demi.
-    this.progress.placed.forEach((s, i) => s.food && Math.random() < (dt * REST_PACE * 6) / DAY_SECONDS && this.feedBird(i));
+    this.progress.placed.forEach((s, i) => isFed(s) && Math.random() < (dt * REST_PACE * 6) / DAY_SECONDS && this.feedBird(i));
     if (this.restLeft > 0) return;
     this.restLeft = 0;
     if (this.player.sitting) this.murmur('repos');
@@ -1233,7 +1238,7 @@ export class Gameplay {
       }
       return true;
     }
-    return asleep && glows(item) && (!hand || hand.item === item);
+    return asleep && burns(item) && (!hand || hand.item === item);
   }
 
   /** La terre est revenue autour d'un lieu : il se réveille. */
@@ -1404,10 +1409,39 @@ export class Gameplay {
   private feed() {
     if (!feedLamp(this.progress)) return;
     this.companion.open(0.8);
+    this.gulp();
+    if (!this.progress.asleep && !this.dozing) this.murmur('merci');
+  }
+
+  /** Une graine tombe dans la lanterne, ou elle en brûle une. */
+  private gulp() {
     this.companion.swallow();
     this.audio.pick(1);
     this.puffs.emit(this.companion.mouth(), '#d8ffb0', 10, { size: 0.05, spread: 0.7, up: 1, gravity: 0.6, life: 1.1 });
-    if (!this.progress.asleep && !this.dozing) this.murmur('merci');
+  }
+
+  /** Ce que la malle sait de sa nuit. `sec` : la terre la vide en ce moment même. */
+  get vigil(): { state: 'dort' | 'sec' | 'tient' | 'manque'; until: number } {
+    const { progress } = this;
+    if (progress.asleep) return { state: 'dort', until: 0 };
+    if (this.dry > 0.5) return { state: 'sec', until: 0 };
+    const until = underLight(progress, this.companion.position.x, this.companion.position.z) ? null : dozesAt(progress, this.hour, nightAt);
+    return until === null ? { state: 'tient', until: 0 } : { state: 'manque', until };
+  }
+
+  /** Chaque soir, avant qu'il fasse noir, elle dit si elle a de quoi veiller. */
+  private bidNight() {
+    const { hour } = this;
+    if (this.dusk < DUSK && hour >= DUSK) this.toBid = true;
+    if (hour < DUSK || hour > DUSK + 2) this.toBid = false;
+    this.dusk = hour;
+    if (!this.toBid || this.speech || this.reading || this.frozen || this.progress.asleep || this.cutOff) return;
+    const { state } = this.vigil;
+    // Quand tout va bien, elle attend son tour pour le dire.
+    if (state === 'tient' && this.quiet > 0) return;
+    this.toBid = false;
+    if (state === 'tient') this.advise('veillee');
+    else this.murmur('veille');
   }
 
   /** Position au sol d'une plante, gardée en mémoire. */
@@ -1430,7 +1464,7 @@ export class Gameplay {
     if (!this.frozen) this.ecoClock += dt * this.pace;
     atmosphere.uShake.value.w += dt;
     if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
-      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter((s) => s.food).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
+      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length, feeders: progress.placed.filter(isFed).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
       const buzzing = eco.insects, met = new Set(eco.met);
       chronicle.now = `J${progress.day} ${this.hour.toFixed(1)}h`;
       const before = eco.plants.filter((w) => w.kind !== 'herbe' && !w.dead);
@@ -1490,9 +1524,11 @@ export class Gameplay {
     this.barren = parched > 0.8 ? this.barren + dt : 0;
     this.blow(dt, parched);
     if (this.barren > 2.5) this.advise('sterile');
-    const low = progress.lamp;
+    const low = progress.lamp, saved = progress.lantern[0]?.count ?? 0;
+    this.bidNight();
     this.dry = damp(this.dry, dryness(progress, this.companion.position.x, this.companion.position.z), 2.5, dt);
     tick(progress, dt * this.pace, atmosphere.uNight.value, atmosphere.uRain.value, this.dry, this.pace > 1 || underLight(progress, this.companion.position.x, this.companion.position.z));
+    if ((progress.lantern[0]?.count ?? 0) < saved) this.gulp();
     this.soakPonds(dt, time);
     this.pourWheel(dt);
     this.beacons.update(dt, time, progress.places, progress.taken, this.player.position);
@@ -1557,7 +1593,7 @@ export class Gameplay {
 
   /** Au camp sans la malle, qui dort ailleurs : il reste la main et le grand coffre. */
   get bagAway() {
-    return this.cutOff && this.atCamp;
+    return this.cutOff && (this.atCamp || !!this.feederOpen);
   }
 
   openBag(suggested: Item | null = null) {
@@ -1569,6 +1605,30 @@ export class Gameplay {
     this.chestOpen = this.atCamp;
     if (this.chestOpen) this.audio.hatch();
     if (!this.progress.asleep) this.companion.call();
+  }
+
+  /** Les cases de la mangeoire, à côté de celles de la malle. */
+  private openFeeder(shelter: Shelter) {
+    if (this.frozen || (this.player.busy && this.seated !== 'regarde')) return;
+    this.feederOpen = shelter;
+    this.suggested = this.progress.bag.find((s, i) => i !== HAND && s && edible(s.item))?.item ?? null;
+    this.bagOpen = true;
+    this.chestOpen = false;
+    this.audio.pick(0);
+  }
+
+  /** Où accrocher la bulle : la mangeoire ouverte, le ventre du géant, ou null pour la malle. */
+  get bagAnchor(): THREE.Vector3 | null {
+    const feeder = this.feederOpen && this.shelters.find((s) => s.data === this.feederOpen);
+    return feeder ? feeder.at : this.bagAway ? this.hatchMouth : null;
+  }
+
+  /** Depuis sa bulle : on la démonte. */
+  dismantleFeeder() {
+    const shelter = this.shelters.find((s) => s.data === this.feederOpen);
+    this.bagOpen = false;
+    this.feederOpen = null;
+    if (shelter) this.dismantle(shelter);
   }
 
   // --- Observer un animal avec un outil ---
@@ -1710,7 +1770,7 @@ export class Gameplay {
     const at = this.onGround(x, z, 0);
     this.player.act(at, () => {
       if (--hand.count <= 0) this.progress.bag[HAND] = null;
-      const shelter: Shelter = { kind, x: at.x, z: at.z, food: null };
+      const shelter: Shelter = { kind, x: at.x, z: at.z, food: Array.from({ length: kind === 'mangeoire' ? FEEDER_SLOTS : 0 }, () => null) };
       this.progress.placed.push(shelter);
       this.showShelter(shelter);
       this.audio.step(1);
@@ -1784,9 +1844,9 @@ export class Gameplay {
     const { data, group, at } = shelter;
     this.freeHand(data.kind);
     if (add(this.progress.bag, data.kind)) return this.refuse();
-    if (data.food) {
-      const item = seedOf(data.food.species), left = add(this.progress.bag, item, data.food.count);
-      if (left) this.layDown({ item, count: left });
+    for (const stack of data.food) {
+      const left = stack ? add(this.progress.bag, stack.item, stack.count) : 0;
+      if (stack && left) this.layDown({ item: stack.item, count: left });
     }
     this.audio.pick(0);
     this.fly(createItem(data.kind), at.clone().setY(at.y + 0.6), () => this.companion.swallow());
@@ -1795,8 +1855,8 @@ export class Gameplay {
     this.progress.placed = this.progress.placed.filter((s) => s !== data);
   }
 
-  private feedBird(perch: number) {
-    const species = eatSeed(this.progress, perch, Math.random());
+  private feedBird(perch: number, favourite?: Species | Tree) {
+    const species = eatSeed(this.progress, perch, Math.random(), favourite);
     if (!species) return;
     // L'oiseau laisse tomber la graine quelque part où la terre vit encore.
     const { eco } = this.progress;
@@ -1881,7 +1941,10 @@ export class Gameplay {
   private dwell(dt: number, time: number) {
     const { progress, player, companion, camp } = this, rain = atmosphere.uRain.value;
     const sheltered = camp.covers(player.position, progress.camp.tent);
-    if (!this.bagOpen) this.chestOpen = false;
+    if (!this.bagOpen) {
+      this.chestOpen = false;
+      this.feederOpen = null;
+    }
     camp.update(dt, progress.camp, progress.hatches, this.chestOpen || this.work ? this.nearHatch : null);
     camp.corners.forEach((c, i) => atmosphere.uSail.value[i].copy(c));
     atmosphere.uSailUp.value = progress.camp.tent ? 1 : 0;
@@ -1970,43 +2033,55 @@ export class Gameplay {
     this.audio.pick(1);
   }
 
-  moveItem(from: number, to: number) {
-    if (this.bagAway && (inBag(from) || inBag(to))) return;
-    transfer(this.progress.bag, this.progress.chest, from, to);
+  /** La case qui porte ce numéro, ou null si elle est hors d'atteinte. */
+  private slot(i: number): Slot | null {
+    const { bag, chest, lantern } = this.progress;
+    if (i < CHEST) return i < bag.length && !(this.bagAway && inBag(i)) ? { bag, index: i } : null;
+    if (i < FEEDER) return this.chestOpen ? { bag: chest, index: i - CHEST } : null;
+    if (i < LAMP) return this.feederOpen ? { bag: this.feederOpen.food, index: i - FEEDER, accepts: edible } : null;
+    return this.cutOff ? null : { bag: lantern, index: 0, max: RESERVE, accepts: burns };
+  }
+
+  /** `count` : combien en déplacer ; toute la pile si on ne dit rien. */
+  moveItem(from: number, to: number, count?: number): boolean {
+    const a = this.slot(from), b = this.slot(to);
+    if (!a || !b || !shift(a, b, count)) return false;
+    if (to === LAMP) {
+      refuel(this.progress);
+      this.gulp();
+    } else this.audio.sow();
+    return true;
+  }
+
+  /** D'un double appui, un objet passe de l'autre côté : grand coffre, mangeoire ou main. */
+  toggleHand(index: number) {
+    const { bag, chest, lantern } = this.progress, feeder = this.feederOpen?.food;
+    const from = this.slot(index), stack = from?.bag[from.index];
+    if (!from || !stack) return;
+    if (index === LAMP) lantern[0] = this.rest(stack, add(bag, stack.item, stack.count));
+    else if (feeder) {
+      if (index >= FEEDER) feeder[from.index] = this.rest(stack, this.bagAway ? palm(bag, stack.item, stack.count) : add(bag, stack.item, stack.count));
+      else if (edible(stack.item)) bag[index] = this.rest(stack, stash(feeder, stack.item, stack.count));
+      else return;
+    } else if (this.bagAway) {
+      if (index === HAND) stow(bag, chest, HAND);
+      else if (bag[HAND] && bag[HAND]!.item !== stack.item) this.moveItem(index, HAND);
+      else chest[from.index] = this.rest(stack, palm(bag, stack.item, stack.count));
+    } else if (this.chestOpen) stow(bag, chest, index);
+    else {
+      const free = bag.findIndex((s, i) => !s && i !== HAND);
+      if (index !== HAND) this.moveItem(index, HAND);
+      else if (free >= 0) this.moveItem(HAND, free);
+      return;
+    }
     this.audio.sow();
   }
 
-  /** Passe un objet de la malle à la main, ou de la main à la première case libre. */
-  toggleHand(index: number) {
-    if (this.bagAway) {
-      const { bag, chest } = this.progress;
-      if (index === HAND) stow(bag, chest, HAND);
-      else if (index >= CHEST) {
-        const stack = chest[index - CHEST];
-        if (!stack) return;
-        if (bag[HAND] && bag[HAND]!.item !== stack.item) this.moveItem(index, HAND);
-        else {
-          const left = palm(bag, stack.item, stack.count);
-          chest[index - CHEST] = left ? { ...stack, count: left } : null;
-        }
-      }
-      this.audio.sow();
-      return;
-    }
-    if (this.chestOpen) {
-      // Coffre ouvert : d'un côté à l'autre.
-      stow(this.progress.bag, this.progress.chest, index);
-      this.audio.sow();
-      return;
-    }
-    const free = this.progress.bag.findIndex((s, i) => !s && i !== HAND);
-    if (index !== HAND) this.moveItem(index, HAND);
-    else if (free >= 0) this.moveItem(HAND, free);
-  }
+  /** Ce qu'il reste d'une pile une fois le déplacement fait. */
+  private rest = (stack: Stack, left: number): Stack | null => (left ? { ...stack, count: left } : null);
 
-  dropItem(index: number) {
-    if (this.bagAway && inBag(index)) return;
-    const stack = index < CHEST ? removeAt(this.progress.bag, index) : removeAt(this.progress.chest, index - CHEST);
+  dropItem(index: number, count?: number) {
+    const from = this.slot(index), stack = from && split(from.bag, from.index, count);
     if (stack) this.layDown(stack);
   }
 
@@ -2046,8 +2121,8 @@ export class Gameplay {
     this.tinker(dt);
     for (const find of this.finds) find.mesh.visible = !progress.taken.includes(find.id);
     for (const { data, seeds } of this.shelters) {
-      seeds.visible = !!data.food;
-      if (data.food) seeds.scale.setScalar(0.45 + Math.min(1, data.food.count / 9) * 0.6);
+      seeds.visible = isFed(data);
+      seeds.scale.setScalar(0.45 + Math.min(1, foodIn(data) / 18) * 0.65);
     }
     this.target = this.reading || this.player.sitting || this.scope ? null : this.findTarget();
 
@@ -2096,7 +2171,7 @@ export class Gameplay {
     const threat: Threat = { at: this.player.position, speed: Math.hypot(velocity.x, velocity.z), calm: this.player.sitting || !!this.study || !!this.scope, gentle: progress.bag[HAND]?.item === 'loupe' };
     const perches: Perch[] = progress.placed.flatMap((s, index) => {
       const view = this.shelters.find((v) => v.data === s);
-      return s.food && view ? [{ index, species: s.food.species, at: view.at.clone().setY(view.at.y + 0.98) }] : [];
+      return view ? menuOf(s).map((species) => ({ index, species, at: view.at.clone().setY(view.at.y + 0.98) })) : [];
     });
     const homes: Home[] = this.shelters.filter((s) => s.data.kind === 'gite').map((s) => ({ at: s.at, turn: s.group.rotation.y }));
     this.insects.update(dt, time, [...around.flowers, ...around.trees.filter((t) => t.species === 'ambrier').map((t) => ({ ...t, at: t.at.clone().setY(t.at.y + 2.6) }))], threat, progress.eco.insects + (homes.length ? 1 : 0), homes);
@@ -2137,6 +2212,7 @@ export class Gameplay {
     atmosphere.uBlight.value.set(middle.x, middle.z, this.blight);
     this.audio.wheel = this.player.rolling;
     this.companion.fuel = progress.lamp;
+    this.companion.reserve = progress.lantern[0]?.count ?? 0;
     this.companion.asleep = progress.asleep;
     this.companion.alarm = this.dry;
 
@@ -2221,7 +2297,7 @@ export class Gameplay {
     let best: Target | null = null, nearest = REACH;
     for (const target of this.targets()) {
       // Il est toujours dans nos pattes : au clavier, on ne le nourrit que s'il en a besoin.
-      if (target.key === 'nourrir' && this.progress.lamp > 0.4) continue;
+      if (target.key === 'nourrir' && !!this.progress.lantern[0] && !this.progress.asleep) continue;
       if (target.key === 'geant' && !this.calling) continue;
       if (target.slow || target.second) continue;
       const d = Math.hypot(target.at.x - p.x, target.at.z - p.z) - target.extra;
@@ -2289,8 +2365,9 @@ export class Gameplay {
       }, { cursor: 'graine', label: `Semer sur la butte : ${SPECIES[seed!].name.toLowerCase()} (jusqu'à 3 graines)` });
       if (bed.growth !== null && !isRipe(bed)) offer(`butte-${i}`, view.at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.15, label: `${SPECIES[bed.species!].name}, encore jeune. ${bed.water > 0.04 ? 'Sa terre a bu : ça pousse vite' : 'Sa terre est sèche : ça pousse lentement'}` });
     });
-    if (seed && infoOf(seed).light && progress.lamp < 0.97) {
-      offer('nourrir', this.companion.position, () => this.feed(), { lift: 0.7, grab: 0.9, takes: true, cursor: 'lueur', label: `nourrir la lanterne (${SPECIES[seed].name.toLowerCase()})` });
+    const kept = progress.lantern[0];
+    if (seed && infoOf(seed).light && (!kept || (kept.item === SPECIES[seed].seed && kept.count < RESERVE))) {
+      offer('nourrir', this.companion.position, () => this.feed(), { lift: 0.7, grab: 0.9, takes: true, cursor: 'lueur', label: `mettre dans la lanterne : une graine de ${SPECIES[seed].name.toLowerCase()}` });
     }
     const { camp } = progress, held = progress.bag[HAND]?.item;
     if (!camp.hatch) offer('trappe', this.camp.hatchFoot, () => this.clearHatch(), { lift: 1.7, extra: 0.6, grab: 1.3, label: 'Arracher la mousse' });
@@ -2302,10 +2379,7 @@ export class Gameplay {
     }
     this.shelters.forEach((shelter, i) => {
       const { data, at } = shelter, name = ITEMS[data.kind].name.toLowerCase();
-      const treat = kindInHand(progress), fits = data.kind === 'mangeoire' && treat && (!data.food || (data.food.species === treat && data.food.count < 9));
-      if (fits) offer(`abri-${i}`, at, () => {
-        if (fillFeeder(progress, progress.placed.indexOf(data))) this.audio.sow();
-      }, { lift: 0.8, cursor: 'graine', label: treeOfFruit(held) ? 'Mettre les fruits dans la mangeoire' : 'Mettre les graines dans la mangeoire' });
+      if (data.kind === 'mangeoire') offer(`abri-${i}`, at, () => this.openFeeder(data), { lift: 0.8, handsFree: true, cursor: 'graine', label: isFed(data) ? 'Ouvrir la mangeoire' : 'Ouvrir la mangeoire vide' });
       else if (data.kind === 'gite' && held === 'loupe') offer(`abri-${i}`, at, () => {
         const { y } = shelter.group.rotation, side = Math.sin(y) * (here.x - at.x) + Math.cos(y) * (here.z - at.z) > 0 ? 1 : -1;
         this.openScope('loupe', null, at.clone().setY(at.y + 0.6), y + (side > 0 ? Math.PI : 0));

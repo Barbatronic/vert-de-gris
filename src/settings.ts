@@ -44,7 +44,7 @@ export const slim = (progress: Progress): Progress => ({ ...progress, eco: { ...
 
 export const saves = new SaveStore<GameData>({
   game: 'regain',
-  version: 18,
+  version: 19,
   migrate: (data) => {
     const old = data as Partial<GameData>;
     return old.progress ? { ...old, progress: upgradeProgress(old.progress) } : old;

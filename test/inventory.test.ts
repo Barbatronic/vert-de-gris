@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAG_SLOTS, Bag, CHEST, CHEST_SLOTS, HAND, add, countOf, gather, move, newBag, removeAt, stow, transfer, useOne } from '../src/gameplay/inventory';
+import { BAG_SLOTS, Bag, CHEST, CHEST_SLOTS, HAND, add, countOf, gather, move, newBag, shift, split, stow, useOne } from '../src/gameplay/inventory';
 
 describe('malle', () => {
   it('empile les graines et sépare les pièces', () => {
@@ -55,7 +55,7 @@ describe('malle', () => {
     expect(bag[HAND]).toBeNull();
     expect(bag[0]?.count).toBe(9);
     expect(useOne(bag, 'bobine')).toBe(false);
-    expect(removeAt(bag, 0)?.count).toBe(9);
+    expect(split(bag, 0)?.count).toBe(9);
     expect(countOf(bag, 'graine')).toBe(0);
   });
 });
@@ -66,10 +66,10 @@ describe('grand coffre', () => {
   it('échange avec la malle case par case', () => {
     const bag = newBag(), store = chest();
     add(bag, 'branche', 4);
-    transfer(bag, store, 0, CHEST + 5);
+    shift({ bag, index: 0 }, { bag: store, index: 5 });
     expect(bag[0]).toBeNull();
     expect(store[5]).toEqual({ item: 'branche', count: 4 });
-    transfer(bag, store, CHEST + 5, HAND);
+    shift({ bag: store, index: 5 }, { bag, index: HAND });
     expect(bag[HAND]).toEqual({ item: 'branche', count: 4 });
     expect(bag).toHaveLength(HAND + 1);
     expect(store).toHaveLength(CHEST_SLOTS);
@@ -83,5 +83,35 @@ describe('grand coffre', () => {
     add(bag, 'roue', 8);
     expect(stow(bag, store, CHEST)).toBe(6);
     expect(store[0]).toEqual({ item: 'fibre', count: 6 });
+  });
+});
+
+describe('diviser une pile', () => {
+  it('déplace le nombre voulu, et laisse le reste', () => {
+    const bag = newBag();
+    add(bag, 'graine', 5);
+    expect(shift({ bag, index: 0 }, { bag, index: HAND }, 1)).toBe(true);
+    expect([bag[0]?.count, bag[HAND]?.count]).toEqual([4, 1]);
+    expect(shift({ bag, index: 0 }, { bag, index: HAND }, 2)).toBe(true);
+    expect([bag[0]?.count, bag[HAND]?.count]).toEqual([2, 3]);
+    expect(split(bag, 0, 1)).toEqual({ item: 'graine', count: 1 });
+    expect(bag[0]).toEqual({ item: 'graine', count: 1 });
+    expect(split(bag, 0)).toEqual({ item: 'graine', count: 1 });
+    expect(bag[0]).toBeNull();
+  });
+
+  it('respecte ce que la case accepte, et ne perd jamais rien', () => {
+    const bag = newBag(), lantern: Bag = [null], to = { bag: lantern, index: 0, max: 3, accepts: (item: string) => item === 'graine' };
+    add(bag, 'graine', 5);
+    add(bag, 'branche', 2);
+    expect(shift({ bag, index: 1 }, to)).toBe(false);
+    expect(shift({ bag, index: 0 }, to)).toBe(true);
+    expect([bag[0]?.count, lantern[0]?.count]).toEqual([2, 3]);
+    expect(shift({ bag, index: 0 }, to)).toBe(false);
+    // La branche ne peut pas prendre la place des graines, même en échange.
+    expect(shift(to, { bag, index: 1 })).toBe(false);
+    // Une partie de pile ne chasse pas un autre objet.
+    expect(shift({ bag, index: 0 }, { bag, index: 1 }, 1)).toBe(false);
+    expect([bag[0]?.count, bag[1]?.count, lantern[0]?.count]).toEqual([2, 2, 3]);
   });
 });

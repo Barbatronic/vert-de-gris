@@ -42,7 +42,9 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Départ, en fin de matinée : le géant, le coffre, un vieil arbre et une seule fleur, la dernière lueur. Autour, une terre craquelée où rien ne pousse, cachée par la poussière jusqu'à ce qu'on y marche.
 - Lieux endormis : de petites lumières clignotent dans la poussière. Une grande roue, deux caisses et une tête de machine se réveillent quand la terre revit autour. Les pylônes, eux, se réparent (voir « La route »). Liste dans `src/world/beacons.ts` et `clearing.ts`.
 - Rythme visé (simulé) : premier insecte vers 5 min, première fleur nouvelle vers 10, oiseaux et premier jeune arbre vers 12 à 14, puis une espèce toutes les 2 à 4 min jusqu'à 25 min environ.
-- Lanterne : elle se recharge le jour près du vert, baisse vite la nuit. En terre sèche, elle rougit, bat de plus en plus vite et se vide même de jour. Vide, le coffre s'endort sur place : plus de lumière ni de malle au loin. Une graine de lueur donnée à la main, ou le jour, le réveille. Chaque lueur est donc un choix : semer ou éclairer.
+- Lanterne : une règle simple, **une diodelle par nuit**. Elle se remplit le jour près du vert, et une lanterne pleine tient presque jusqu'au matin. Il manque une diodelle. On la glisse d'avance dans la case de la lanterne, dans la malle : trois au plus, et elle s'y sert toute seule quand la flamme baisse. En terre sèche, elle rougit, bat de plus en plus vite et se vide même de jour. Vide et sans réserve, la malle s'endort sur place : plus de lumière ni de malle au loin. Une diodelle la réveille aussitôt, le jour plus lentement. Chaque diodelle reste un choix : semer ou éclairer.
+- Son état se lit sur elle : la flamme monte et descend dans son verre, ses paupières tombent, une perle pend sous la lanterne pour chaque graine de côté, et elle respire quand elle dort. Dans sa bulle, un tube et une phrase disent si elle passera la nuit. Le soir, elle dit elle-même s'il lui manque quelque chose.
+- Piles : clic droit, appui long ou R pour prendre et poser un seul objet à la fois (idée d'Adrien).
 - Malle endormie : dès qu'on s'en éloigne, la main est le seul inventaire, quel que soit l'objet. On cueille, ramasse, sème et répare avec ce qu'elle tient. Prendre autre chose pose à ses pieds ce qu'on tenait. Près d'elle, les graines qui éclairent restent en main, pour pouvoir la réveiller. Le grand coffre s'ouvre toujours, et sert alors à la main.
 - Refuge : autour du géant et de chaque butte, le coffre ne s'épuise jamais plus vite qu'ailleurs, et la terre garde toujours un peu d'herbe rase, même si on a tout cueilli.
 - Camp : une natte près du géant, « S'installer ». De là : dessiner, bricoler, ou se reposer jusqu'au soir ou au matin, une journée, deux jours. Une journée passe en neuf secondes ; la nature continue pour de bon, la lanterne est en veille, et sans voile la pluie rouille.
@@ -62,7 +64,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Fabriquer prend du temps : le personnage s'assoit avec la malle et l'objet se monte pièce par pièce sur ses genoux (6 à 16 s). S'il se relève avant la fin, rien n'est perdu.
 - Jouable au doigt : toucher pour marcher et agir, glisser pour tourner, pincer pour zoomer. Qualité légère par défaut sur téléphone.
 - Atelier dans la malle : branches tombées (davantage par grand vent) et herbes sèches donnent pince, mangeoire et gîte ; avec l'œil d'un robot éteint, loin dans la terre sèche, loupe ou longue-vue.
-- Mangeoire : les oiseaux viennent y manger et ressèment parfois l'espèce plus loin. Gîte : plus d'insectes, qui travaillent mieux, même sous la pluie.
+- Mangeoire : trois cases et une jauge (idée d'Adrien), qu'on ouvre à côté de la malle. On y mélange graines et fruits, et chaque oiseau vient pour ce qu'il préfère. Ils ressèment parfois l'espèce plus loin. Gîte : plus d'insectes, qui travaillent mieux, même sous la pluie.
 - Arbres dans l'herbier : quatre espèces à dessiner. Observation seule pour l'instant.
 - Les arbres plient sous le grand vent et l'orage, par rafales.
 - Le coffre commente par étapes, rarement, sans répéter.
@@ -182,7 +184,7 @@ Une mare par biome. Celle de la maison est en eau ; les autres se remplissent qu
 
 On regarde vraiment dedans : on vise en glissant, on zoome à la molette ou en pinçant, à travers un verre rayé qui bombe l'image. La loupe sert aussi à regarder dans un gîte. `scope.ts` pour le verre, `peer` dans `gameplay.ts` pour les règles.
 
-Démonter une mangeoire ou un gîte prend trois secondes et un appui maintenu : on ne le fait plus par erreur.
+Démonter prend trois secondes : un appui maintenu sur un gîte, un bouton dans la bulle d'une mangeoire. On ne le fait plus par erreur.
 
 ## Musique
 

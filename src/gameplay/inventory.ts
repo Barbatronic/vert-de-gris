@@ -138,29 +138,48 @@ export function move(bag: Bag, from: number, to: number) {
   bag[from] = b;
 }
 
-export function removeAt(bag: Bag, index: number): Stack | null {
-  const slot = bag[index];
-  bag[index] = null;
-  return slot;
-}
-
 // --- Le grand coffre du géant ---
 
 export const CHEST_SLOTS = 24;
 /** Le coffre suit la malle et la main dans la numérotation des cases. */
 export const CHEST = HAND + 1 + ROWS_MORE * ROW;
 
-/** Déplace entre malle, main et grand coffre, comme si tout n'était qu'un seul rangement. */
-export function transfer(bag: Bag, chest: Bag, from: number, to: number) {
-  // Une rangée pas encore gagnée n'existe pas.
-  const locked = (i: number) => i >= bag.length && i < CHEST;
-  if (locked(from) || locked(to)) return;
-  const all: Bag = [...bag, ...Array.from({ length: CHEST - bag.length }, () => null), ...chest];
-  move(all, from, to);
-  all.forEach((stack, i) => {
-    if (i >= CHEST) chest[i - CHEST] = stack;
-    else if (i < bag.length) bag[i] = stack;
-  });
+/** La mangeoire ouverte, puis la réserve de la lanterne, continuent la numérotation. */
+export const FEEDER = CHEST + CHEST_SLOTS, FEEDER_SLOTS = 3;
+export const LAMP = FEEDER + FEEDER_SLOTS;
+
+/** Une case, où qu'elle soit : ce qu'elle accepte, et combien. */
+export interface Slot { bag: Bag; index: number; max?: number; accepts?: (item: Item) => boolean }
+
+/**
+ * Déplace `count` objets d'une case à l'autre, ou toute la pile. Complète une pile semblable ;
+ * une pile entière échange sa place avec un autre objet. Faux si rien n'a bougé.
+ */
+export function shift(from: Slot, to: Slot, count = Infinity): boolean {
+  const a = from.bag[from.index], b = to.bag[to.index];
+  if (!a || (from.bag === to.bag && from.index === to.index) || to.accepts?.(a.item) === false) return false;
+  const room = (place: Slot, item: Item) => Math.min(ITEMS[item].stack, place.max ?? Infinity);
+  const wanted = Math.min(count, a.count);
+  if (!b || b.item === a.item) {
+    const moved = Math.min(wanted, room(to, a.item) - (b?.count ?? 0));
+    if (moved <= 0) return false;
+    to.bag[to.index] = { item: a.item, count: (b?.count ?? 0) + moved };
+    from.bag[from.index] = a.count > moved ? { item: a.item, count: a.count - moved } : null;
+    return true;
+  }
+  if (wanted < a.count || from.accepts?.(b.item) === false || a.count > room(to, a.item) || b.count > room(from, b.item)) return false;
+  to.bag[to.index] = a;
+  from.bag[from.index] = b;
+  return true;
+}
+
+/** Retire `count` objets d'une case. */
+export function split(bag: Bag, index: number, count = Infinity): Stack | null {
+  const stack = bag[index];
+  if (!stack) return null;
+  const moved = Math.min(count, stack.count);
+  bag[index] = stack.count > moved ? { item: stack.item, count: stack.count - moved } : null;
+  return { item: stack.item, count: moved };
 }
 
 /** Range dans le grand coffre, dans n'importe quelle case. Renvoie ce qui n'a pas tenu. */

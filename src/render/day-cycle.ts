@@ -28,6 +28,9 @@ const SUNRISE = 5.6, SUNSET = 21.4;
 
 export interface Frame { exposure: number; bloom: number; night: number }
 
+/** Part de nuit à cette heure, de 0 à 1. */
+export const nightAt = (hour: number) => clamp(hour < 12 ? 1 - smoothstep(4.8, 6.4, hour) : smoothstep(20, 21.8, hour));
+
 export class DayCycle {
   readonly light = new THREE.DirectionalLight();
   readonly ambient = new THREE.HemisphereLight();
@@ -98,7 +101,7 @@ export class DayCycle {
     atmosphere.uFogFar.value = num('fogFar') * (1 - sky.fog * 0.6);
     atmosphere.uMist.value = clamp(num('mist') + sky.fog * 0.6);
     atmosphere.uShaft.value = num('shaft') * horizon * (1 - sky.cover);
-    const night = clamp(hour < 12 ? 1 - smoothstep(4.8, 6.4, hour) : smoothstep(20, 21.8, hour));
+    const night = nightAt(hour);
     atmosphere.uNight.value = night;
     return { exposure: num('exposure'), bloom: num('bloom'), night };
   }
