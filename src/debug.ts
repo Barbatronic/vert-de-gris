@@ -3,6 +3,7 @@ import { chronicle } from './chronicle';
 import type { Game } from './game';
 import { inspectBed, inspectPlace, inspectPlant, inspectShelter, inspectWorld } from './gameplay/inspect';
 import { journal } from './journal';
+import { gpuName } from './render/gpu';
 import { PLACES } from './world/beacons';
 
 const KEY = 'regain/debug', EVERY = 0.25;
@@ -13,6 +14,7 @@ export class Debug {
   private box = $('debug');
   private toggle = $<HTMLInputElement>('debug-on');
   private wait = 0;
+  private gpu?: string;
   private eye = new THREE.Vector3();
 
   constructor(private game: Game) {
@@ -48,8 +50,9 @@ export class Debug {
 
   private world() {
     const { game } = this, { gameplay } = game;
-    return [`jour ${gameplay.progress.day}, ${game.hour.toFixed(1)} h, ${game.weather.current}`,
-      `${Math.round(game.meter.now.fps)} images/s${game.steady.level ? `, allégé ${game.steady.level}/3` : ''}, jeu ${game.meter.now.rules.toFixed(1)} ms, rendu ${game.meter.now.draw.toFixed(1)} ms, ${Math.round(game.meter.load.triangles / 1000)} k triangles, ${game.meter.load.calls} appels`, ...inspectWorld(gameplay.progress, game.player.position, gameplay.site)];
+    this.gpu ??= gpuName(game.card);
+    return [`${Math.round(game.meter.now.fps)} images/s · ${this.gpu}`, `jour ${gameplay.progress.day}, ${game.hour.toFixed(1)} h, ${game.weather.current}`,
+      `${game.steady.level ? `allégé ${game.steady.level}/3, ` : ''}jeu ${game.meter.now.rules.toFixed(1)} ms, rendu ${game.meter.now.draw.toFixed(1)} ms, ${Math.round(game.meter.load.triangles / 1000)} k triangles, ${game.meter.load.calls} appels`, ...inspectWorld(gameplay.progress, game.player.position, gameplay.site)];
   }
 
   /** L'objet le plus proche du curseur à l'écran, même quand on ne peut rien en faire. */
