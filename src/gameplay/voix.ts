@@ -114,7 +114,7 @@ export const CAMP = {
   graines: ["Il n'y a presque plus de diodelles. Une sur une butte, et elle en donne trois.", "La nuit, c'est leur lumière qui me garde réveillée."],
   houe: ["Trois buttes, c'est peu. Une houe, et on en creuserait d'autres.", "Deux branches, une touffe de filasse. Je m'occupe du reste."],
   insectes: ["Tout est silencieux. Plus il y aura de fleurs différentes, plus on aura de visite."],
-  oiseaux: ["Les voltillons sont revenus. Mais rien ne chante encore.", "Quelques graines dans une mangeoire, ça se remarque de loin."],
+  oiseaux: ["Les insectes sont revenus. Mais rien ne chante encore.", "Quelques graines dans une mangeoire, ça se remarque de loin."],
   melange: ["C'est joli, mais c'est presque toujours la même fleur.", "Je crois que le vert avance mieux quand tout est mélangé. Si on semait un peu de chaque, au bord de la terre sèche ?"],
   bordure: ["Tu as remarqué ? Près du géant, ce sont toujours les mêmes fleurs.", "Les nouvelles, je crois qu'elles attendent plus loin, là où la terre vient juste de reprendre."],
   lumieres: ["De loin, j'ai vu des petites lumières qui attendent, dans la poussière.", "Les pylônes, on peut les réparer : un câble, un fusible. Les autres attendent que le vert revienne autour d'elles."],
@@ -130,7 +130,7 @@ export const REMARQUES = {
   soif: (name: string) => ({ note: `En peignant, j'ai vu qu'une ${name} penchait. La terre sèche autour d'elle.`, sign: 'Elle a soif. Sème quelque chose à côté' }),
   arrivee: (what: string, missing: string) => ({ note: `J'ai laissé un blanc dans le vert, à un endroit où la terre est bonne. ${what} que je ne connais pas y viendrait bien.${missing}`, sign: `${what} viendrait bien ici` }),
   bordure: { note: "Le vert s'arrête là. Un peu plus loin, je suis sûr que d'autres plantes attendent leur tour.", sign: "Amène le vert jusqu'ici" },
-  sansInsectes: ' Mais trop peu de voltillons passent par là.',
+  sansInsectes: " Mais trop peu d'insectes passent par là.",
   sansOiseaux: " Mais aucun oiseau ne l'apportera, tant qu'ils sont si rares.",
   presque: 'La terre revient autour de cette petite lumière. Encore un peu.',
 };
