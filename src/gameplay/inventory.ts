@@ -38,6 +38,7 @@ export const ITEMS = {
   longuevue: { name: 'Longue-vue', text: "En main, elle rapproche ce qui s'enfuirait. À pointer sur un animal, de loin.", stack: 1 },
   mangeoire: { name: 'Mangeoire', text: "À prendre en main et à poser. Garnie de fruits, elle fait venir les oiseaux de cet arbre. Des graines suffisent aux gorge-rouilles. Ils y restent longtemps, et se laissent regarder.", stack: 4 },
   gite: { name: 'Gîte à insectes', text: "Des tiges creuses bien serrées. À poser près des fleurs : les insectes s'y posent sans bouger, et on peut enfin s'approcher.", stack: 4 },
+  couvercle: { name: 'Couvercle', text: "Des baguettes ficelées, et une poignée. Il attend un vieux tronc bien creux : dessous, on pourrait ranger beaucoup de choses.", stack: 4 },
   toile: { name: 'Voile', text: "Un grand triangle de filasse tressée. À prendre en main, et à tendre entre l'épaule du géant et le vieux pylône.", stack: 1 },
 } as const;
 
@@ -152,6 +153,8 @@ export const FEEDER = CHEST + CHEST_SLOTS, FEEDER_SLOTS = 3;
 /** Une mangeoire se regarnit de temps en temps : ses cases sont petites. */
 export const FEEDER_STACK = 8;
 export const LAMP = FEEDER + FEEDER_SLOTS;
+/** Enfin, les cases du tronc creux ouvert. */
+export const TRUNK = LAMP + 1;
 
 /** Une case, où qu'elle soit : ce qu'elle accepte, et combien. */
 export interface Slot { bag: Bag; index: number; max?: number; accepts?: (item: Item) => boolean }
