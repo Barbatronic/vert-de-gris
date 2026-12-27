@@ -90,7 +90,7 @@ export const pondAt = (x: number, z: number): Pond => PONDS.reduce((best, p) => 
 
 /** Le biome d'un endroit : celui du géant le plus proche. */
 export const giantAt = (x: number, z: number): Giant =>
-  GIANTS.reduce((best, g) => (Math.hypot(g.x - x, g.z - z) < Math.hypot(best.x - x, best.z - z) ? g : best));
+  GIANTS.reduce((best, g) => ((g.x - x) ** 2 + (g.z - z) ** 2 < (best.x - x) ** 2 + (best.z - z) ** 2 ? g : best));
 
 /** Force du caractère d'un biome lointain : 0 à la maison et sur la route, 1 autour de son géant. */
 export function biomeAt(x: number, z: number): { id: string; share: number } {

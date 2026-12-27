@@ -31,6 +31,9 @@ if (PIXEL) for (const m of MOODS) {
   if (m.hour > 7 && m.hour < 19) { m.sun = soften(m.sun, '#fff3e0', 0.3); m.fog = soften(m.fog, '#a9c0cc', m.hour > 15 ? 0.28 : 0.5); m.fogFar *= 1.12; m.sky = soften(m.sky, '#8fc0f0', 0.3); }
 }
 
+/** Demi-côté du cadre d'ombre, en mètres. */
+export const SHADOW_HALF = 30;
+
 const SUNRISE = 5.6, SUNSET = 21.4;
 
 export interface Frame { exposure: number; bloom: number; night: number }
@@ -48,8 +51,8 @@ export class DayCycle {
     this.light.castShadow = shadowSize > 0;
     this.setShadowSize(shadowSize);
     const cam = this.light.shadow.camera;
-    cam.left = cam.bottom = -30;
-    cam.right = cam.top = 30;
+    cam.left = cam.bottom = -SHADOW_HALF;
+    cam.right = cam.top = SHADOW_HALF;
     cam.near = 1;
     cam.far = 130;
     this.light.shadow.bias = -0.0006;
@@ -92,7 +95,7 @@ export class DayCycle {
     atmosphere.uSunColor.value.copy(this.light.color).multiplyScalar(this.light.intensity / 3);
 
     // Cadre d'ombre calé sur ses propres pixels, sinon les ombres tremblent en marchant.
-    const step = 60 / Math.max(1, this.light.shadow.mapSize.x);
+    const step = (SHADOW_HALF * 2) / Math.max(1, this.light.shadow.mapSize.x);
     this.light.target.position.set(Math.round(focus.x / step) * step, 0, Math.round(focus.z / step) * step);
     this.light.position.copy(this.light.target.position).addScaledVector(dir, 65);
 

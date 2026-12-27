@@ -203,7 +203,7 @@ De temps en temps, une petite musique passe : piano feutré, ocarina, gouttes et
 
 ## Fluidité
 
-Seules les plantes visibles sont dessinées, les arbres lointains sont allégés, le sol est découpé en carreaux. Si les images tardent quand même, le jeu allège l'image cran par cran (`steady.ts`). F3 donne les images par seconde.
+Seules les plantes visibles sont dessinées, les arbres lointains sont allégés, le sol est découpé en carreaux. Rien n'est chargé en continu : toute la carte tient en mémoire (peu de chose, les formes sont fabriquées par le code), mais on ne dessine que ce que la caméra voit. Ce qui est devant se dessine d'abord, pour ne pas calculer ce qu'il cache (`draw-order.ts`). L'herbe n'est calculée que là où la terre vit, une plante n'entre dans la carte d'ombre que si son ombre peut se voir, et les obstacles sont rangés par case (`near-obstacles.ts`). Les matières se préparent dès la première image, pour ne pas figer le jeu en découvrant un lieu. Si les images tardent quand même, le jeu allège l'image cran par cran (`steady.ts`). F3 donne les images par seconde.
 
 ## Quatre biomes, quatre caractères
 
@@ -231,8 +231,6 @@ Réveiller un géant ajoute une rangée à la malle (idée d'Adrien), et on peut
 Une noria, les pieds dans la mare (idée d'Adrien). Ses godets s'ouvrent vers l'avant : ils se remplissent en bas, montent, et versent passé le sommet, dans une gouttière de bois en pente qui mène à la rigole. Rien ne pousse une roue dans une eau calme : c'est un petit robot, sur son ponton, qui tourne la manivelle. Il a perdu son bras au bord de la mare ; c'est lui qu'on répare. L'eau de la rigole (`RILL`) abreuve ensuite les buttes à moins de 2,3 m. L'arroseur garde les autres, et les fleurs qui ont soif.
 
 Une butte est un petit volcan, la plante au creux (idée d'Adrien). Sèche : rien d'autre que la plante, un peu jaune, qui pousse très lentement. Arrosée (pluie, rigole, arroseur) : la terre fonce, un peu d'eau reste au pied de la plante, son vert est plus vif et elle pousse cinq fois plus vite. Aucune herbe ne pousse sur une butte ni contre elle. Pas d'icône ; en la pointant, on lit si ça pousse vite ou lentement.
-
-À voir ensuite (demandé par Adrien le 27 décembre) : stabilité et fluidité avant les quatre biomes. Trois questions : installer quelque chose sur le PC du joueur pour accélérer le rendu ? Toute la carte est-elle chargée en continu ? Que peut-on ne charger ou n'animer qu'autour du joueur ?
 
 Rendu ++ (idée d'Adrien, en option) : mêmes modèles et même jeu, mais des textures peintes pixel par pixel, des feuillages découpés, et une lumière moderne (rayons, ombres des creux). Réglé dans les options, éteint au départ. Dans les deux rendus, une large fenêtre s'ouvre dans les arbres qui cachent le personnage. Leur souche reste toujours visible (idée d'Adrien) : on sait qu'il y a un arbre, et qu'il faut le contourner.
 

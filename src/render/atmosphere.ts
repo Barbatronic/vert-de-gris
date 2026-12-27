@@ -82,7 +82,8 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
     float light = dot(uFogColor, vec3(0.34)) * 0.75 + dot(uSunColor, vec3(0.05));
     return uAir * vec3(1.14, 0.97, 0.78) * light + vec3(0.014, 0.009, 0.004);
   }
-  vec3 applyAir(vec3 c, vec3 w) {
+  // L'air devant un point : ce qu'il ajoute (rgb), et la part de la couleur qui passe encore (a).
+  vec4 airOf(vec3 w) {
     vec3 ray = normalize(w - uCam);
     float toSun = pow(clamp(dot(normalize(ray.xz), normalize(uSunDir.xz)) * 0.5 + 0.5, 0.0, 1.0), 3.0);
     vec3 air = uFogColor + uSunColor * toSun * 0.09;
@@ -92,15 +93,18 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
     float far = smoothstep(0.22, 1.0, d / uFogFar);
     float drift = texture2D(uNoise, w.xz * 0.012 + uTime * vec2(0.004, 0.0015)).b;
     float low = uMist * smoothstep(3.2, -1.2, w.y) * smoothstep(0.28, 0.75, drift + d * 0.008);
-    c = mix(c, air, clamp(max(far, low), 0.0, 1.0));
+    float thick = clamp(max(far, low), 0.0, 1.0);
+    vec4 sum = vec4(air * thick, 1.0 - thick);
     float v = vapour(w);
     if (v > 0.002) {
       float roll = texture2D(uNoise, w.xz * 0.03 + vec2(uTime * 0.007, w.y * 0.05)).g;
       float high = smoothstep(9.0, 1.0, w.y + roll * 4.0 - 2.0);
-      c = mix(c, vapourColor() * (0.86 + roll * 0.35), clamp(v * (0.35 + roll * 0.75) * high * 1.05, 0.0, 0.94) * pocket(w));
+      float veil = clamp(v * (0.35 + roll * 0.75) * high * 1.05, 0.0, 0.94) * pocket(w);
+      sum = vec4(mix(sum.rgb, vapourColor() * (0.86 + roll * 0.35), veil), sum.a * (1.0 - veil));
     }
-    return c;
+    return sum;
   }
+  vec3 applyAir(vec3 c, vec3 w) { vec4 air = airOf(w); return c * air.a + air.rgb; }
 `;
 
 export interface StyleOptions {
@@ -147,6 +151,8 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
     fog: false,
   });
   const matter: Matter = options.matter ?? (options.ground ? 'terre' : moss >= 0.3 ? 'metal' : 'uni'), px = (options.px ?? 28).toFixed(1), cards = PIXEL && !!options.cards && !options.silhouette, painted = PIXEL && !foliage && !options.silhouette;
+  // Feuilles et herbes sont petites : la brume et l'ombre des nuages se calculent à leurs coins, pas à chaque pixel.
+  const corners = foliage && !options.silhouette;
   const layer = (m: Matter) => `${MATTERS.indexOf(m)}.0`;
   material.customProgramCacheKey = () => JSON.stringify({ ...options, uniforms: Object.keys(options.uniforms ?? {}) });
   material.onBeforeCompile = (shader) => {
@@ -154,6 +160,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vW; varying vec3 vL;
+        ${corners ? 'varying vec4 vAir; varying float vClouds;' : ''}
         ${cards ? 'attribute vec2 aCard; varying vec2 vCard;' : ''}
         ${options.uvMap && PIXEL ? 'varying vec2 vMap;' : ''}
         ${ATMOSPHERE_GLSL}
@@ -172,11 +179,13 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
         #ifdef USE_INSTANCING
           styleWorld = instanceMatrix * styleWorld;
         #endif
-        vW = (modelMatrix * styleWorld).xyz;`);
+        vW = (modelMatrix * styleWorld).xyz;
+        ${corners ? 'vAir = airOf(vW); vClouds = cloudShade(vW);' : ''}`);
 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vW; varying vec3 vL;
+        ${corners ? 'varying vec4 vAir; varying float vClouds;' : ''}
         ${cards ? 'varying vec2 vCard; uniform sampler2D uLeafPx;' : ''}
         ${options.uvMap && PIXEL ? 'varying vec2 vMap;' : ''}
         ${PIXEL ? PIXELS : ''}
@@ -197,7 +206,8 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         ${foliage ? 'normal = normalize(vNormal);' : ''}`)
       .replace('#include <opaque_fragment>', `
-        outgoingLight -= reflectedLight.directDiffuse * (1.0 - cloudShade(vW)) * (1.0 - uNight);
+        float clouds = ${corners ? 'vClouds' : 'cloudShade(vW)'};
+        outgoingLight -= reflectedLight.directDiffuse * (1.0 - clouds) * (1.0 - uNight);
         ${foliage ? BACKLIGHT : ''}
         // Mouillé : plus sombre, avec un reflet du ciel sur ce qui regarde vers le haut.
         if (uWet > 0.01) {
@@ -209,7 +219,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
         }
         ${PIXEL && !options.silhouette ? RIM(foliage) : ''}
         ${options.stump ? CUT : ''}
-        ${options.silhouette ? 'outgoingLight = vec3(1.0);' : 'outgoingLight = applyAir(outgoingLight, vW);'}
+        ${options.silhouette ? 'outgoingLight = vec3(1.0);' : corners ? 'outgoingLight = outgoingLight * vAir.a + vAir.rgb;' : 'outgoingLight = applyAir(outgoingLight, vW);'}
         #include <opaque_fragment>`);
   };
   return material;
@@ -339,7 +349,7 @@ const GROUND = /* glsl */ `
 
 const BACKLIGHT = /* glsl */ `
   float through = pow(clamp(dot(normalize(vW - uCam), uSunDir) * 0.5 + 0.5, 0.0, 1.0), 3.0);
-  outgoingLight += diffuseColor.rgb * diffuseColor.rgb * uSunColor * through * 0.85 * cloudShade(vW);
+  outgoingLight += diffuseColor.rgb * diffuseColor.rgb * uSunColor * through * 0.85 * clouds;
 `;
 
 /** Coupé net au-dessus des racines ; par le haut, on voit l'intérieur du tronc : du bois clair. */

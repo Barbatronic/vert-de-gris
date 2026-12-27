@@ -319,6 +319,14 @@ const dryingOf = () => (drying ??= Float32Array.from({ length: SIZE * SIZE }, (_
 
 const cover = new Float64Array(SIZE * SIZE), crowdHere = new Uint16Array(SIZE * SIZE), shaded = new Uint8Array(SIZE * SIZE), hedged = new Uint8Array(SIZE * SIZE);
 
+/** Le biome de chaque plante : elle ne bouge pas, on ne le cherche qu'une fois. */
+const homes = new WeakMap<Plant, string>();
+function homeOfPlant(p: Plant): string {
+  let home = homes.get(p);
+  if (home === undefined) homes.set(p, (home = homeland(p.x, p.z)));
+  return home;
+}
+
 /** Avance de `days` jours. Renvoie ce qui vient de germer. */
 export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number, site: Site = OPEN_SITE, around: Around = ALONE): Sprout[] {
   const dt = days * rules.speed;
@@ -340,9 +348,9 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     if (cell < 0) return;
     const r = Math.ceil(radius / CELL), ci = cell % SIZE, cj = Math.floor(cell / SIZE);
     for (let j = Math.max(0, cj - r); j <= Math.min(SIZE - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(SIZE - 1, ci + r); i++) {
-      const d = Math.hypot((i + 0.5) * CELL - HALF - x, (j + 0.5) * CELL - HALF - z);
-      if (d >= radius) continue;
-      cover[j * SIZE + i] += force * (1 - (d / radius) * 0.7);
+      const dx = (i + 0.5) * CELL - HALF - x, dz = (j + 0.5) * CELL - HALF - z, dd = dx * dx + dz * dz;
+      if (dd >= radius * radius) continue;
+      cover[j * SIZE + i] += force * (1 - (Math.sqrt(dd) / radius) * 0.7);
       if (tree) shaded[j * SIZE + i] = 1;
     }
   };
@@ -350,7 +358,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     const cell = cellOf(x, z), r = Math.ceil(HEDGE_REACH / CELL), ci = cell % SIZE, cj = Math.floor(cell / SIZE);
     if (cell < 0) return;
     for (let j = Math.max(0, cj - r); j <= Math.min(SIZE - 1, cj + r); j++) for (let i = Math.max(0, ci - r); i <= Math.min(SIZE - 1, ci + r); i++)
-      if (Math.hypot((i + 0.5) * CELL - HALF - x, (j + 0.5) * CELL - HALF - z) < HEDGE_REACH) hedged[j * SIZE + i]++;
+      if (((i + 0.5) * CELL - HALF - x) ** 2 + ((j + 0.5) * CELL - HALF - z) ** 2 < HEDGE_REACH ** 2) hedged[j * SIZE + i]++;
   };
   for (const b of around.field ?? []) nourish(b.x, b.z, 2.8, 0.34 * b.g, false);
   for (const p of plants) {
@@ -413,7 +421,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   for (let n = plants.length - 1; n >= 0; n--) {
     const p = plants[n], h = HABITS[p.kind];
     if (p.dead) continue;
-    const soil = life[cellOf(p.x, p.z)] ?? 0, nature = NATURE[homeland(p.x, p.z)], boost = nature.grow * (h.tree && caps.length && fed(p) ? 1.7 : 1);
+    const soil = life[cellOf(p.x, p.z)] ?? 0, nature = NATURE[homeOfPlant(p)], boost = nature.grow * (h.tree && caps.length && fed(p) ? 1.7 : 1);
     p.age += dt;
     if (h.tree) {
       const wood = (p.wood ?? 1) + (dt / rules.branchDays) * Math.min(1, soil * 1.4) * boost * (p.wood! < 0.12 ? -0.6 : 1);
@@ -450,7 +458,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   }
 
   // Après la pluie, les champignons sortent au pied des troncs de la forêt, vivants ou morts.
-  if (caps.length < MAX_MUSHROOMS) for (const p of plants.filter((t) => HABITS[t.kind].tree && t.g > 0.4 && homeland(t.x, t.z) === 'est')) {
+  if (caps.length < MAX_MUSHROOMS) for (const p of plants.filter((t) => HABITS[t.kind].tree && t.g > 0.4 && homeOfPlant(t) === 'est')) {
     if (rng() >= (0.02 + 0.98 * wet) * 5 * dt) continue;
     const kind = MUSHROOMS[Math.floor(rng() * MUSHROOMS.length)], a = rng() * Math.PI * 2, d = 0.75 + rng() * 1.1;
     const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;

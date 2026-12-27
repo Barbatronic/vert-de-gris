@@ -246,6 +246,16 @@ export class RetroPipeline {
     this.final.uniforms.uOuter.value.copy(outer);
   }
 
+  /** Prépare d'avance les matières de tout ce qui existe, même invisible, sans bloquer l'image : sinon, chacune la fige à sa première apparition. */
+  prepare(scene: THREE.Scene, camera: THREE.Camera) {
+    const before = this.renderer.getRenderTarget();
+    // Une matière est préparée pour l'image où elle sera dessinée.
+    this.renderer.setRenderTarget(this.scene);
+    const ready = this.renderer.compileAsync(scene, camera);
+    this.renderer.setRenderTarget(before);
+    return ready;
+  }
+
   render(scene: THREE.Scene, camera: THREE.Camera) {
     this.renderer.setRenderTarget(this.scene);
     this.renderer.render(scene, camera);

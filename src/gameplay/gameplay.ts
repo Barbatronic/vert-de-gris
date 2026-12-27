@@ -1726,6 +1726,7 @@ export class Gameplay {
     const { progress } = this, { eco, rules } = progress;
     if (!this.frozen) this.ecoClock += dt * this.pace;
     atmosphere.uShake.value.w += dt;
+    let stepped = false;
     if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
       const nests = progress.logs.filter((l) => stageOf(l) === 'nid').length;
       const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length + nests, feeders: progress.placed.filter(isFed).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
@@ -1735,7 +1736,7 @@ export class Gameplay {
       const sprouts = stepEco(eco, this.ecoClock / DAY_SECONDS, rules, Math.random, this.site, around);
       this.rot((this.ecoClock / DAY_SECONDS) * rules.speed);
       this.ecoClock = 0;
-      this.stale = true;
+      this.stale = stepped = true;
       const bare = eco.plants.find((w) => falls(w, rules));
       if (bare && !this.player.busy) this.fell(bare);
       const alive = new Set(eco.plants);
@@ -1758,7 +1759,8 @@ export class Gameplay {
       if (sprouts.length && balanceOf(eco, rules).total > rules.tip) this.advise('revient');
       if (this.spots.size > eco.plants.length * 2 + 50) this.spots.clear();
     }
-    if (this.stale) {
+    // Un pas de la nature et sa mise en place ne tombent jamais sur la même image : sinon elle arrive en retard.
+    if (this.stale && !stepped) {
       this.stale = false;
       this.counts = census(eco);
       this.world.grow(eco);

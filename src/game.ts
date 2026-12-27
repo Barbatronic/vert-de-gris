@@ -708,6 +708,8 @@ export class Game {
     this.renderer.shadowMap.needsUpdate = this.frame++ % STEPS[this.steady.level].shadows === 0;
     this.renderer.info.reset();
     this.pipeline.render(this.scene, this.camera);
+    // La première image est là : le reste du monde se prépare pendant qu'on la regarde.
+    if (this.frame === 1) void this.pipeline.prepare(this.scene, this.camera);
     const { triangles, calls } = this.renderer.info.render;
     this.meter.load = { triangles, calls };
     // Juste après le rendu, l'image est encore lisible dans le canvas.

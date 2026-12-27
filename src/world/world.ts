@@ -6,6 +6,7 @@ import { createMotes, createShafts, createWater } from './air';
 import { CLEARING, GIANTS, Obstacle, PONDS, Pond, pondAt, toRill, underTrough } from './clearing';
 import { PIXEL } from '../render/pixel-art';
 import { Grass } from './grass';
+import { NearObstacles } from './near-obstacles';
 import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
 import { PowerLine, Sleeper, createRuins } from './relics';
@@ -40,6 +41,8 @@ export class World {
   private fixed: Obstacle[];
   private obstacles: Obstacle[];
   private lying: Obstacle[] = [];
+  /** Les mêmes, rangés par case. Vidé dès que la liste change. */
+  private sorted: NearObstacles | null = null;
   private trunks = '';
   private grid: PathGrid | null = null;
   private ground: PathGrid | null = null;
@@ -59,7 +62,7 @@ export class World {
     this.group.add(this.scenery.group, this.threads.mesh, this.wheel.group);
     this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
     this.group.add(
-      createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = new Grass(this.terrain, PIXEL ? Math.round(quality.grass * 1.25) : quality.grass)).group, rocks.group, this.flora.group, ruins.mesh,
+      createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = new Grass(this.terrain, PIXEL ? Math.round(quality.grass * 1.25) : quality.grass, (x, z, side) => this.lifeMap.living(x, z, side))).group, rocks.group, this.flora.group, ruins.mesh,
       ...this.giants.map((g) => g.group), this.power.group, ...(this.water = createWater(this.terrain)), createShafts(PIXEL ? 0 : quality.shafts), this.motes,
     );
   }
@@ -98,15 +101,20 @@ export class World {
     return this.grid;
   }
 
+  private near(x: number, z: number) {
+    return (this.sorted ??= new NearObstacles(this.obstacles)).at(x, z);
+  }
+
   /** Y a-t-il juste devant un rebord qu'on ne peut franchir qu'en sautant ? */
   ledgeAhead(p: THREE.Vector3, dx: number, dz: number): boolean {
     const x = p.x + dx * 0.85, z = p.z + dz * 0.85;
-    return this.obstacles.some((o) => o.top !== undefined && o.top - p.y > 0.34 && o.top - p.y < 1.25 && Math.hypot(x - o.x, z - o.z) < o.r);
+    return this.near(x, z).some((o) => o.top !== undefined && o.top - p.y > 0.34 && o.top - p.y < 1.25 && Math.hypot(x - o.x, z - o.z) < o.r);
   }
 
   /** Ajoute un obstacle après coup, par exemple une caisse posée par le jeu. */
   block(obstacle: Obstacle) {
     this.fixed.push(obstacle);
+    this.sorted = null;
     this.trunks = '';
     this.grid = null;
   }
@@ -127,6 +135,7 @@ export class World {
     if (sign === this.trunks) return;
     this.trunks = sign;
     this.obstacles = [...this.fixed, ...this.lying, ...trunks.map((p) => ({ x: p.x, z: p.z, r: 0.42 * Math.min(1.1, p.g) }))];
+    this.sorted = null;
     this.grid = null;
   }
 
@@ -156,14 +165,14 @@ export class World {
     },
     shore: (x, z) => {
       const h = this.groundAt(x, z) - CLEARING.waterY;
-      return h > -0.3 && h < 0.6 && near(pondAt(x, z), x, z) && this.wet.includes(pondAt(x, z).id);
+      return h > -0.3 && h < 0.6 && beside(pondAt(x, z), x, z) && this.wet.includes(pondAt(x, z).id);
     },
   };
 
   /** Hauteur où l'on se pose : le sol, ou le dessus d'un rocher si l'on est assez haut. */
   floorAt(x: number, z: number, y: number) {
     let floor = this.groundAt(x, z);
-    for (const o of this.obstacles) {
+    for (const o of this.near(x, z)) {
       if (o.top !== undefined && o.top > floor && y >= o.top - 0.35 && Math.hypot(x - o.x, z - o.z) < o.r + 0.1) floor = o.top;
     }
     return floor;
@@ -171,7 +180,7 @@ export class World {
 
   /** Repousse un cercle hors des obstacles, de l'eau profonde et du bord du monde. */
   resolve(p: THREE.Vector3, radius: number) {
-    for (const o of this.obstacles) {
+    for (const o of this.near(p.x, p.z)) {
       if (o.top !== undefined && p.y >= o.top - 0.35) continue;
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + radius;
       if (d < min) {
@@ -194,4 +203,4 @@ export class World {
   }
 }
 
-const near = (pond: Pond, x: number, z: number) => Math.hypot(x - pond.x, z - pond.z) < pond.r + 8;
+const beside = (pond: Pond, x: number, z: number) => Math.hypot(x - pond.x, z - pond.z) < pond.r + 8;

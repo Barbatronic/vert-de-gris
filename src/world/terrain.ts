@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '@shared/math';
 import { createNoise, fbm } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
+import { ORDER } from '../render/draw-order';
 import { CLEARING, GIANTS, biomeAt, pondAt, toRoad } from './clearing';
 
 export const WORLD_SIZE = 300;
@@ -120,6 +121,7 @@ export class Terrain {
       tile.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       const mesh = new THREE.Mesh(tile, material);
       mesh.receiveShadow = true;
+      mesh.renderOrder = ORDER.ground;
       this.mesh.add(mesh);
     }
   }

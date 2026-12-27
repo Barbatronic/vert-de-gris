@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { createNoise, fbm } from '@shared/rng';
 import { ATMOSPHERE_GLSL, atmosphere } from '../render/atmosphere';
+import { ORDER } from '../render/draw-order';
+
+/** Collé au fond de l'image : le ciel ne se dessine que là où rien d'autre ne l'est. */
+const BEHIND = 'gl_Position.z = gl_Position.w * 0.999999;';
 
 /** Ciel, crêtes et colosses lointains : on ne les voit vraiment qu'assis, à hauteur d'œil. */
 export function createSky(): THREE.Group {
@@ -10,7 +14,7 @@ export function createSky(): THREE.Group {
     uniforms: atmosphere,
     vertexShader: /* glsl */ `
       uniform vec3 uCam; varying vec3 vDir;
-      void main() { vDir = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + uCam, 1.0); }
+      void main() { vDir = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + uCam, 1.0); ${BEHIND} }
     `,
     fragmentShader: /* glsl */ `
       ${ATMOSPHERE_GLSL}
@@ -35,10 +39,10 @@ export function createSky(): THREE.Group {
         gl_FragColor = vec4(c, 1.0);
       }
     `,
-    side: THREE.BackSide, depthWrite: false, depthTest: false,
+    side: THREE.BackSide, depthWrite: false,
   }));
   dome.frustumCulled = false;
-  dome.renderOrder = -10;
+  dome.renderOrder = ORDER.sky;
   group.add(dome);
 
   // Trois rangs de crêtes, de plus en plus pâles.
@@ -56,7 +60,7 @@ export function createSky(): THREE.Group {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    group.add(silhouette(g, dark, -9 + (2 - rank)));
+    group.add(silhouette(g, dark, ORDER.sky + 1 + (2 - rank)));
   });
 
   // Ceux d'avant, immobiles sur l'horizon.
@@ -83,7 +87,7 @@ export function createSky(): THREE.Group {
     // Arche effondrée.
     b.tube([[-13, 0, 0], [-10, 13, 0], [0, 18, 0], [7, 14, 0]], 1.2, c, 14, 5).cylinder(1.1, 1.6, 9, 6, c, { at: [13, 4, 0], rot: [0, 0, -0.15] });
   });
-  group.add(silhouette(b.build(), 0.4, -6));
+  group.add(silhouette(b.build(), 0.4, ORDER.sky + 4));
   return group;
 }
 
@@ -92,7 +96,7 @@ function silhouette(geometry: THREE.BufferGeometry, dark: number, order: number)
     uniforms: { ...atmosphere, uDark: { value: dark } },
     vertexShader: /* glsl */ `
       varying vec3 vW;
-      void main() { vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+      void main() { vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); ${BEHIND} }
     `,
     fragmentShader: /* glsl */ `
       ${ATMOSPHERE_GLSL}
@@ -106,7 +110,7 @@ function silhouette(geometry: THREE.BufferGeometry, dark: number, order: number)
         gl_FragColor = vec4(c, 1.0);
       }
     `,
-    side: THREE.DoubleSide, depthWrite: false, depthTest: false,
+    side: THREE.DoubleSide, depthWrite: false,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = order;

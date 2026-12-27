@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '@shared/math';
 import { createRng } from '@shared/rng';
-import { Eco, HABITS, KINDS, Kind, Plant, SIZE, isTreeKind, thirstOf } from '../gameplay/eco';
+import { CELL, Eco, HABITS, KINDS, Kind, Plant, SIZE, isTreeKind, thirstOf } from '../gameplay/eco';
 import { atmosphere, styledMaterial, swayingShadow } from '../render/atmosphere';
 import { FRUITS as FRUITS_EACH } from '../gameplay/progress';
+import { SHADOW_HALF } from '../render/day-cycle';
 import { landingOn } from './landing';
 import { thinOut, treeShape } from './plants';
 import type { Tree } from '../gameplay/trees';
@@ -27,6 +28,8 @@ export class Flora {
   private traced = new Map<Kind, { group: THREE.Group; meshes: THREE.InstancedMesh[] }>();
   private guest: THREE.Object3D | null = null;
   private dirty = true;
+  /** Plantes visibles, triées : d'abord celles dont l'ombre compte, puis du plus proche au plus loin. */
+  private shown: { p: Plant; far: number; casts: boolean }[] = [];
   private seen = { dir: new THREE.Vector3(), at: new THREE.Vector3(), fov: 0 };
 
   constructor(private terrain: Terrain, detail: number) {
@@ -42,6 +45,7 @@ export class Flora {
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       mesh.setColorAt(0, WELL);
+      onlyNearShadows(mesh);
       this.group.add(mesh);
       return mesh;
     };
@@ -177,12 +181,20 @@ export class Flora {
     const next = new Map<Kind, number>();
     const batchOf = new Map(this.batches.map((b) => [b.kind, b]));
     const leafCount = new Map<Kind, number>(), farCount = new Map<Kind, number>(), fruitCount = new Map<Kind, number>();
+    const bodyCasts = new Map<Kind, number>(), leafCasts = new Map<Kind, number>(), { shown } = this;
+    shown.length = 0;
     for (const p of eco.plants) {
       const tree = !!HABITS[p.kind].tree, dx = p.x - eye.x, dz = p.z - eye.z, along = dx * lx + dz * lz, reach = tree ? 84 : 58;
       if (Math.hypot(p.x - focus.x, p.z - focus.z) > (tree ? 16 : 5) && (along < -2 || along > reach || Math.abs(dx * lz - dz * lx) > along * wide + (tree ? 7 : 2.5))) continue;
+      shown.push({ p, far: along, casts: castsInView(p.x - focus.x, p.z - focus.z, tree) });
+    }
+    shown.sort((a, b) => Number(b.casts) - Number(a.casts) || a.far - b.far);
+    for (const { p, far: along, casts } of shown) {
+      const tree = !!HABITS[p.kind].tree;
       const batch = batchOf.get(p.kind)!, i = next.get(p.kind) ?? 0;
       if (i >= (tree ? TREES_MAX : HERBS_MAX)) continue;
       next.set(p.kind, i + 1);
+      if (casts) bodyCasts.set(p.kind, i + 1);
       const thirst = thirstOf(eco, p);
       this.placeOf(p, thirst, m);
       batch.body.setMatrixAt(i, m);
@@ -193,6 +205,7 @@ export class Flora {
         const far = along > 34 && Math.hypot(p.x - focus.x, p.z - focus.z) > 22, counts = far ? farCount : leafCount, leaves = far ? batch.far! : batch.leaves;
         const k = counts.get(p.kind) ?? 0;
         counts.set(p.kind, k + 1);
+        if (casts && !far) leafCasts.set(p.kind, k + 1);
         leaves.setMatrixAt(k, m);
         const wood = p.wood ?? 1;
         leaves.setColorAt(k, color.lerp(THIRSTY, (1 - smoothstep(0.1, 0.6, wood)) * 0.8));
@@ -225,9 +238,11 @@ export class Flora {
     for (const { kind, body, leaves, thin, bulbs, far, farThin, fruits } of this.batches) {
       const n = next.get(kind) ?? 0;
       show(body, n);
+      body.userData.casts = bodyCasts.get(kind) ?? 0;
       if (bulbs) show(bulbs, n);
       if (leaves) {
         show(leaves, leafCount.get(kind) ?? 0);
+        leaves.userData.casts = leafCasts.get(kind) ?? 0;
         thin!.needsUpdate = true;
         show(far!, farCount.get(kind) ?? 0);
         farThin!.needsUpdate = true;
@@ -269,6 +284,27 @@ function hang([color, wide, tall]: [string, number, number], leaves: THREE.Buffe
 /** Part de feuilles encore en place. */
 const leafiness = (p: Plant) => lerp(0.12, 1, smoothstep(0, 0.9, p.wood ?? 1));
 
+/** Une ombre hors du cadre d'ombre ne se verrait pas. Le soir, le cadre s'allonge au sol, dans l'axe du soleil. */
+function castsInView(dx: number, dz: number, tree: boolean): boolean {
+  const { x, y, z } = atmosphere.uSunDir.value, flat = Math.hypot(x, z) || 1, along = (dx * x + dz * z) / flat, aside = (dx * z - dz * x) / flat;
+  // De quoi couvrir la plante elle-même, et le chemin parcouru avant le prochain tri.
+  const room = SHADOW_HALF + (tree ? 12 : 4);
+  // Dans la profondeur, la lumière porte à 65 m de part et d'autre.
+  return Math.abs(aside) < room && Math.abs(along) * Math.max(0.05, y) < room && Math.abs(along) * flat < 80;
+}
+
+/** Les premières plantes de la liste sont celles dont l'ombre compte : les autres n'entrent pas dans la carte d'ombre. */
+function onlyNearShadows(mesh: THREE.InstancedMesh) {
+  let all = 0;
+  mesh.onBeforeShadow = () => {
+    all = mesh.count;
+    mesh.count = Math.min(all, (mesh.userData.casts as number | undefined) ?? all);
+  };
+  mesh.onAfterShadow = () => {
+    mesh.count = all;
+  };
+}
+
 function show(mesh: THREE.InstancedMesh, count: number) {
   mesh.count = count;
   mesh.visible = count > 0;
@@ -296,6 +332,13 @@ export class LifeMap {
   constructor() {
     this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter;
     atmosphere.uLife.value = this.texture;
+  }
+
+  /** Quelque chose peut-il pousser dans ce carré ? Même seuil que le tapis d'herbe, avec une case de marge pour le fondu. */
+  living(x: number, z: number, side: number): boolean {
+    const from = (at: number) => Math.max(0, Math.floor((at + (SIZE * CELL) / 2) / CELL) - 1), to = (at: number) => Math.min(SIZE - 1, Math.floor((at + side + (SIZE * CELL) / 2) / CELL) + 1);
+    for (let j = from(z); j <= to(z); j++) for (let i = from(x); i <= to(x); i++) if (this.bytes[(j * SIZE + i) * 4] > 30) return true;
+    return false;
   }
 
   update(eco: Eco, dt: number) {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createRng } from '@shared/rng';
 import { PIXEL } from '../render/pixel-art';
 import { styledMaterial } from '../render/atmosphere';
+import { ORDER } from '../render/draw-order';
 import { TERRAIN_GLSL, Terrain, terrainUniforms } from './terrain';
 
 const PATCH = 76;
@@ -19,7 +20,8 @@ export class Grass {
   private tiles: { mesh: THREE.Mesh; near: THREE.InstancedBufferGeometry; far: THREE.InstancedBufferGeometry; count: number; i: number; j: number }[] = [];
   private look = new THREE.Vector3();
 
-  constructor(terrain: Terrain, count: number) {
+  /** `living` : l'herbe peut-elle pousser dans ce carré du monde ? Sur la terre morte, inutile de calculer des brins qu'on ne verra pas. */
+  constructor(private terrain: Terrain, count: number, private living: (x: number, z: number, side: number) => boolean) {
     const material = grassMaterial(terrain, count), each = Math.round(count / (SIDE * SIDE)), rng = createRng(11), near = tuft(5, 3), far = tuft(3, 1);
     for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
       const offsets = new Float32Array(each * 2), dice = new Float32Array(each * 4);
@@ -31,12 +33,13 @@ export class Grass {
         for (const [name, attribute] of Object.entries(base.attributes)) g.setAttribute(name, attribute);
         g.setAttribute('aOffset', at);
         g.setAttribute('aDice', die);
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, 1, TILE / 2), TILE * 0.71 + 5);
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, 1, TILE / 2), Infinity);
         return g;
       };
       const tile = { near: plant(near), far: plant(far), count: each, i, j, mesh: null as unknown as THREE.Mesh };
       tile.mesh = new THREE.Mesh(tile.near, material);
       tile.mesh.receiveShadow = true;
+      tile.mesh.renderOrder = ORDER.grass;
       this.group.add(tile.mesh);
       this.tiles.push(tile);
     }
@@ -51,14 +54,33 @@ export class Grass {
       const wrap = (at: number, middle: number) => at + Math.floor((middle - at - TILE / 2) / PATCH + 0.5) * PATCH, x = wrap(i * TILE, mx), z = wrap(j * TILE, mz);
       const cx = x + TILE / 2, cz = z + TILE / 2, d = Math.hypot(cx - camera.x, cz - camera.z);
       mesh.visible = Math.hypot(cx - mx, cz - mz) < PATCH / 2 + TILE * 0.4;
+      mesh.visible &&= this.living(x, z, TILE);
       if (!mesh.visible) continue;
-      if (mesh.position.x !== x || mesh.position.z !== z) {
+      if (near.boundingSphere!.radius === Infinity || mesh.position.x !== x || mesh.position.z !== z) {
         mesh.position.set(x, 0, z);
         mesh.updateMatrixWorld();
+        this.enclose(x, z, near, far);
       }
       const g = d > 20 ? far : near;
       mesh.geometry = g;
       g.instanceCount = Math.round(count * this.share * (d > 34 ? 0.55 : d > 20 ? 0.8 : 1));
+    }
+  }
+
+  /** Boule qui contient le carré à sa vraie hauteur : hors de l'image, il n'est pas dessiné. */
+  private enclose(x: number, z: number, ...shapes: THREE.BufferGeometry[]) {
+    let low = Infinity, high = -Infinity;
+    for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) {
+      const h = this.terrain.heightAt(x + (i / 4) * TILE, z + (j / 4) * TILE);
+      low = Math.min(low, h);
+      high = Math.max(high, h);
+    }
+    // Un mètre et demi de brin, penché par le vent, et un peu de marge entre deux mesures.
+    low -= 0.5;
+    high += 2;
+    for (const shape of shapes) {
+      shape.boundingSphere!.center.y = (low + high) / 2;
+      shape.boundingSphere!.radius = Math.hypot(TILE * 0.71 + 1, (high - low) / 2);
     }
   }
 }
