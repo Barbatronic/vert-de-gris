@@ -187,6 +187,8 @@ export class Gameplay {
   /** Repos en cours : heures de jeu qu'il reste à laisser passer. */
   private restLeft = 0;
   private painting: { url: string; image: Blob; hour: number; sky: string } | null = null;
+  /** Assis, la direction où porte le regard du joueur ; null debout. */
+  outlook: number | null = null;
   private pageReady = false;
   private pageSeen = false;
   /** Temps passé à peindre ; null tant qu'il regarde seulement. */
@@ -949,7 +951,7 @@ export class Gameplay {
     const notes = writeNotes(progress, scene, progress.survey);
     progress.survey = surveyOf(progress);
     // En peignant, il remarque une chose, et la marque dans la prairie.
-    const { x, z } = this.player.position, clue = findClue(progress, { x, z, heading: this.player.heading }, this.site, Math.random());
+    const { x, z } = this.player.position, clue = findClue(progress, { x, z, heading: this.outlook ?? this.player.heading }, this.site, Math.random());
     mark(progress, clue);
     this.pointing = 45;
     if (clue) {

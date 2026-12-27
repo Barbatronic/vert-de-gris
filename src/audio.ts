@@ -1,4 +1,5 @@
 import { clamp, damp } from '@shared/math';
+import { Chorus, SILENCE } from './gameplay/chorus';
 import { Music } from './music';
 
 /** Ambiance sonore entièrement synthétisée : vent, oiseaux, grillons, pas, métal et bois. */
@@ -32,7 +33,10 @@ export class Audio {
   private weight?: GainNode;
   private grit?: AudioBuffer;
 
-  /** Il dort encore : le monde se tait, sauf quelques feuilles. */
+  /** Ce que la nature a à dire ici : rien au début, puis de plus en plus. */
+  chorus: Chorus = SILENCE;
+  private nextLeaf = 6;
+  /** Il dort encore : rien qu'un peu de vent et quelques feuilles. */
   asleep = false;
   private hush = 1;
 
@@ -120,16 +124,16 @@ export class Audio {
     if (!this.ctx || !this.master) return;
     const gust = 0.5 + 0.5 * Math.sin(time * 0.23) * Math.sin(time * 0.11 + 2);
     this.level.wind = damp(this.level.wind, (0.12 + gust * 0.22) * (0.4 + sky.wind * 0.7), 1, dt);
-    this.level.crickets = damp(this.level.crickets, night * 0.011 * (1 - sky.rain), 0.5, dt);
+    this.level.crickets = damp(this.level.crickets, night * 0.011 * (1 - sky.rain) * this.chorus.insects, 0.5, dt);
     this.level.hum = damp(this.level.hum, attention * 0.05, 1, dt);
     this.master.gain.value = damp(this.master.gain.value, this.enabled ? 0.8 * this.ambience : 0, 4, dt);
     if (this.music) {
       this.music.volume = this.tune;
       this.music.update(dt, this.calm && sky.rain < 0.8, this.enabled);
     }
-    // Au réveil, le vent et l'eau reviennent peu à peu.
+    // Au réveil, le vent forcit et le reste revient peu à peu.
     this.hush = damp(this.hush, this.asleep ? 0 : 1, this.asleep ? 40 : 0.45, dt);
-    this.wind!.gain.value = this.level.wind * this.hush;
+    this.wind!.gain.value = this.level.wind * (0.5 + this.hush * 0.5);
     this.crickets!.gain.value = this.level.crickets * this.hush;
     this.rain!.gain.value = sky.rain * 0.075 * this.hush;
     this.hum!.gain.value = this.level.hum * this.hush;
@@ -138,8 +142,15 @@ export class Audio {
     this.rollBeat!.frequency.value = 3 + this.wheel * 11;
     this.brook!.gain.value = damp(this.brook!.gain.value, this.stream * 0.085 * this.hush, 2, dt);
     if (time > this.nextBird) {
-      this.nextBird = time + 2.5 + Math.random() * 7;
-      if (night < 0.4 && sky.rain < 0.1 && this.hush > 0.6) this.bird();
+      const { birds } = this.chorus;
+      // Un seul oiseau se tait longtemps ; un bosquet ne s'arrête guère.
+      this.nextBird = time + (2.5 + Math.random() * 7) / (birds ? Math.max(0.12, birds) : 1);
+      if (birds > 0 && night < 0.4 && sky.rain < 0.1 && this.hush > 0.6) this.bird();
+    }
+    if (time > this.nextLeaf && !this.asleep) {
+      const { leaves } = this.chorus;
+      this.nextLeaf = time + (7 + Math.random() * 9) / (0.6 + leaves * 0.9);
+      if (leaves > 0.02) this.leaves(leaves * (0.6 + gust * 0.5));
     }
   }
 
@@ -295,8 +306,8 @@ export class Audio {
     }
   }
 
-  /** Un souffle dans les feuilles : il monte, frissonne, et s'éteint. */
-  leaves() {
+  /** Un souffle dans les feuilles : il monte, frissonne, et s'éteint. `many` : de deux ou trois feuilles à tout un feuillage. */
+  leaves(many = 0.1) {
     if (!this.ctx || !this.master || !this.enabled || !this.grit) return;
     const at = this.ctx.currentTime + 0.15, long = 2.6 + Math.random() * 0.8;
     const source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, loop: true, playbackRate: 0.9 });
@@ -304,13 +315,13 @@ export class Audio {
     tone.frequency.linearRampToValueAtTime(3100, at + long * 0.4);
     tone.frequency.linearRampToValueAtTime(1900, at + long);
     swell.gain.setValueAtTime(0, at);
-    swell.gain.linearRampToValueAtTime(0.03, at + long * 0.4);
+    swell.gain.linearRampToValueAtTime(0.004 + clamp(many) * 0.028, at + long * 0.4);
     swell.gain.linearRampToValueAtTime(0, at + long);
     source.connect(tone).connect(swell);
     source.start(at);
     source.stop(at + long + 0.05);
     // Feuille contre feuille, sans ordre.
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0, count = 2 + Math.round(Math.random() + clamp(many) * 15); i < count; i++) {
       const t = Math.random();
       this.brush(0.3 + t * (long - 0.7), 0.05 + Math.random() * 0.09, 'bandpass', 2400 + Math.random() * 2600, 0.055 * Math.sin((0.12 + t * 0.8) * Math.PI));
     }

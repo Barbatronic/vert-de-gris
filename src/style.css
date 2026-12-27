@@ -193,7 +193,7 @@ body:not([data-clicks=un]) .one-click, body:not([data-clicks=deux]) .two-clicks,
 
 /* Phrase du coffre et étiquette d'action. */
 #speech, #tip { position: fixed; margin: 0; translate: -50% -100%; border: 12px solid transparent; border-image: var(--ink-tag) 34 fill / 17px; pointer-events: none; opacity: 0; transition: opacity .25s; }
-#speech { max-width: min(330px, calc(100vw - 24px)); padding: 0 8px 2px; font-size: 25px; line-height: 1.05; text-align: center; text-wrap: balance; }
+#speech { width: max-content; max-width: min(330px, calc(100vw - 24px)); padding: 0 8px 2px; font-size: 25px; line-height: 1.05; text-align: center; text-wrap: balance; }
 #speech::after { content: ''; position: absolute; left: 50%; bottom: -19px; width: 13px; height: 17px; translate: -50% 0; background: #f0e2bd; clip-path: polygon(0 0, 100% 0, 35% 100%); }
 #tip { padding: 0 4px 1px; font-size: 22px; line-height: 1.12; white-space: pre; text-align: center; transition-duration: .15s; }
 #speech.on, #tip.on { opacity: 1; }

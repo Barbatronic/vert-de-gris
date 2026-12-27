@@ -8,6 +8,7 @@ import { hashSeed } from '@shared/rng';
 import { Companion } from './actors/companion';
 import { Player } from './actors/player';
 import { RISING } from './actors/postures';
+import { chorusOf } from './gameplay/chorus';
 import { Audio } from './audio';
 import { paintScene } from '@shared/sketch';
 import type { Animal } from './gameplay/bestiary';
@@ -153,6 +154,10 @@ export class Game {
     Object.assign(look, { turn: 0, tilt: 0, zoom: 0, rise: 0 });
   }
 
+  /** La malle gêne la vue, assis, de 0 à 1. */
+  private crowd = 0;
+  /** Secondes avant de réécouter la nature autour de lui. */
+  private listening = 0;
   /** Secondes avant le prochain signe de la malle, tant qu'il dort. */
   private patience = 6;
 
@@ -381,6 +386,10 @@ export class Game {
     this.pipeline.exposure = mood.exposure;
     this.pipeline.bloom = mood.bloom;
     this.audio.calm = !this.gameplay.frozen;
+    if ((this.listening -= dt) <= 0) {
+      this.listening = 1;
+      this.audio.chorus = chorusOf(this.gameplay.progress.eco, player.position);
+    }
     this.audio.update(dt, this.time, mood.night, this.world.sleeper.attention, { rain: this.weather.now.rain, wind: this.weather.now.wind + atmosphere.uDust.value * 1.9 });
   }
 
@@ -516,6 +525,7 @@ export class Game {
     const view = orbit.turn + Math.PI, gaze = posing ? this.pose : view;
     if (sitting) {
       player.lookTo(gaze);
+      this.gameplay.outlook = gaze;
       // La malle reste où elle s'est installée, tournée comme lui au moment de s'asseoir : la vue peut tourner, pas elle.
       const side = player.seatTurn;
       this.lift = clamp(this.lift + input.look.tilt, posing ? -0.9 : -0.35, 0.5);
@@ -525,6 +535,7 @@ export class Game {
       if (this.gameplay.progress.intro === 'reveil') companion.seatSpot = { ...this.world.sleeper.beside, look: Math.atan2(player.position.x - companion.position.x, player.position.z - companion.position.z) };
       else companion.seatSpot = { x: player.position.x + Math.cos(side) * across + Math.sin(side) * ahead, z: player.position.z - Math.sin(side) * across + Math.cos(side) * ahead, look: side };
     } else {
+      this.gameplay.outlook = null;
       companion.seatSpot = null;
       if (this.rest < 0.05) {
         this.lift = -0.08;
@@ -538,6 +549,11 @@ export class Game {
       // En tournant autour de lui, baisser les yeux fait aussi monter la caméra.
       const height = lerp(1.5, 1.82 + clamp(-0.25 - this.lift, 0, 1) * 1.2, this.around) + this.stepBack * 0.5;
       const seat = new THREE.Vector3(p.x - fx * back - fz * side, p.y + height + breath, p.z - fz * back + fx * side);
+      // La malle ne bouge pas : si la vue passe derrière sa lanterne, on se rapproche de l'épaule pour qu'elle reste dans le dos.
+      const ahead = (companion.position.x - seat.x) * fx + (companion.position.z - seat.z) * fz, aside = (companion.position.x - seat.x) * -fz + (companion.position.z - seat.z) * fx;
+      const crowd = sitting ? smoothstep(-0.7, -0.1, ahead) * (1 - smoothstep(1.5, 2.1, ahead)) * (1 - smoothstep(0.75, 1.25, Math.abs(aside))) : 0;
+      this.crowd = damp(this.crowd, crowd, 4, dt);
+      if (this.crowd > 0.001) seat.set(lerp(seat.x, p.x - fx * 0.35 - fz * 0.55, this.crowd), seat.y + this.crowd * 0.08, lerp(seat.z, p.z - fz * 0.35 + fx * 0.55, this.crowd));
       seat.y = Math.max(seat.y, this.world.groundAt(seat.x, seat.z) + 0.7);
       this.eye.lerp(seat, k);
       this.gazeAt.lerp(new THREE.Vector3(seat.x + fx * 20, seat.y + Math.tan(this.lift) * 20 + breath * 8, seat.z + fz * 20), k);
@@ -603,7 +619,8 @@ export class Game {
     // La vue du personnage : ses yeux, sans lui ni son compagnon dans le cadre.
     const { camera, player, companion } = this;
     const keep = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov };
-    const gaze = player.heading, p0 = player.position;
+    // Assis, son corps ne tourne plus avec la vue : on peint ce que le joueur regarde.
+    const gaze = this.gameplay.outlook ?? player.heading, p0 = player.position;
     camera.position.set(p0.x + Math.sin(gaze) * 0.3, p0.y + 1.25, p0.z + Math.cos(gaze) * 0.3);
     camera.lookAt(p0.x + Math.sin(gaze) * 20, p0.y + 2.6, p0.z + Math.cos(gaze) * 20);
     camera.fov = 58;
@@ -730,6 +747,8 @@ export class Game {
     p.project(this.camera);
     const row = (q: THREE.Vector3, up: number) => 0.5 - q.clone().setY(q.y + up).project(this.camera).y * 0.5;
     const seated = this.player.sitting;
+    // Dans notre dos : sa voix vient du bas de l'écran, de son côté.
+    if (p.z > 1) return { x: p.x > 0 ? 0 : 1, y: 0.82, foot: 0, player: 1 };
     return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, foot: seated ? 0 : row(this.companion.position, 0), player: seated ? 1 : row(this.player.position, 0) };
   }
 

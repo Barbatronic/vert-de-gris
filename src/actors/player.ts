@@ -376,14 +376,10 @@ export class Player {
     this.gaze = direction;
   }
 
-  /** Assis, il se tourne doucement vers ce que tu regardes. */
+  /** Assis, le corps ne bouge pas : seule la tête suit ce que tu regardes, autant qu'un cou le permet. */
   lookTo(direction: number) {
-    // Sur un siège, le corps ne bouge pas : seule la tête suit, autant qu'un cou le permet.
-    if (!this.perch) this.gaze = direction;
-    else {
-      const gap = direction - this.facing;
-      this.glance = clamp(Math.atan2(Math.sin(gap), Math.cos(gap)), -1.05, 1.05);
-    }
+    const gap = direction - this.facing;
+    this.glance = clamp(Math.atan2(Math.sin(gap), Math.cos(gap)), -1.05, 1.05);
   }
 
   /** Lève la longue-vue vers un point. */
@@ -569,7 +565,7 @@ export class Player {
     this.torso.rotation.set(act * 0.55 + kneel * 0.34 + seat * 0.06 - this.squash * 0.8 + breath * 0.012, 0, 0, 'YXZ');
     // La tête reste stable ; au repos elle observe les alentours.
     const gaze = (Math.sin(time * 0.37) * 0.4 + Math.sin(time * 0.83) * 0.18) * (1 - this.gait) * (1 - act) * (1 - kneel);
-    this.nod = damp(this.nod, this.sitting && this.perch ? this.glance : 0, 3.2, dt);
+    this.nod = damp(this.nod, this.sitting ? this.glance : 0, 3.2, dt);
     this.head.rotation.set(-this.lean * 0.7 - act * 0.15 + kneel * (0.08 + Math.sin(time * 0.9) * 0.14) + seat * Math.max(-0.3, Math.sin(time * 0.5) * 0.35 - 0.05) + this.squash * 0.8 + (pose.nod - pose.lean * 0.7) * lounge + drowse * 0.42 - stretch * 0.16, turn * 0.3 + (gaze + this.nod) * (rising === null ? 1 - drowse : 0) + peer, this.bank * 0.4 + pose.tilt * 0.7 * lounge, 'YXZ');
 
     this.arms.forEach(({ shoulder, elbow, side }, i) => {
