@@ -6,7 +6,7 @@ import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
 import { SPECIES, SPECIES_NAMES, Species, isBush, isMushroom } from './gameplay/species';
-import { told } from './gameplay/told';
+import { told, toldOf } from './gameplay/told';
 import { TREES, TREE_NAMES, Tree, isTree } from './gameplay/trees';
 import { pictures } from './settings';
 import { paintBook } from './sketchbook';
@@ -302,7 +302,7 @@ export class Notebook {
     const lines: [string, string][] = known ? [['h2', info.name], ['p', info.habitat]] : [['h2', '?'], ['p', "Je n'ai pas encore croisé cette plante, ou pas pris le temps de la regarder."]];
     if (known) {
       // Trois effets, toujours dans le même ordre.
-      lines.push(['p.use', `Dehors : ${told(info.wild, gameplay.progress.bestiaire)}`], ['p.use', `Lanterne : ${info.lamp}`], ['p.use', `Sur une butte : ${info.use}`]);
+      lines.push(['p.use', `Dehors : ${told(info.wild, gameplay.progress)}`], ['p.use', `Lanterne : ${info.lamp}`], ['p.use', `Sur une butte : ${info.use}`]);
     }
     if (known && !isMushroom(species) && !isBush(species)) {
       const left = gameplay.wildLeft(species);
@@ -327,7 +327,7 @@ export class Notebook {
       this.pencil.alt = `Dessin : ${info.name}`;
     }
     this.write(known
-      ? [['h2', info.name], ['p', info.portrait], ['p.use', `Ce qu'il apporte : ${told(info.gives, this.game.gameplay.progress.bestiaire)} Il donne du bois et de l'ombre.`], ['p.todo', info.wonder]]
+      ? [['h2', info.name], ['p', info.portrait], ['p.use', `Ce qu'il apporte : ${told(info.gives, this.game.gameplay.progress)} Il donne du bois et de l'ombre.`], ['p.todo', info.wonder]]
       : [['h2', '?'], ['p', "Un arbre que je n'ai pas encore dessiné. Il faudrait me planter devant, et lever les yeux."]]);
     this.herbariumThumbs();
   }
@@ -356,7 +356,7 @@ export class Notebook {
       this.pencil.alt = near ? `Dessin : ${info.name}` : 'Croquis flou';
     }
     this.write(near
-      ? [['h2', info.name], ['p', info.portrait], ['p.use', info.role]]
+      ? [['h2', info.name], ['p', info.portrait], ['p.use', toldOf(this.animal, gameplay.progress)]]
       : seen
       ? [['h2', info.unknown], ['p', info.glimpse], ['p.todo', info.want]]
       : [['h2', '?'], ['p', "J'ai cru voir quelque chose bouger. En restant assis sans bruit, j'en saurais peut-être plus."]]);
