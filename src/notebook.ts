@@ -6,6 +6,7 @@ import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
 import { SPECIES, SPECIES_NAMES, Species, isBush, isMushroom } from './gameplay/species';
+import { told } from './gameplay/told';
 import { TREES, TREE_NAMES, Tree, isTree } from './gameplay/trees';
 import { pictures } from './settings';
 import { paintBook } from './sketchbook';
@@ -172,7 +173,7 @@ export class Notebook {
     const name = page.subject ? nameOf(page.subject) : '';
     this.write([
       ['h2', name || 'Croquis'], ['p.when', `Jour ${page.day}`],
-      ...(name ? [["p", `D'après nature. Il a sa place dans ${page.subject && isAnimal(page.subject) ? 'le bestiaire' : "l'herbier"}.`] as [string, string]] : []),
+      ...(name ? [["p", `Ce dessin est aussi dans ${page.subject && isAnimal(page.subject) ? 'le bestiaire, à la page de cette bête' : "l'herbier, à la page de cette plante"}.`] as [string, string]] : []),
       ...(page.shown ? [['p.todo', "Le géant l'a vu."] as [string, string]] : []),
       ...(room ? [] : [['p.lost', "Plus une feuille. Pour dessiner, il faut en arracher une."] as [string, string]]),
     ]);
@@ -301,7 +302,7 @@ export class Notebook {
     const lines: [string, string][] = known ? [['h2', info.name], ['p', info.habitat]] : [['h2', '?'], ['p', "Je n'ai pas encore croisé cette plante, ou pas pris le temps de la regarder."]];
     if (known) {
       // Trois effets, toujours dans le même ordre.
-      lines.push(['p.use', `Dehors : ${info.wild}`], ['p.use', `Lanterne : ${info.lamp}`], ['p.use', `Sur une butte : ${info.use}`]);
+      lines.push(['p.use', `Dehors : ${told(info.wild, gameplay.progress.bestiaire)}`], ['p.use', `Lanterne : ${info.lamp}`], ['p.use', `Sur une butte : ${info.use}`]);
     }
     if (known && !isMushroom(species) && !isBush(species)) {
       const left = gameplay.wildLeft(species);
@@ -326,7 +327,7 @@ export class Notebook {
       this.pencil.alt = `Dessin : ${info.name}`;
     }
     this.write(known
-      ? [['h2', info.name], ['p', info.portrait], ['p.use', `Ce qu'il apporte : ${info.gives} Il donne du bois et de l'ombre.`], ['p.todo', info.wonder]]
+      ? [['h2', info.name], ['p', info.portrait], ['p.use', `Ce qu'il apporte : ${told(info.gives, this.game.gameplay.progress.bestiaire)} Il donne du bois et de l'ombre.`], ['p.todo', info.wonder]]
       : [['h2', '?'], ['p', "Un arbre que je n'ai pas encore dessiné. Il faudrait me planter devant, et lever les yeux."]]);
     this.herbariumThumbs();
   }
