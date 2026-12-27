@@ -1,6 +1,6 @@
 import { Mound } from './mound';
 import { SHEETS, Subject, isAnimal, campTopics, keepCroquis, keepInside, oneOf } from './intro';
-import { GEANTS, ROUTE, ATTENTE, CAMP, CUEILLIR, DANGER, DEJA_VU, DERNIERE, LAISSER, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
+import { COURANT, FIL, GEANTS, ROUTE, ATTENTE, CAMP, CUEILLIR, DANGER, DEJA_VU, DERNIERE, LAISSER, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
 import * as THREE from 'three';
 import { clamp, damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -36,7 +36,7 @@ import { Bag, CHEST, FEEDER, FEEDER_SLOTS, FEEDER_STACK, HAND, ITEMS, Item, LAMP
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, burns, dozesAt, edible, foodIn, isFed, menuOf, refuel, RESERVE, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
-  REPAIR, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, wake, wokenBy,
+  REPAIR, currentOf, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
 import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom } from './species';
@@ -327,6 +327,12 @@ export class Gameplay {
     world.power.update(0, progress.places);
     this.zone = new Zone(world);
     this.group.add(this.beacons.group, this.zone.group);
+    this.beacons.onCrackle = (at) => {
+      const d = at.distanceTo(this.player.position);
+      if (d > 26 || !this.awake) return;
+      this.audio.crackle(1 - d / 26);
+      this.puffs.emit(at, '#ffd98a', 5, { size: 0.028, spread: 0.9, up: 0.5, gravity: 4.5, life: 0.7 });
+    };
     player.onCreak = () => audio.creak(Math.max(progress.rust, progress.grit * 0.8));
     this.waterer.onSave = (w) => chronicle.add(`L'arroseur sauve : ${nameOfKind(w.kind)} n° ${w.id} (${w.x.toFixed(0)}, ${w.z.toFixed(0)})`);
     world.grow(progress.eco);
@@ -476,8 +482,20 @@ export class Gameplay {
     if (progress.intro === 'montrer') {
       return this.say({ who: GEANT, lines: MONTRE, image: progress.croquis[progress.croquis.length - 1]?.id ?? 'plante:lueur', giant: true, done: () => {
         progress.intro = 'libre';
+        progress.healed.push('courant');
         this.quiet = 14;
       } });
+    }
+    // Partie commencée avant qu'il en parle : il le dit maintenant.
+    if (!progress.healed.includes('courant') && !progress.places.some((id) => id.startsWith('pylone'))) {
+      progress.healed.push('courant');
+      return this.say({ who: GEANT, lines: COURANT, giant: true });
+    }
+    // Un autre géant s'est réveillé : il l'a senti dans le fil.
+    const others = progress.eco.woken?.length ?? 0;
+    if (others && !progress.healed.includes(`fil-${others}`)) {
+      for (let n = 1; n <= others; n++) if (!progress.healed.includes(`fil-${n}`)) progress.healed.push(`fil-${n}`);
+      return this.say({ who: GEANT, lines: FIL[Math.min(others, FIL.length) - 1], giant: true });
     }
     // La clairière tient toute seule : il montre la route, une fois.
     if (!progress.healed.includes('maison') && careOf(progress, GIANTS[0]) > 0.75 && balanceOf(progress.eco, progress.rules).total > 0.7) {
@@ -1591,6 +1609,7 @@ export class Gameplay {
       this.gift(giant, 5, 2);
       this.quiet = 0;
       this.murmur('rangee');
+      this.quiet = 25;
     } }), 1600);
   }
 
@@ -1738,7 +1757,7 @@ export class Gameplay {
     this.world.showLife(eco, this.pace > 1 ? dt * 5 : dt);
 
     if (this.frozen) {
-      this.beacons.update(dt, time, progress.places, progress.taken, this.player.position);
+      this.beacons.update(dt, time, progress.places, progress.taken, this.player.position, currentOf(progress));
       return;
     }
 
@@ -1768,8 +1787,8 @@ export class Gameplay {
     if ((progress.lantern[0]?.count ?? 0) < saved) this.gulp();
     this.soakPonds(dt, time);
     this.pourWheel(dt);
-    this.beacons.update(dt, time, progress.places, progress.taken, this.player.position);
-    this.world.power.update(time, progress.places);
+    this.beacons.update(dt, time, progress.places, progress.taken, this.player.position, currentOf(progress));
+    this.world.power.update(time, progress.places, this.beacons.levels);
     if (this.dry > 0.5 && !progress.asleep && ((low >= 0.5 && progress.lamp < 0.5) || (low >= 0.25 && progress.lamp < 0.25))) this.murmur('retour');
     if (progress.asleep !== this.dozing) {
       chronicle.add(progress.asleep ? 'La malle s\'endort' : 'La malle se réveille');
@@ -1781,6 +1800,8 @@ export class Gameplay {
     if (time > this.nextRoad) {
       this.nextRoad = time + 30;
       if (!progress.eco.woken?.length && balanceOf(eco, rules).total > 0.7) this.advise('route');
+      const others = progress.eco.woken?.length ?? 0;
+      if (others > (progress.advice.fil ?? 0) && !progress.healed.includes(`fil-${others}`)) this.advise('fil');
     }
     if (progress.clue) {
       this.pointing -= dt;

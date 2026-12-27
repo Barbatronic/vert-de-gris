@@ -31,7 +31,11 @@ export const isSpent = ({ id, kind }: Place, restored: readonly string[], taken:
 export class Beacons {
   readonly group = new THREE.Group();
   private light = new THREE.PointLight('#ffc27a', 0, 18, 1.3);
-  private views: { place: Place; core: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; halo: THREE.Sprite; awake: number; spent: number }[];
+  /** Une étincelle saute d'un pylône : `at`, sa lampe. */
+  onCrackle: (at: THREE.Vector3) => void = () => {};
+  /** Lumière de chaque pylône en ce moment : son fil tremble avec lui. */
+  readonly levels = new Map<string, number>();
+  private views: { /** Grésillement en cours, et temps avant le prochain. */ fit: number; calm: number; place: Place; core: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; halo: THREE.Sprite; awake: number; spent: number }[];
 
   constructor(world: World) {
     const map = haloTexture(), ball = new THREE.IcosahedronGeometry(0.17, 0);
@@ -42,14 +46,14 @@ export class Beacons {
       core.position.copy(at);
       halo.position.copy(at);
       this.group.add(core, halo);
-      return { place, core, halo, awake: 0, spent: 0 };
+      return { place, core, halo, awake: 0, spent: 0, fit: 0, calm: 3 + Math.random() * 9 };
     });
     this.group.add(this.light);
   }
 
-  update(dt: number, time: number, restored: readonly string[], taken: readonly string[], player: THREE.Vector3) {
+  update(dt: number, time: number, restored: readonly string[], taken: readonly string[], player: THREE.Vector3, current = 1) {
     const night = atmosphere.uNight.value;
-    let near = 16, lit: THREE.Vector3 | null = null;
+    let near = 16, lit: THREE.Vector3 | null = null, glow = 1;
     this.views.forEach((view, i) => {
       const on = restored.includes(view.place.id);
       view.awake += ((on ? 1 : 0) - view.awake) * Math.min(1, dt * 1.2);
@@ -58,18 +62,41 @@ export class Beacons {
       view.core.scale.setScalar(1 - view.spent);
       // Endormi : une braise qui respire lentement, et manque parfois de s'éteindre.
       const breath = Math.max(0, Math.sin(time * 0.9 + i * 2.1)) * (Math.sin(time * 7.3 + i) > -0.8 ? 1 : 0.3);
-      const power = THREE.MathUtils.lerp(0.45 + breath * 0.55, 1, view.awake) * (1 - view.spent);
-      view.core.material.color.copy(ASLEEP).lerp(AWAKE, view.awake).multiplyScalar(power * (0.8 + night * 0.7));
-      view.halo.material.color.copy(ASLEEP).lerp(AWAKE, view.awake).multiplyScalar(power * (0.3 + night * 0.15));
-      view.halo.scale.setScalar(2.4 + power * 0.8 + view.awake * (0.8 + night * 1.6));
+      const wired = view.place.kind === 'pylone', level = wired ? this.tremble(view, dt, time, i, current) : 1;
+      // En panne, le courant arrive à peine : une braise plus faible encore, qui saute.
+      const ember = wired ? (0.55 + current * 0.3 + breath * 0.45) * Math.max(level, 0.3) : 0.45 + breath * 0.55;
+      const power = THREE.MathUtils.lerp(ember, level, view.awake) * (1 - view.spent);
+      // Un courant maigre fait une lampe rousse ; un courant franc, une lampe claire.
+      const pure = view.awake * (wired ? 0.25 + 0.75 * current : 1);
+      view.core.material.color.copy(ASLEEP).lerp(AWAKE, pure).multiplyScalar(power * (0.8 + night * 0.7));
+      view.halo.material.color.copy(ASLEEP).lerp(AWAKE, pure).multiplyScalar(power * (0.3 + night * 0.15) * (wired ? 0.75 : 1));
+      view.halo.scale.setScalar(2.4 + power * 0.8 + view.awake * (0.8 + night * 1.6) * (wired ? 0.3 + 0.9 * current : 1));
+      if (wired) this.levels.set(view.place.id, level * view.awake);
       const d = Math.hypot(view.place.x - player.x, view.place.z - player.z);
       if (on && view.place.kind === 'pylone' && d < near) {
         near = d;
         lit = view.core.position;
+        glow = level;
       }
     });
     if (lit) this.light.position.copy(lit);
-    this.light.intensity += ((lit ? night * 110 : 0) - this.light.intensity) * Math.min(1, dt * 2);
+    // La lumière au sol suit avec retard : elle baisse et remonte, sans jamais clignoter.
+    this.light.intensity += ((lit ? night * 125 * glow : 0) - this.light.intensity) * Math.min(1, dt * 2.6);
+  }
+
+  /** Une lampe mal nourrie : elle est faible, elle ondule, et de temps en temps elle grésille. */
+  private tremble(view: Beacons['views'][number], dt: number, time: number, i: number, current: number) {
+    const weak = 1 - current;
+    view.fit -= dt;
+    if (weak > 0.02 && (view.calm -= dt) <= 0) {
+      view.fit = 0.35 + Math.random() * 0.75;
+      // Au début, toutes les dix secondes environ. Vers la fin, presque plus.
+      view.calm = view.fit + (4 + Math.random() * 9) / Math.max(0.08, weak);
+      if (view.core.visible) this.onCrackle(view.core.position);
+    }
+    const waver = 1 - weak * (0.14 + 0.14 * Math.sin(time * 2.7 + i * 1.9) * Math.sin(time * 1.1 + i));
+    const jump = view.fit > 0 ? (Math.sin(time * 41 + i * 5) * Math.sin(time * 23 + i) > -0.05 ? 1.35 : 0.12) : 1;
+    return (0.1 + 0.9 * current) * waver * jump;
   }
 }
 
@@ -78,7 +105,9 @@ function haloTexture() {
   canvas.width = canvas.height = 64;
   const c = canvas.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,.9)');
-  g.addColorStop(0.25, 'rgba(255,255,255,.3)');
+  g.addColorStop(0.2, 'rgba(255,255,255,.34)');
+  g.addColorStop(0.45, 'rgba(255,255,255,.1)');
+  g.addColorStop(0.72, 'rgba(255,255,255,.025)');
   g.addColorStop(1, 'rgba(255,255,255,0)');
   c.fillStyle = g;
   c.fillRect(0, 0, 64, 64);

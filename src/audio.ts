@@ -192,6 +192,23 @@ export class Audio {
     this.note(2217, 0.02, 0.35, 0.004 + near * 0.012, 1, 'sine');
   }
 
+  /** Un vieux pylône qui grésille : des claquements secs, sur un ronflement très bas. `near` de 0 (loin) à 1. */
+  crackle(near: number) {
+    if (!this.ctx || !this.master || !this.enabled || !this.grit || near <= 0.02) return;
+    const now = this.ctx.currentTime, count = 4 + Math.floor(Math.random() * 6);
+    let at = now;
+    for (let i = 0; i < count; i++) {
+      at += 0.02 + Math.random() * 0.11;
+      const length = 0.012 + Math.random() * 0.04, source = new AudioBufferSourceNode(this.ctx, { buffer: this.grit, playbackRate: 1.3 + Math.random() * 0.8 }), envelope = gain(this.ctx, 0, this.master);
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(0.05 * near * near * (0.4 + Math.random() * 0.6), at + 0.004);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
+      source.connect(new BiquadFilterNode(this.ctx, { type: 'bandpass', frequency: 4200 + Math.random() * 2600, Q: 0.9 })).connect(envelope);
+      source.start(at, Math.random() * 0.6, length + 0.05);
+    }
+    this.note(100, 0, at - now + 0.12, 0.012 * near * near, 1, 'sawtooth');
+  }
+
   /** Crayon sur le papier. */
   scratch() {
     if (!this.ctx || !this.master || !this.enabled || !this.grit) return;

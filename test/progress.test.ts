@@ -1,9 +1,10 @@
+import { PYLONS } from '../src/world/clearing';
 import { PLACES } from '../src/world/beacons';
 import { nightAt } from '../src/render/day-cycle';
 import { lifeAt, stepEco, defaultRules } from '../src/gameplay/eco';
 import { describe, expect, it } from 'vitest';
 import { HAND, add, countOf, move, onlyHand, useOne } from '../src/gameplay/inventory';
-import { dig, isLost, dryness, readiness, eatSeed, feedLamp, menuOf, dozesAt, discover, pickPlant, pullTuft, upgradeProgress, weather, fieldHealth, fitPart, harvest, isRepaired, isRipe, newProgress, sow as sowFromHand, takePart, tick } from '../src/gameplay/progress';
+import { dig, isLost, dryness, readiness, eatSeed, feedLamp, menuOf, dozesAt, discover, pickPlant, pullTuft, upgradeProgress, weather, fieldHealth, fitPart, harvest, isRepaired, isRipe, newProgress, sow as sowFromHand, takePart, tick, currentOf } from '../src/gameplay/progress';
 
 const wait = (p: ReturnType<typeof newProgress>, seconds: number, night = 0) => {
   for (let i = 0; i < seconds * 10; i++) tick(p, 0.1, night);
@@ -314,4 +315,17 @@ it('malle hors d\'atteinte : seule la main compte, pour prendre comme pour emplo
   expect(useOne(p.bag, 'branche')).toBe(false);
   onlyHand(p.bag, false);
   expect(countOf(p.bag, 'branche')).toBe(2);
+});
+
+it('le courant se renforce à chaque pylône réparé, et surtout à chaque géant réveillé', () => {
+  const p = newProgress(), start = currentOf(p);
+  expect(start).toBeLessThan(0.2);
+  p.places.push('pylone-camp', 'pylone-est');
+  const some = currentOf(p);
+  expect(some).toBeGreaterThan(start);
+  p.eco.woken = ['sud'];
+  expect(currentOf(p)).toBeGreaterThan(some + 0.15);
+  p.places.push(...PYLONS.map((q) => q.id));
+  p.eco.woken = ['sud', 'ouest', 'est'];
+  expect(currentOf(p)).toBeCloseTo(1);
 });

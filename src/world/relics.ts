@@ -270,8 +270,7 @@ export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Ob
 /** Câbles tendus de pylône en pylône. Chacun n'apparaît que quand son pylône est réparé : la route s'allume derrière soi. */
 export class PowerLine {
   readonly group = new THREE.Group();
-  private spans: { id: string; mesh: THREE.Mesh }[];
-  private glow = new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false });
+  private spans: { id: string; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }[];
 
   constructor(terrain: Terrain, home: THREE.Vector3) {
     const top = new Map(PYLONS.map(({ id, x, z, turn, lean, h }) => {
@@ -282,17 +281,21 @@ export class PowerLine {
       const a = prev ? top.get(prev)! : home, b = top.get(id)!, middle = a.clone().lerp(b, 0.5);
       middle.y -= 0.5 + a.distanceTo(b) * 0.045;
       const curve = new THREE.QuadraticBezierCurve3(a, middle, b), geometry = new THREE.TubeGeometry(curve, 14, 0.035, 4);
-      const mesh = new THREE.Mesh(geometry, this.glow);
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false }));
       mesh.visible = false;
       this.group.add(mesh);
       return { id, mesh };
     });
   }
 
-  update(time: number, restored: readonly string[]) {
+  /** `levels` : lumière de chaque pylône. Le fil qui y mène luit d'autant. */
+  update(time: number, restored: readonly string[], levels?: ReadonlyMap<string, number>) {
     // Le jour, un simple fil cuivré ; la nuit, il luit, et le courant respire.
     const night = atmosphere.uNight.value, pulse = 0.85 + Math.sin(time * 1.7) * 0.15;
-    this.glow.color.setRGB(0.34 + night * 1.1 * pulse, 0.2 + night * 0.66 * pulse, 0.1 + night * 0.24 * pulse);
-    for (const { id, mesh } of this.spans) mesh.visible = restored.includes(id);
+    for (const { id, mesh } of this.spans) {
+      mesh.visible = restored.includes(id);
+      const glow = night * pulse * (levels?.get(id) ?? 1);
+      mesh.material.color.setRGB(0.34 + glow * 1.15, 0.2 + glow * 0.72, 0.1 + glow * 0.3);
+    }
   }
 }
