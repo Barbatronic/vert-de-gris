@@ -32,8 +32,16 @@ export class Audio {
   private weight?: GainNode;
   private grit?: AudioBuffer;
 
+  private halted = false;
+  /** Pause : tout se tait d'un coup, et reprend où on en était. */
+  halt(yes: boolean) {
+    this.halted = yes;
+    if (this.ctx) void (yes ? this.ctx.suspend() : this.ctx.resume());
+  }
+
   /** Les navigateurs n'autorisent le son qu'après une action du joueur. */
   start() {
+    if (this.halted) return;
     if (this.ctx) {
       void this.ctx.resume();
       return;

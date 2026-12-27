@@ -112,7 +112,13 @@
         <div id="desk-end"><button id="desk-close" type="button">Fermer</button><button id="desk-keep" type="button">Garder</button></div>
       </section>
     </div>
-    <button id="open-menu" type="button">Options</button>
+    <div id="corner"><button id="open-pause" type="button">Pause</button><button id="open-menu" type="button">Options</button></div>
+    <div id="pause" role="dialog" aria-labelledby="pause-title" inert>
+      <section>
+        <h2 id="pause-title">Pause</h2>
+        <div><button id="pause-go" type="button">Reprendre</button><button id="pause-options" type="button">Options</button></div>
+      </section>
+    </div>
 
     <aside id="debug" aria-label="Débogage" hidden>
       <header><strong>Débogage</strong><button id="debug-copy" type="button">Copier</button></header>
@@ -168,6 +174,7 @@
           <dt>Maj</dt><dd>courir (gâchette droite)</dd>
           <dt>Espace</dt><dd>sauter (A)</dd>
           <dt>E</dt><dd>agir (X)</dd>
+          <dt>P ou Échap</dt><dd>mettre en pause (Start)</dd>
           <dt>E maintenu</dt><dd>casser une branche d'un arbre chargé de fruits ; démonter une mangeoire ou un gîte</dd>
           <dt>E, longue-vue en main</dt><dd>regarder dedans : glisser pour viser, molette pour zoomer</dd>
           <dt>I ou Tab</dt><dd>ouvrir la malle (Y)</dd>

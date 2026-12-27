@@ -11,7 +11,9 @@ const KEYS = {
   jump: ['Space'],
   act: ['KeyE', 'Enter'],
   bag: ['KeyI', 'Tab'],
-  menu: ['Escape', 'KeyO'],
+  menu: ['Escape'],
+  options: ['KeyO'],
+  pause: ['KeyP', 'Pause'],
   book: ['KeyH', 'KeyC'],
   sit: ['KeyR'],
 } as const;
@@ -19,7 +21,7 @@ const KEYS = {
 // Numéros de boutons de la « Standard Gamepad ».
 const PAD = { run: [7, 5], jump: [0], act: [2], bag: [3], book: [8], sit: [1], menu: [9] } as const;
 
-export type Button = 'run' | 'jump' | 'act' | 'bag' | 'menu' | 'book' | 'sit' | 'click' | 'hold' | 'aside';
+export type Button = 'run' | 'jump' | 'act' | 'bag' | 'menu' | 'book' | 'sit' | 'options' | 'pause' | 'click' | 'hold' | 'aside';
 
 /** Déplacement, en pixels, à partir duquel un clic devient un glissement. */
 /** Durée d'un appui maintenu, en secondes. */
@@ -61,7 +63,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (isTyping(e.target)) return;
       if (!e.repeat) {
-        for (const b of ['jump', 'act', 'bag', 'menu', 'book', 'sit'] as const) {
+        for (const b of ['jump', 'act', 'bag', 'menu', 'book', 'sit', 'options', 'pause'] as const) {
           if ((KEYS[b] as readonly string[]).includes(e.code)) this.pressed.add(b);
         }
       }
@@ -202,6 +204,15 @@ export class Input {
     const length = Math.hypot(x, y);
     this.move.x = length > 1 ? x / length : x;
     this.move.y = length > 1 ? y / length : y;
+  }
+
+  /** Oublie tout ce qui vient d'être pressé : rien ne doit partir tout seul à la reprise. */
+  flush() {
+    this.pressed.clear();
+    this.drag = this.dragY = this.wheel = this.lift = 0;
+    Object.assign(this.look, { turn: 0, tilt: 0, zoom: 0, rise: 0 });
+    this.pressing = false;
+    this.pointer.held = 0;
   }
 
   private mid() {

@@ -25,7 +25,7 @@ const HOOD = 15, HEAD_ROWS = 7, AROUND = 14;
 /** Capuche, de haut en bas : hauteur, recul, demi-largeur, avant, arrière, ouverture (angle depuis le devant). */
 const COWL = [
   [0.287, -0.1, 0.001, 0.001, 0.001, 0], [0.245, -0.068, 0.086, 0.1, 0.082, 0], [0.183, -0.03, 0.15, 0.162, 0.156, 0], [0.095, -0.004, 0.189, 0.19, 0.2, 0.42],
-  [0, 0, 0.204, 0.188, 0.22, 0.64], [-0.085, -0.004, 0.198, 0.176, 0.226, 0.68], [-0.15, -0.012, 0.206, 0.172, 0.23, 0.92],
+  [0, 0, 0.204, 0.188, 0.22, 0.64], [-0.085, -0.008, 0.204, 0.176, 0.24, 0.68], [-0.15, -0.016, 0.224, 0.176, 0.252, 0.92],
 ];
 /** Longueur du pan dans le dos : il finit en pointe aux hanches. */
 const FALL = 0.5;
@@ -133,13 +133,14 @@ export class Robe {
         const a = ((k % SIDES) / SIDES) * Math.PI * 2 + 0.1, ahead = Math.sin(a);
         const r = r0 * (1 + Math.cos(a * 5 + 0.6) * 0.075 * h2 + Math.sin(a * 3 + d.time * (2 + lag * 6)) * (0.012 + lag * 0.05) * h2) - inset;
         const x = Math.cos(a) * r + cx;
-        let y = top * (1 - h) + 0.05 * h + (Math.sin(a * 5 + 2) * 0.012 + Math.max(0, ahead) * lag * 0.04 + d.flare * 0.12 - sit * 0.03) * h2 * h, z = ahead * r * 0.96 + cz;
+        // Étalé par terre, le tissu est presque à plat : la doublure passe dessous, et non dedans.
+        let y = top * (1 - h) - inset * (0.4 + sit * 1.6) * h + 0.05 * h + (Math.sin(a * 5 + 2) * 0.012 + Math.max(0, ahead) * lag * 0.04 + d.flare * 0.12 - sit * 0.03) * h2 * h, z = ahead * r * 0.96 + cz;
         if (perch > 0.01) {
           // Sur un banc : le tissu s'arrête au dossier, et retombe devant le siège.
           const over = Math.max(0, z - 0.2);
           y -= perch * Math.min(0.24, over * 2.2);
           z = lerp(z, Math.max(-0.17, z - over * 0.45), perch);
-        } else y = Math.max(0.015, y);
+        } else y = Math.max(inset ? 0.004 : 0.022, y);
         sheet.set(row, k, x, y, z);
       }
     }
@@ -157,7 +158,7 @@ export class Robe {
           p.set(s * Math.max(0.001, w - inset) * fold * (c < 0 ? 1 - 0.03 * Math.abs(Math.sin(a * 2)) : 1), y - inset * (i < 2 ? 2.5 : 0.6), z + c * ((c > 0 ? front : back) - inset) * fold + brow).applyMatrix4(head);
         } else {
           // Le pan suit la tête en haut, puis le dos de la tunique.
-          const drop = f * FALL, y = d.neck + 0.02 - drop * Math.cos(lift * f), h = clamp((d.neck - y) / d.neck), R = Math.max(0.225, radiusAt(h, d) + 0.04) - inset;
+          const drop = f * FALL, y = d.neck + 0.02 - drop * Math.cos(lift * f), h = clamp((d.neck - y) / d.neck), R = Math.max(0.25, radiusAt(h, d) + 0.045) - inset;
           p.set(s * R * fold + axisX(h, d) - d.sway * 0.13 * f * f, y, c * R * fold + axisZ(h, d) - Math.max(0, drop * Math.sin(lift * f) * 0.75) + Math.sin(d.time * 6 - f * 4 + a) * 0.02 * f * Math.min(1, d.lag * 2));
           const own = 1 - smoothstep(0, 0.4, f);
           if (own > 0) p.lerp(q.set(s * R * fold, -0.15 - drop, c * R * fold - 0.01).applyMatrix4(head), own);
@@ -186,6 +187,7 @@ export class Robe {
 
   /** L'écharpe est une chaîne de points tirée par le vent de la course, qui ne traverse pas le corps. */
   private blow(dt: number, d: Drape) {
+    if (dt <= 0) return;
     const { links, before, p, q, side } = this, t = d.time;
     const wx = -d.swing * 1.6 + Math.sin(t * 2.3) * 0.35, wy = -4.95 + d.lag * 2.2 + d.flare * 5, wz = -0.8 - d.lag * 13;
     for (let i = 1; i < LINKS; i++) {

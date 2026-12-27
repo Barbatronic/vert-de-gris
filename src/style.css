@@ -19,8 +19,9 @@ button:hover, select:hover, .file:hover { border-image-source: var(--ink-button-
 select { appearance: none; min-width: 158px; text-align: center; text-align-last: center; }
 select option { background: #f6edd6; }
 :focus-visible { outline: 2px dashed var(--red); outline-offset: 1px; border-radius: 8px; }
-#open-menu { position: fixed; top: 14px; right: 14px; border-image-source: var(--ink-tag); transition: opacity .5s; }
-.playing:not(.pointer) #open-menu:not(:focus-visible) { opacity: 0; }
+#corner { position: fixed; top: 14px; right: 14px; display: flex; gap: 6px; transition: opacity .5s; }
+#corner button { border-image-source: var(--ink-tag); }
+.playing:not(.pointer) #corner:not(:focus-within) { opacity: 0; }
 .playing:not(.pointer) #scene { cursor: none !important; }
 #key { position: fixed; translate: -50% -50%; width: 44px; height: 44px; display: grid; place-content: center; background: var(--ink-key) center / contain no-repeat; font-size: 28px; font-weight: 700; line-height: 1; opacity: 0; transition: opacity .25s; pointer-events: none; }
 #key.on { opacity: 1; }
@@ -221,10 +222,10 @@ html, body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent
   .touch { display: block; }
   dl.touch { display: grid; }
   .keys, #seat kbd { display: none; }
-  #open-menu { top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
+  #corner { top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
   #seat { bottom: calc(18px + env(safe-area-inset-bottom)); }
 }
-body:has(#carnet.on, #bag.on) #open-menu { opacity: 0; pointer-events: none; }
+body:has(#carnet.on, #bag.on) #corner { opacity: 0; pointer-events: none; }
 /* Téléphone couché : le grand coffre se range à côté de la malle, pas au-dessus. */
 @media (max-height: 620px) {
   .many #slots { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
@@ -316,8 +317,8 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 .waking #title { mix-blend-mode: multiply; }
 .palm:not(.waking) #title { opacity: 0; }
 .inking #title { opacity: 0; }
-.waking #open-menu { visibility: hidden; }
-.cinema #open-menu, .cinema #title, .cinema #seat { visibility: hidden; }
+.waking #corner { visibility: hidden; }
+.cinema #corner, .cinema #title, .cinema #seat { visibility: hidden; }
 #dialogue { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 12px calc(4vh + env(safe-area-inset-bottom)); visibility: hidden; opacity: 0; transition: opacity .4s, visibility .4s; user-select: none; -webkit-user-select: none; cursor: pointer; }
 #dialogue.on { visibility: visible; opacity: 1; }
 #dialogue-box { position: relative; width: min(780px, 100%); min-height: 158px; padding: 2px 14px 34px; border: 20px solid transparent; border-image: var(--ink-tag) 34 fill / 26px; }
@@ -443,3 +444,14 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
   #book[data-section=bestiaire] { grid-template-rows: 4fr 6fr 70px 56px; }
 }
 #open-carnet { position: relative; z-index: 1; }
+
+/* Pause : le monde pâlit comme un vieux papier, et plus rien ne bouge. */
+#scene { transition: opacity 1.6s, filter .35s; }
+.paused #scene { filter: sepia(.5) saturate(.55) brightness(.92); }
+.paused #corner, .paused #tip, .paused #seat, .paused #title { visibility: hidden; }
+#pause { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity .25s, visibility .25s; background: radial-gradient(closest-side, rgb(246 237 214 / .5), rgb(246 237 214 / .12)); }
+.paused #pause { visibility: visible; opacity: 1; }
+#pause section { padding: 0 30px 14px; border: 22px solid transparent; border-image: var(--ink-tag) 34 fill / 28px; text-align: center; }
+#pause h2 { margin: 0 0 6px; font-size: 64px; line-height: 1; }
+#pause div { display: flex; justify-content: center; gap: 10px; }
+#pause button { min-height: 48px; font-size: 27px; }

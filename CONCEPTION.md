@@ -54,6 +54,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Équilibre : les plantes nourrissent le sol, la variété, les insectes et les arbres font monter l'équilibre. Passé le point de bascule, la prairie déborde seule sur la terre sèche ; en dessous, il faut semer au bord du vert.
 - Arbres : environ cinq branches chacun. Le feuillage s'éclaircit à chaque prise ; nu, l'arbre finit par mourir debout. Les arbres morts donnent aussi du bois, une seule fois. Leur dernière branche prise, ils tombent et disparaissent (idée d'Adrien) : la place est libre.
 - Souris et doigt : un appui court marche ou regarde, un appui maintenu prélève, sème ou pose.
+- Pause : P, Échap ou le bouton en haut à droite (Start à la manette). Plus rien ne bouge ni ne s'entend, l'image pâlit comme un vieux papier. Quitter l'onglet met aussi en pause. `pause.ts`.
 - Labo de réglage (Options, ou adresse terminée par #reglages) : curseurs, joueurs types, courbes et carte, avec le même code que le jeu.
 - Ronce-voile : elle pique et renverse, sauf entre 11 h et 14 h ou avec une pince. Elle supporte une terre pauvre et nourrit les oiseaux.
 - Le géant sert de maison. Son ventre cache un grand coffre de 24 cases (mousse à arracher), ouvert avec la malle quand on est à son pied. Une voile d'ombrage en triangle, fabriquée, se tend entre son épaule, le pylône et un piquet. Au camp, l'atelier se sert aussi dans le grand coffre.

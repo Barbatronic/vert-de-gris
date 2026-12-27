@@ -1,5 +1,6 @@
 import type { Clicks } from './gameplay/mouse-play';
 import { ITEMS } from './gameplay/inventory';
+import { Pause } from './pause';
 import { Debug } from './debug';
 import { Lab } from './lab';
 import { Scope } from './scope';
@@ -22,6 +23,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 /** Écran-titre, options et sauvegarde. Aucun calcul de jeu ici. */
 export class Ui {
   private mends = new Map<string, HTMLElement>();
+  /** Le jeu est-il figé ? */
+  readonly pause: Pause;
   private menu = $<HTMLDialogElement>('menu');
   private hour = $<HTMLInputElement>('hour');
   private status = $('status');
@@ -73,6 +76,7 @@ export class Ui {
     addEventListener('pointermove', reveal);
     addEventListener('pointerdown', reveal);
     addEventListener('resize', () => this.menu.open && this.paintMenu());
+    this.pause = new Pause(game, () => this.toggle());
     $('open-menu').onclick = () => this.toggle();
     $('close-menu').onclick = () => this.toggle();
     this.menu.addEventListener('click', (e) => {
@@ -251,7 +255,8 @@ export class Ui {
     this.scope.update();
     this.showTip(dt);
     this.showSeat(dt);
-    if (this.game.input.take('menu')) this.toggle();
+    if (this.game.input.take('options')) this.toggle();
+    if (this.game.input.take('pause') || (this.game.input.take('menu') && !this.menu.open)) this.pause.toggle();
     this.waking.update(dt);
     const { intro } = this.game.gameplay.progress;
     // Dans la main du géant, rien d'autre à l'écran ; les commandes s'affichent une fois debout.

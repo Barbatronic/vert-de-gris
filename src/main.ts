@@ -53,12 +53,24 @@ async function start() {
     return;
   }
 
-  let last = performance.now();
+  let last = performance.now(), resized = false;
+  addEventListener('resize', () => (resized = true));
   const frame = (now: number) => {
     const since = now - last;
     game.pace(since, !ui.paused);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
+    if (ui.pause.on) {
+      requestAnimationFrame(frame);
+      ui.pause.wait(dt, ui.paused);
+      // Figé, mais les options changent encore la lumière sous nos yeux.
+      if (ui.pause.on && (ui.paused || resized)) {
+        resized = false;
+        game.update(0);
+        game.render();
+      }
+      return;
+    }
     // Options ouvertes : le monde continue de vivre derrière, pour juger la lumière.
     // Demandée d'abord : une erreur gâche une image, jamais toute la partie.
     requestAnimationFrame(frame);
