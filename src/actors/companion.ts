@@ -91,7 +91,8 @@ export class Companion {
       b.cylinder(0.09, 0.09, 0.05, 7, IRON, { at: [s * 0.32, 0, 0], rot: [0, 0, Math.PI / 2] });
       b.cylinder(0.1, 0.1, 0.05, 8, DARK, { at: [s * 0.115, 0.01, 0.235], rot: [Math.PI / 2, 0, 0] });
     }
-    b.box(0.09, 0.09, 0.05, IRON, { at: [0, -0.12, 0.235] });
+    // Fermoir : l'attache sur la caisse, sous le bord, et le moraillon qui se lève avec le couvercle.
+    b.box(0.055, 0.05, 0.04, DARK, { at: [0, 0.105, 0.235] });
     b.tube([[-0.33, 0, -0.12], [-0.38, 0.5, -0.2], [-0.2, 0.92, 0], [0.0, 0.93, 0.3]], 0.024, IRON, 12, 5);
     mesh(b, this.body);
 
@@ -100,6 +101,7 @@ export class Companion {
     const top = new MeshBuilder();
     top.add(new THREE.CylinderGeometry(0.232, 0.232, 0.6, 7, 1, false, 0, Math.PI), ENAMEL, { at: [0, 0.02, 0.23], rot: [0, 0, Math.PI / 2] });
     top.box(0.63, 0.05, 0.49, TRIM, { at: [0, 0, 0.23] });
+    top.box(0.09, 0.1, 0.035, IRON, { at: [0, -0.012, 0.482] });
     for (const s of [-1, 1]) top.add(new THREE.CylinderGeometry(0.245, 0.245, 0.07, 7, 1, false, 0, Math.PI), TRIM, { at: [s * 0.2, 0.02, 0.23], rot: [0, 0, Math.PI / 2] });
     mesh(top, this.lid);
     this.body.add(this.lid);
