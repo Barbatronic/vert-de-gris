@@ -207,7 +207,7 @@ Les champignons n'attendent rien de la terre : ils sortent au pied des arbres, m
 
 Quatre bêtes (`forest-life.ts`) : l'écroureuil enterre des écaillons et en oublie ; le hiboulon veille la nuit sur les troncs cassés ; le rouenard suit de loin, s'assoit quand on s'arrête, flaire, bondit dans l'herbe, et finit par dormir en boule près de qui reste assis (`actors/fox.ts`) ; le cervo ne vient que si la forêt a repris, à l'aube, au soir ou dans le brouillard.
 
-Le vivant a sa direction artistique : une seule peau souple (`actors/soft.ts`), grosse tête et pattes courtes, trois couleurs au plus, des yeux sombres avec un éclat. Premier refait : le rouenard, validé par Adrien, sans pièce de machine.
+Le vivant a sa direction artistique : une seule peau souple (`actors/soft.ts`), grosse tête et pattes courtes, trois couleurs au plus, des yeux sombres avec un éclat. Refaits et validés par Adrien : le rouenard, sans pièce de machine ; les quatre oiseaux (`actors/bird.ts`), chacun avec sa silhouette ; la grenrouille (`actors/frog.ts`). Restent le hérivis, l'écroureuil, le hiboulon, le cervo et les poissons.
 
 ## Rejoindre un géant
 

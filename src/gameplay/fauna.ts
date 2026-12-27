@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
-import { damp, dampAngle } from '@shared/math';
+import { damp, dampAngle, smoothstep } from '@shared/math';
+import { BirdBody, type BirdKind } from '../actors/bird';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import type { Species } from './species';
 import { Tree, isTree } from './trees';
@@ -298,8 +299,7 @@ export class Insects {
 
 interface Bird extends Creature {
   group: THREE.Group;
-  body: THREE.Object3D;
-  wings: THREE.Object3D[];
+  body: BirdBody;
   state: 'absent' | 'arrive' | 'sol' | 'fuite';
   timer: number;
   from: THREE.Vector3;
@@ -312,37 +312,12 @@ interface Bird extends Creature {
   seed: number;
 }
 
-/** Plumage de chaque oiseau : dos, poitrine, tête, ailes, bout des ailes, et bec. */
-const PLUMAGE: Partial<Record<Animal, { back: string; chest: string; head: string; wing: string; tip: string; cap?: string; beak: number; scale: number }>> = {
-  oiseau: { back: '#7d8288', chest: '#a8552f', head: '#6c7177', wing: '#5d636a', tip: '#474c52', beak: 0.065, scale: 1.35 },
-  pinson: { back: '#7a5b34', chest: '#e2b23a', head: '#8a6a3a', wing: '#5e4527', tip: '#efe6c8', beak: 0.055, scale: 1.3 },
-  mesange: { back: '#6f93a8', chest: '#f0ead2', head: '#f4f1e4', wing: '#4f7fa3', tip: '#34586f', cap: '#2f6f9f', beak: 0.04, scale: 1.12 },
-  pic: { back: '#26272b', chest: '#e6e0d2', head: '#2b2c31', wing: '#222327', tip: '#ece7da', cap: '#c8372c', beak: 0.11, scale: 1.6 },
-};
+/** Taille de chacun dans le monde. */
+const SIZE: Record<BirdKind, number> = { oiseau: 1.35, pinson: 1.3, mesange: 1.12, pic: 1.6 };
+/** Une fois posé, juste au-dessus du sol : les pattes ne s'enfoncent pas dans l'herbe. */
+const STAND = 0.02;
 
-export function createBird(kind: Animal = 'oiseau'): { group: THREE.Group; body: THREE.Group; wings: THREE.Object3D[] } {
-  const look = PLUMAGE[kind]!, group = new THREE.Group(), body = new THREE.Group(), m = material();
-  const b = new MeshBuilder();
-  b.ball(0.11, look.back, { at: [0, 0.14, 0], scale: [0.85, 0.85, 1.25] });
-  b.ball(0.085, look.chest, { at: [0, 0.125, 0.065], scale: [0.85, 0.9, 0.9] });
-  b.ball(0.075, look.head, { at: [0, 0.245, 0.1] });
-  if (look.cap) b.ball(0.062, look.cap, { at: [0, 0.285, kind === 'pic' ? 0.055 : 0.095], scale: [1, 0.62, 1.05] });
-  b.cylinder(0, 0.02, look.beak, 4, '#3b3226', { at: [0, 0.24, 0.165 + look.beak / 2], rot: [Math.PI / 2, 0, 0] });
-  for (const s of [-1, 1]) b.box(0.014, 0.018, 0.018, '#1b1815', { at: [s * 0.055, 0.262, 0.145] });
-  b.box(0.075, 0.02, 0.17, look.tip, { at: [0, 0.16, -0.19], rot: [0.25, 0, 0] });
-  for (const s of [-1, 1]) b.cylinder(0.007, 0.007, 0.08, 3, '#3b3226', { at: [s * 0.035, 0.04, 0.01] });
-  body.add(new THREE.Mesh(b.build(), m));
-  const wings = [-1, 1].map((side) => {
-    const wing = new THREE.Group();
-    wing.position.set(side * 0.075, 0.18, 0);
-    wing.add(new THREE.Mesh(new MeshBuilder().box(0.2, 0.014, 0.14, look.wing, { at: [side * 0.1, 0, -0.01] }).box(0.12, 0.012, 0.09, look.tip, { at: [side * 0.24, 0, -0.03] }).build(), m));
-    body.add(wing);
-    return wing;
-  });
-  body.children[0].castShadow = true;
-  group.add(body);
-  return { group, body, wings };
-}
+export const createBird = (kind: Animal = 'oiseau', matter: THREE.Material = styledMaterial({ grain: 0.07 })) => new BirdBody(kind as BirdKind, matter);
 
 /** Oiseaux : chacun son arbre. Ils viennent picorer à son pied, et s'envolent dès qu'on approche. */
 export class Birds {
@@ -353,12 +328,13 @@ export class Birds {
   private birds: Bird[] = [];
 
   constructor(private groundAt: (x: number, z: number) => number) {
+    const matter = styledMaterial({ grain: 0.07 });
     for (const kind of BIRDS) for (let i = 0; i < 4; i++) {
-      const { group, body, wings } = createBird(kind);
+      const body = createBird(kind, matter), { group } = body;
       group.visible = false;
       this.group.add(group);
       this.birds.push({
-        kind, key: `${kind}-${i}`, scale: PLUMAGE[kind]!.scale, position: group.position, group, body, wings, state: 'absent', timer: 3 + i * 5 + Math.random() * 3,
+        kind, key: `${kind}-${i}`, scale: SIZE[kind as BirdKind], position: group.position, group, body, state: 'absent', timer: 3 + i * 5 + Math.random() * 3,
         from: new THREE.Vector3(), spot: new THREE.Vector3(), species: null, perch: null, hop: 0, peck: 0, seed: this.birds.length * 3.1,
       });
     }
@@ -403,11 +379,12 @@ export class Birds {
         group.position.lerpVectors(bird.from, bird.spot, s);
         group.position.y = bird.spot.y + (bird.from.y - bird.spot.y) * (1 - s) * (1 - s);
         this.face(bird, group.position.x - before.x, group.position.z - before.z, dt);
-        this.flap(bird, time, 1 - s * 0.4);
+        // Il freine des ailes et tend les pattes juste avant de toucher.
+        bird.body.pose(dt, { fly: t < 0.97 ? 1 : 0, power: this.gust(bird, time, t > 0.6), brake: smoothstep(0.66, 0.9, t) });
         if (t >= 1) {
           bird.state = 'sol';
           bird.timer = bird.perch !== null ? 35 + Math.random() * 30 : 9 + Math.random() * 12;
-          bird.peck = 1.2;
+          bird.peck = 0.9;
         }
         return;
       }
@@ -416,7 +393,7 @@ export class Birds {
         group.position.addScaledVector(bird.from, dt * (3.5 + t * 7));
         group.position.y += dt * (2.2 + t * 4);
         this.face(bird, bird.from.x, bird.from.z, dt);
-        this.flap(bird, time, 1);
+        bird.body.pose(dt, { fly: 1, power: this.gust(bird, time, t < 0.45) });
         group.scale.setScalar(bird.scale * Math.min(1, bird.timer * 2));
         if (bird.timer <= 0) {
           bird.state = 'absent';
@@ -440,9 +417,16 @@ export class Birds {
       bird.hop = Math.max(0, bird.hop - dt * 4);
       if (bird.peck <= 0) {
         // Sur la mangeoire, ils picorent posément et ne sautillent presque plus.
-        const settled = bird.perch !== null;
-        if (Math.random() < (settled ? 0.85 : 0.55)) {
-          bird.peck = settled ? 2.4 + Math.random() * 2.6 : 0.9 + Math.random();
+        const settled = bird.perch !== null, mood = Math.random();
+        if (mood < 0.1) {
+          bird.peck = 2.1;
+          bird.body.sing();
+        } else if (mood < 0.17) {
+          bird.peck = 1.4;
+          bird.body.ruffle();
+        } else if (Math.random() < (settled ? 0.85 : 0.55)) {
+          bird.peck = settled ? 2.4 + Math.random() * 2.6 : 1.3 + Math.random();
+          bird.body.peck();
           if (bird.species) this.onPeck(bird.kind, bird.species, group.position, bird.perch);
         } else {
           bird.peck = 0.5 + Math.random() * 0.8;
@@ -455,10 +439,8 @@ export class Birds {
         }
       }
       if (bird.hop > 0 && bird.perch === null) group.position.addScaledVector(bird.from, dt * 1.1);
-      group.position.y = (bird.perch === null ? this.groundAt(group.position.x, group.position.z) : bird.spot.y - 0.06) + Math.sin(bird.hop * Math.PI) * 0.13 + 0.06;
-      const down = bird.hop <= 0 && bird.peck > 0.45 && (bird.perch === null || bird.peck < 1.3) ? Math.max(0, Math.sin(bird.peck * 11)) : 0;
-      bird.body.rotation.x = down * 0.95;
-      bird.wings.forEach((w, k) => w.rotation.set(0, (k ? 1 : -1) * 1.35, (k ? -1 : 1) * 0.35));
+      group.position.y = (bird.perch === null ? this.groundAt(group.position.x, group.position.z) + STAND : bird.spot.y) + Math.sin(bird.hop * Math.PI) * 0.13;
+      bird.body.pose(dt, { fly: 0, hop: bird.hop > 0 ? 1 - bird.hop : 0 });
     });
   }
 
@@ -469,17 +451,18 @@ export class Birds {
   }
 
   private arriveOnPerch(bird: Bird, perch: Perch) {
-    const side = this.birds.indexOf(bird) % 3;
+    // Deux devant, un derrière : ils sont ronds, il leur faut de la place.
+    const [x, z] = [[-0.19, 0.15], [0.19, 0.15], [0, -0.15]][this.birds.indexOf(bird) % 3];
     this.arrive(bird, { species: perch.species, at: perch.at });
     bird.perch = perch.index;
-    bird.spot.copy(perch.at).add(new THREE.Vector3((side - 1) * 0.24, 0, 0.16));
+    bird.spot.copy(perch.at).add(new THREE.Vector3(x, 0, z));
   }
 
   private arrive(bird: Bird, plant: Flower) {
     const a = Math.random() * Math.PI * 2;
     const gap = isTree(plant.species) ? 1.1 + Math.random() * 0.9 : 0.7;
     bird.spot.set(plant.at.x + Math.cos(a) * gap, 0, plant.at.z + Math.sin(a) * gap);
-    bird.spot.y = this.groundAt(bird.spot.x, bird.spot.z) + 0.06;
+    bird.spot.y = this.groundAt(bird.spot.x, bird.spot.z) + STAND;
     bird.from.set(bird.spot.x + Math.cos(a) * 9, bird.spot.y + 7, bird.spot.z - 8);
     bird.species = plant.species;
     bird.perch = null;
@@ -494,11 +477,9 @@ export class Birds {
     if (Math.hypot(x, z) > 1e-4) bird.group.rotation.y = dampAngle(bird.group.rotation.y, Math.atan2(x, z), 9, dt);
   }
 
-  private flap(bird: Bird, time: number, power: number) {
-    const angle = Math.sin(time * 27 + bird.seed) * 0.95 * power;
-    bird.body.rotation.x = -0.15;
-    bird.wings[0].rotation.set(0, 0, -angle);
-    bird.wings[1].rotation.set(0, 0, angle);
+  /** Quelques coups d'ailes, puis il se laisse porter. `hard` : il bat sans relâche. */
+  private gust(bird: Bird, time: number, hard: boolean) {
+    return hard ? 1 : smoothstep(-0.4, 0.3, Math.sin(time * 6 + bird.seed));
   }
 }
 

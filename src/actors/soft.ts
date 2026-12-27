@@ -3,21 +3,22 @@ import { MeshBuilder } from '@shared/mesh-builder';
 
 export type Ring = [z: number, y: number, rx: number, ry: number];
 
-/** Une seule peau rigide : des anneaux le long de z, colorés selon l'endroit. */
-export function skin(b: MeshBuilder, rings: Ring[], tint: (x: number, y: number, z: number) => string, sides = 10) {
+/** Une seule peau rigide : des anneaux le long de z, colorés selon l'endroit. `whole` : les taches suivent des carrés entiers, sans dents de scie. */
+export function skin(b: MeshBuilder, rings: Ring[], tint: (x: number, y: number, z: number) => string, sides = 10, whole = false) {
   const by = new Map<string, number[]>();
   const pt = ([z, y, rx, ry]: Ring, k: number) => {
     const a = ((k + 0.5) / sides) * Math.PI * 2;
     return new THREE.Vector3(Math.cos(a) * rx, y + Math.sin(a) * ry, z);
   };
-  const tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3) => {
-    const c = p.clone().add(q).add(r).divideScalar(3), t = tint(c.x, c.y, c.z);
+  const tri = (p: THREE.Vector3, q: THREE.Vector3, r: THREE.Vector3, c = p.clone().add(q).add(r).divideScalar(3)) => {
+    const t = tint(c.x, c.y, c.z);
     (by.get(t) ?? by.set(t, []).get(t)!).push(...p.toArray(), ...q.toArray(), ...r.toArray());
   };
   for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < sides; k++) {
     const a = pt(rings[i], k), c = pt(rings[i], k + 1), d = pt(rings[i + 1], k), e = pt(rings[i + 1], k + 1);
-    tri(a, c, e);
-    tri(a, e, d);
+    const middle = whole ? a.clone().add(c).add(d).add(e).divideScalar(4) : undefined;
+    tri(a, c, e, middle);
+    tri(a, e, d, middle);
   }
   for (const [end, back] of [[rings[0], true], [rings[rings.length - 1], false]] as const) for (let k = 0; k < sides; k++) {
     const m = new THREE.Vector3(0, end[1], end[0]), a = pt(end, k), c = pt(end, k + 1);
@@ -36,6 +37,13 @@ export function skin(b: MeshBuilder, rings: Ring[], tint: (x: number, y: number,
 export function eye(b: MeshBuilder, spark: MeshBuilder, side: number, r: number, out: number) {
   b.ball(r, '#1f1612', { scale: [0.8 - out * 0.2, 1.12, 0.55 + out * 0.2], rot: [0, side * out, 0] }, 2);
   spark.ball(r * 0.27, '#fff6e2', { at: [r * (side > 0 ? 0.5 : 0.16), r * 0.58, r * 0.5] }, 1);
+}
+
+/** Petit œil rond tourné vers le côté : l'éclat reste collé à la bille, vu de partout. */
+export function bead(dark: MeshBuilder, spark: MeshBuilder, side: number, r: number, out: number, [x, y, z]: [number, number, number]) {
+  dark.ball(r, '#1f1612', { at: [side * x, y, z], scale: [0.85, 1.12, 0.6], rot: [0, side * out, 0] }, 2);
+  const a = side * (out - 0.35);
+  spark.ball(r * 0.27, '#fff6e2', { at: [side * x + Math.sin(a) * r * 0.5, y + r * 0.5, z + Math.cos(a) * r * 0.5] }, 1);
 }
 
 interface Part { rings: readonly (readonly [number, number])[]; sides: number; from: number; at: Float32Array }

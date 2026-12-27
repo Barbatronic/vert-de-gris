@@ -3,27 +3,11 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { damp, dampAngle } from '@shared/math';
 import { ATMOSPHERE_GLSL, atmosphere, styledMaterial } from '../render/atmosphere';
 import { CLEARING, Pond } from '../world/clearing';
+import { FrogBody } from '../actors/frog';
 import type { Animal } from './bestiary';
 import type { Creature, Threat } from './fauna';
 
-export function createFrog(): { group: THREE.Group; legs: THREE.Object3D; throat: THREE.Object3D } {
-  const group = new THREE.Group(), m = styledMaterial({ grain: 0.14 }), skin = '#7f8f3a', rust = '#a35a2e';
-  const b = new MeshBuilder();
-  b.ball(0.13, skin, { at: [0, 0.09, 0], scale: [0.95, 0.66, 1.15] }).ball(0.1, skin, { at: [0, 0.125, 0.11], scale: [1.05, 0.62, 0.9] }).ball(0.1, '#d6c98e', { at: [0, 0.06, 0.05], scale: [0.95, 0.5, 1.1] });
-  for (const s of [-1, 1]) {
-    b.ball(0.034, rust, { at: [s * 0.062, 0.185, 0.13] }, 0).box(0.02, 0.02, 0.014, '#17130e', { at: [s * 0.07, 0.19, 0.158] });
-    b.tube([[s * 0.09, 0.08, 0.09], [s * 0.13, 0.04, 0.13], [s * 0.12, 0.005, 0.17]], 0.018, skin, 4, 4);
-    for (const z of [-0.05, 0.02]) b.box(0.05, 0.012, 0.045, rust, { at: [s * 0.055, 0.17, z - 0.02], rot: [0, 0, -s * 0.4] });
-  }
-  const c = new MeshBuilder();
-  for (const s of [-1, 1]) c.ball(0.06, skin, { at: [s * 0.11, 0.06, -0.05], scale: [0.8, 0.8, 1.6] }).tube([[s * 0.13, 0.05, 0.02], [s * 0.16, 0.015, -0.08], [s * 0.17, 0.006, 0.05]], 0.02, rust, 5, 4);
-  const legs = new THREE.Mesh(c.build(), m), throat = new THREE.Mesh(new MeshBuilder().ball(0.055, '#e6dba8').build(), m);
-  throat.position.set(0, 0.075, 0.15);
-  const body = new THREE.Mesh(b.build(), m);
-  body.castShadow = true;
-  group.add(body, legs, throat);
-  return { group, legs, throat };
-}
+export const createFrog = () => new FrogBody(styledMaterial({ grain: 0.08 }));
 
 export function createFish(): { group: THREE.Group; tail: THREE.Object3D } {
   const group = new THREE.Group(), m = styledMaterial({ grain: 0.12 });
@@ -59,7 +43,7 @@ const surface = (ring: boolean) => new THREE.ShaderMaterial({
 const DISC = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2);
 
 interface Swimmer extends Creature { group: THREE.Group; target: THREE.Vector3; rest: number; seed: number; shown: number; leap: number; from: THREE.Vector3 }
-interface Frog extends Swimmer { legs: THREE.Object3D; throat: THREE.Object3D; tongue: THREE.Mesh; lick: number; at: THREE.Vector3; hidden: number }
+interface Frog extends Swimmer { body: FrogBody; tongue: THREE.Mesh; lick: number; at: THREE.Vector3; hidden: number }
 interface Fish extends Swimmer { tail: THREE.Object3D; shade: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }
 
 /**
@@ -86,12 +70,12 @@ export class PondLife {
       return { kind, key: `${kind}-${i}`, position: group.position, group, target: new THREE.Vector3(), rest: 1 + i * 2, seed: i * 4.7 + 1, shown: 0, leap: 1, from: new THREE.Vector3() };
     };
     for (let i = 0; i < 4; i++) {
-      const { group, legs, throat } = createFrog();
-      const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ color: '#d9786a' }));
-      tongue.position.set(0, 0.11, 0.17);
+      const body = createFrog(), { group } = body;
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 1).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ color: '#d9786a' }));
+      tongue.position.copy(body.mouth);
       tongue.visible = false;
       group.add(tongue);
-      this.frogs.push({ ...base('grenouille', i, group), legs, throat, tongue, lick: 0, at: new THREE.Vector3(), hidden: 0 });
+      this.frogs.push({ ...base('grenouille', i, group), body, tongue, lick: 0, at: new THREE.Vector3(), hidden: 0 });
     }
     for (let i = 0; i < 4; i++) {
       const { group, tail } = createFish(), shade = new THREE.Mesh(DISC, surface(false));
@@ -198,14 +182,19 @@ export class PondLife {
             f.target.copy(next);
             f.leap = 0;
           }
-        } else if (Math.random() < 0.25 + night * 0.5) this.onCroak();
+        } else if (Math.random() < 0.25 + night * 0.5) {
+          this.onCroak();
+          f.body.croak();
+          f.rest = Math.max(f.rest, 2.2);
+        }
       }
       const face = f.lick > 0 ? f.at : f.leap < 1 ? f.target : null;
       if (face) f.group.rotation.y = dampAngle(f.group.rotation.y, Math.atan2(face.x - f.position.x, face.z - f.position.z), 16, dt);
-      f.legs.scale.z = f.leap < 1 ? 1 + Math.sin(f.leap * Math.PI) * 1.5 : 1;
-      f.throat.scale.setScalar(0.75 + Math.max(0, Math.sin(time * 5 + f.seed)) * (0.35 + night * 0.4));
+      f.body.pose(dt, f.leap, night);
+      if (f.lick > 0 && f.lick <= dt) f.body.swallow();
       f.lick -= dt;
       f.tongue.visible = f.lick > 0;
+      if (f.lick > 0) f.tongue.rotation.x = -Math.atan2(f.at.y - f.position.y - f.body.mouth.y * 1.3, Math.max(0.2, Math.hypot(f.at.x - f.position.x, f.at.z - f.position.z)));
       if (f.lick > 0) f.tongue.scale.z = Math.sin((1 - f.lick / 0.32) * Math.PI) * Math.min(1.6, f.at.distanceTo(f.position) / 1.3) + 0.01;
     });
 

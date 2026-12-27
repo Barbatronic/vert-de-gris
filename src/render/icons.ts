@@ -60,8 +60,7 @@ export function drawAnimal(renderer: THREE.WebGLRenderer, animal: Animal): strin
     if (animal === 'herisson') beast.children[1].removeFromParent();
     group.add(beast);
   } else {
-    const { group: bird, wings } = createBird(animal);
-    wings.forEach((w, k) => w.rotation.set(0, (k ? 1 : -1) * 1.35, (k ? -1 : 1) * 0.35));
+    const { group: bird } = createBird(animal);
     bird.rotation.y = 0.95;
     group.add(bird);
   }
