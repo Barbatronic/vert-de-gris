@@ -2,6 +2,7 @@ import type { Clicks } from './gameplay/mouse-play';
 import { ITEMS } from './gameplay/inventory';
 import { Pause } from './pause';
 import { Debug } from './debug';
+import { gpuHelp, gpuName } from './render/gpu';
 import { PIXEL, chooseRendering } from './render/pixel-art';
 import { Lab } from './lab';
 import { Scope } from './scope';
@@ -169,6 +170,18 @@ export class Ui {
       settings.quality = quality.value as QualityName;
       this.restart(game.snapshot());
     };
+
+    const card = gpuName(game.card), help = gpuHelp(card, /windows/i.test(navigator.userAgent)), note = $('gpu-note'), ask = $<HTMLButtonElement>('gpu-help');
+    $('gpu-name').textContent = `Carte graphique : ${card}`;
+    const line = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
+    note.append(line('p', help.text));
+    if (help.steps.length) {
+      const list = document.createElement('ol');
+      list.append(...help.steps.map((s) => line('li', s)));
+      note.append(list);
+    }
+    if (help.after) note.append(line('p', help.after));
+    ask.onclick = () => ask.setAttribute('aria-expanded', String(!(note.hidden = !note.hidden)));
 
     const plus = $<HTMLInputElement>('plus');
     plus.checked = PIXEL;

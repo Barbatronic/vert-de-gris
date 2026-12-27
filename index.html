@@ -94,6 +94,7 @@
         <nav id="sections" aria-label="Sections du carnet"></nav>
         <div id="plate"><img id="plate-pencil" alt="" /><img id="plate-color" alt="" /></div>
         <div id="notes" aria-live="polite"></div>
+        <button id="turn" type="button" hidden></button>
         <div id="web"></div>
         <nav id="pages" aria-label="Pages"></nav>
         <button id="draw-own" type="button" hidden></button>
@@ -158,6 +159,8 @@
       </div>
       <div class="field">
         <label for="quality"><span>Qualité graphique</span><select id="quality"></select></label>
+        <p id="gpu-line"><span id="gpu-name"></span> <button id="gpu-help" type="button" aria-expanded="false" aria-controls="gpu-note" aria-label="Aide : carte graphique">?</button></p>
+        <div id="gpu-note" hidden></div>
         <label class="check"><span>Rendu ++</span><input id="plus" type="checkbox" /></label>
         <p>Textures en pixels, feuillages plus fins, rayons de soleil. Le jeu se recharge, ta partie reste.</p>
         <label class="check"><span>Alléger l'image si le jeu ralentit</span><input id="adapt" type="checkbox" /></label>

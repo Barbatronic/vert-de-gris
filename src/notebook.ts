@@ -52,6 +52,11 @@ export class Notebook {
   private tear = $<HTMLButtonElement>('tear');
   private painted = '';
   private repeat = 0;
+  /** Texte en cours, réparti en pages, et celle qu'on lit. */
+  private lines: [string, string][] = [];
+  private leaves: Element[][] = [[]];
+  private leaf = 0;
+  private fold = $<HTMLButtonElement>('turn');
 
   constructor(private game: Game) {
     void personalDrawings([...HERBARIUM, ...ANIMALS], 640).then((own) => (this.files = own));
@@ -67,6 +72,15 @@ export class Notebook {
     this.layer.addEventListener('contextmenu', (e) => e.preventDefault());
     $('close-carnet').addEventListener('click', () => this.close());
     this.tear.addEventListener('click', () => this.tearOut());
+    this.fold.addEventListener('click', () => {
+      this.fold.blur();
+      if (!this.flip(1)) this.flip(-this.leaf);
+    });
+    let rolled = 0;
+    this.notes.addEventListener('wheel', (e) => {
+      if (e.timeStamp - rolled < 350) return;
+      if (this.flip(Math.sign(e.deltaY))) rolled = e.timeStamp;
+    }, { passive: true });
     $('open-carnet').addEventListener('click', () => {
       game.gameplay.bagOpen = false;
       game.gameplay.openNotebook();
@@ -118,6 +132,8 @@ export class Notebook {
     if (Math.hypot(x, y) < 0.5) this.repeat = 0;
     else if (this.repeat <= 0) {
       this.repeat = 0.3;
+      // Avant de changer de fiche, on finit de lire celle-ci.
+      if (Math.abs(x) > Math.abs(y) && this.section !== 'liens' && this.flip(Math.sign(x))) return;
       if (Math.abs(y) > Math.abs(x)) this.show({ section: turn(SECTIONS.map((s) => s.id), this.section, y) });
       else if (this.section === 'clairiere') {
         const { album } = this.game.gameplay.progress;
@@ -422,14 +438,81 @@ export class Notebook {
   // --- Mise en page ---
 
   private write(lines: [string, string][]) {
-    this.notes.replaceChildren(...lines.map(([kind, text]) => {
-      const [tag, name] = kind.split('.');
-      const element = document.createElement(tag);
+    this.lines = lines;
+    this.leaf = 0;
+    this.notes.classList.remove('next', 'back');
+    this.lay();
+  }
+
+  /** Répartit le texte sur autant de pages qu'il en faut. Une phrase n'est jamais coupée. */
+  private lay() {
+    const { notes, lines } = this, make = ([kind, text]: [string, string], suite = false) => {
+      const [tag, name] = kind.split('.'), element = document.createElement(tag);
       if (name) element.className = name;
+      if (suite) element.classList.add('suite');
       element.textContent = text;
       return element;
-    }));
-    this.notes.scrollTop = 0;
+    };
+    notes.style.paddingBottom = '0';
+    notes.replaceChildren(...lines.map((line) => make(line)));
+    this.leaves = [[...notes.children]];
+    if (notes.clientHeight > 80 && notes.scrollHeight > notes.clientHeight + 2) {
+      // Le coin de la page garde sa place, pour qu'on puisse la tourner.
+      const room = notes.clientHeight - CORNER, bottom = (e: Element) => (e as HTMLElement).offsetTop + (e as HTMLElement).offsetHeight;
+      this.leaves = [[]];
+      notes.replaceChildren();
+      const fresh = () => {
+        this.leaves.push([]);
+        notes.replaceChildren();
+      };
+      const put = (e: Element) => {
+        notes.append(e);
+        this.leaves[this.leaves.length - 1].push(e);
+      };
+      for (const line of lines) {
+        const whole = make(line);
+        notes.append(whole);
+        const fits = bottom(whole) <= room;
+        whole.remove();
+        if (fits) {
+          put(whole);
+          continue;
+        }
+        let part: HTMLElement | null = null;
+        for (const sentence of line[1].match(/[^.!?…]+[.!?…]*\s*/g) ?? [line[1]]) {
+          const before = part?.textContent ?? '';
+          if (!part) put((part = make([line[0], sentence], sentence !== line[1] && !line[1].startsWith(sentence))));
+          else part.textContent = before + sentence;
+          if (bottom(part) <= room || (!before && this.leaves[this.leaves.length - 1].length === 1)) continue;
+          if (before) part.textContent = before;
+          else this.leaves[this.leaves.length - 1].pop();
+          fresh();
+          put((part = make([line[0], sentence], !line[1].startsWith(sentence))));
+        }
+      }
+    }
+    this.leaf = Math.min(this.leaf, this.leaves.length - 1);
+    this.open();
+  }
+
+  private open() {
+    const { leaves, leaf } = this;
+    this.notes.replaceChildren(...leaves[leaf]);
+    this.fold.hidden = leaves.length < 2;
+    this.fold.textContent = leaf < leaves.length - 1 ? 'Tourner la page' : 'Revenir au début';
+  }
+
+  /** Vrai s'il y avait bien une page de ce côté. */
+  private flip(direction: number): boolean {
+    const to = this.leaf + direction;
+    if (to < 0 || to >= this.leaves.length) return false;
+    this.leaf = to;
+    this.open();
+    this.notes.classList.remove('next', 'back');
+    void this.notes.offsetWidth;
+    this.notes.classList.add(direction > 0 ? 'next' : 'back');
+    this.game.audio.page();
+    return true;
   }
 
   private thumbs<T extends string>(list: readonly T[], current: T, look: (item: T) => { label: string; image: string; blurred?: boolean } | null, pick: (item: T) => void) {
@@ -453,8 +536,12 @@ export class Notebook {
     if (`${w}x${h}` === this.painted) return;
     this.painted = `${w}x${h}`;
     paintBook($<HTMLCanvasElement>('book-art'), w, h, w > 640);
+    if (this.lines.length) this.lay();
   }
 }
+
+/** Hauteur gardée pour le coin à tourner, en pixels. */
+const CORNER = 46;
 
 const pageOf = (name: Species | Tree) => (isTree(name) ? { tree: name } : { species: name });
 

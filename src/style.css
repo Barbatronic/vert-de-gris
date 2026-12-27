@@ -135,7 +135,7 @@ body:not([data-clicks=un]) .one-click, body:not([data-clicks=deux]) .two-clicks,
 @keyframes draw { from { mask-position: 100% 0; } to { mask-position: 0 0; } }
 @keyframes soak { to { mask-size: 330% 330%; } }
 @keyframes fade { to { opacity: 0; } }
-#notes { position: relative; grid-area: 1 / 2; padding: 14px 4px 0; overflow-y: auto; font-size: 27px; line-height: 1.15; }
+#notes { position: relative; grid-area: 1 / 2; padding: 14px 4px 0; overflow: hidden; transform-origin: 0 50%; font-size: 27px; line-height: 1.15; }
 #notes h2 { margin: 0 0 12px; font-size: 50px; font-weight: 700; line-height: 1; }
 #notes p { margin: 0 0 14px; }
 #notes .use { color: #4d6424; }
@@ -490,3 +490,20 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #pause h2 { margin: 0 0 6px; font-size: 64px; line-height: 1; }
 #pause div { display: flex; justify-content: center; gap: 10px; }
 #pause button { min-height: 48px; font-size: 27px; }
+
+/* Trop de texte pour une page : on la tourne, on ne la fait pas défiler. */
+#turn { position: relative; grid-area: 1 / 2; place-self: end; min-height: 40px; padding: 0 6px; font-size: 22px; }
+#turn[hidden], [data-section=liens] #turn { display: none; }
+#notes.next { animation: leaf .42s ease-out; }
+#notes.back { animation: leaf-back .42s ease-out; }
+#notes .suite::before { content: none !important; }
+@keyframes leaf { from { transform: perspective(900px) rotateY(68deg); opacity: 0; } }
+@keyframes leaf-back { from { transform: perspective(900px) rotateY(-38deg); opacity: 0; } }
+@media (max-width: 640px) { #turn { grid-area: 2 / 1; font-size: 20px; min-height: 36px; } }
+@media (prefers-reduced-motion: reduce) { #notes { animation: none !important; } }
+#gpu-help { min-width: 40px; min-height: 40px; padding: 0 4px; font-size: 22px; vertical-align: middle; }
+#gpu-note { position: relative; margin: 10px 0 14px; padding: 0 6px 4px; border: 12px solid transparent; border-image: var(--ink-tag) 34 fill / 17px; font-size: 21px; line-height: 1.1; }
+#gpu-note[hidden] { display: none; }
+#gpu-note p { margin: 0 0 8px; }
+#gpu-note ol { margin: 0 0 8px; padding-left: 22px; }
+#gpu-note li { margin-bottom: 5px; }
