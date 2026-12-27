@@ -363,7 +363,7 @@ export class Ui {
     $('seat-bag').hidden = !craft && !(drawn && gameplay.pencilFree);
     this.seat.querySelector('#seat-bag span')!.textContent = drawn ? 'Dessiner moi-même' : 'Bricoler';
     $('seat-paint').hidden = state !== 'rencontre' && state !== 'fini' && !craft;
-    $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || !gameplay.home || gameplay.asleep || this.choosing;
+    $('seat-talk').hidden = state !== 'regarde' || gameplay.frozen || gameplay.asleep || this.choosing;
     $('seat-rest').hidden = state !== 'regarde' || !gameplay.home || gameplay.frozen;
     $('seat-rest').textContent = this.choosing ? 'Retour' : 'Se reposer';
     for (const id of ['rest-turn', 'rest-one', 'rest-two']) $(id).hidden = !this.choosing;

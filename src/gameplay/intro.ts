@@ -23,7 +23,7 @@ export function keepInside(p: { x: number; z: number }, circle = CIRCLE): boolea
 
 export type CampTopic = keyof typeof CAMP;
 
-/** Ce que la malle aurait à dire, assise au camp : le premier besoin non satisfait. */
+/** Ce que la malle aurait à dire, quand on est assis : le premier besoin non satisfait. */
 export function campTopics(p: Progress): CampTopic[] {
   const holds = (item: string) => p.bag.some((s) => s?.item === item);
   const glowing = p.eco.plants.filter((w) => w.kind === 'lueur').length + p.beds.filter((b) => b.species === 'lueur').length;

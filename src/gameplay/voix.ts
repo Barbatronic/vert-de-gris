@@ -106,7 +106,7 @@ export const DANGER = ["Oula, ça a l'air dangereux là-bas.", "Pas par là. Le 
 export const DERNIERE = (nom: string) => `Attends… C'est la dernière ${nom} du coin. Si on la cueille, il faudra vite ressemer sa graine, sinon il n'y en aura plus.`;
 export const CUEILLIR = 'Cueillir quand même', LAISSER = 'La laisser tranquille';
 
-/** La malle, assise au camp : un sujet par situation, du plus pressant au plus lointain. */
+/** La malle, quand on est assis : un sujet par situation, du plus pressant au plus lointain. */
 export const CAMP = {
   toile: ["On est bien, là. Mais quand il pleuvra, on va rouiller tous les deux.", "Il reste un piquet et des bouts de corde. Avec de la filasse et des branches, on tendrait une voile au-dessus du banc."],
   tendre: ["Tu as la toile ! Prends-la en main, et tends-la ici, au-dessus du banc."],
@@ -122,6 +122,15 @@ export const CAMP = {
   peindre: ["Tu as des pages blanches, tu sais. Assieds-toi face au vert, et peins ce que tu vois.", "En peignant, tu remarqueras ce qui manque. Et ce que tu remarques, on ira le voir."],
   calme: ["Rien ne presse. On peut dessiner, bricoler, ou laisser passer un peu de temps."],
 } as const;
+
+/** Les mêmes sujets, assis loin du banc : ce qu'elle montrait du doigt n'est plus sous nos yeux. */
+export const AILLEURS: Partial<Record<keyof typeof CAMP, readonly string[]>> = {
+  toile: ["On est bien, là. Mais quand il pleuvra, on va rouiller tous les deux.", "Près du géant, il reste un piquet et des bouts de corde. Avec de la filasse et des branches, on tendrait une voile au-dessus du banc."],
+  tendre: ["Tu as la toile ! De retour près du géant, prends-la en main, et tends-la au-dessus du banc."],
+  trappe: ["Le géant, tu as vu son ventre, sous la mousse ? On dirait une trappe.", "S'il y avait de la place là-dedans, je serais moins lourde."],
+  route: ["La clairière se débrouille très bien sans nous, maintenant.", "Trois routes partent de là-bas, de pylône en pylône. On pourrait en suivre une, et voir ce qu'il y a au bout."],
+  calme: ["Rien ne presse. On peut dessiner, bricoler, ou juste regarder."],
+};
 
 // --- Ce qu'il remarque en peignant : la note dans le carnet, et l'écriteau sur place ---
 

@@ -139,7 +139,7 @@ Personne n'a de voix : la malle est muette, le géant souffle une fois au début
 
 Le dessin fait à la main prend la place de la planche dans l'herbier. La section « Croquis » du carnet garde 24 feuilles libres. On peut les montrer au géant quand on veut : il répond, et la partie retient ce qu'il a vu (`shown`), pour plus tard.
 
-Le camp est à la droite du géant : du banc rouillé, on voit le vieil arbre, le jardin, puis l'étang au loin. Le banc attend avant même la voile. Assis, le corps ne bouge pas, seule la tête suit la vue. Assis là, « Parler à la malle » donne un conseil selon ce qui manque.
+Le camp est à la droite du géant : du banc rouillé, on voit le vieil arbre, le jardin, puis l'étang au loin. Le banc attend avant même la voile. Assis, le corps ne bouge pas, seule la tête suit la vue. « Parler à la malle » donne un conseil selon ce qui manque, au banc comme partout où l'on s'assoit (idée d'Adrien) ; loin du camp, elle ne dit plus « ici » en parlant du géant.
 
 ## Le vent sec
 

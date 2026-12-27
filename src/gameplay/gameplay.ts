@@ -1,6 +1,6 @@
 import { Mound } from './mound';
 import { SHEETS, Subject, isAnimal, campTopics, keepCroquis, keepInside, oneOf } from './intro';
-import { COURANT, FIL, GEANTS, ROUTE, ATTENTE, CAMP, CUEILLIR, DANGER, DEJA_VU, DERNIERE, LAISSER, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
+import { AILLEURS, COURANT, FIL, GEANTS, ROUTE, ATTENTE, CAMP, CUEILLIR, DANGER, DEJA_VU, DERNIERE, LAISSER, DEVINE, GEANT, MALLE, MONTRE, PLUS_TARD, RECONNAIT, REVEIL } from './voix';
 import * as THREE from 'three';
 import { clamp, damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -557,13 +557,13 @@ export class Gameplay {
     this.say({ who: GEANT, lines: [line], image: id, giant: true, ...(croquis.length > 1 ? { choice: { label: 'Lui en montrer un autre', run: () => this.openNotebook({ section: 'croquis', show: true }) } } : {}) });
   }
 
-  /** Assis au camp : la malle dit ce qu'elle voit. Un autre sujet à chaque fois. */
+  /** Assis, n'importe où : la malle dit ce qu'elle voit. Un autre sujet à chaque fois. */
   askTrunk() {
     const { progress } = this;
     if (progress.asleep || this.reading) return;
     const topics = campTopics(progress), topic = topics[(progress.advice.camp ?? 0) % topics.length];
     progress.advice.camp = (progress.advice.camp ?? 0) + 1;
-    this.say({ who: MALLE, lines: CAMP[topic], giant: false });
+    this.say({ who: MALLE, lines: (this.home ? null : AILLEURS[topic]) ?? CAMP[topic], giant: false });
   }
 
   /** S'installe sur le banc. La première fois, la malle prend la parole. */
