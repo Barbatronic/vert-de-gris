@@ -66,7 +66,7 @@ export class Ui {
     this.debug = new Debug(game);
     this.scope = new Scope(game);
     this.dialogue = new Dialogue(game);
-    this.morning = new MorningTag(game.gameplay.progress.day, game.hour);
+    this.morning = new MorningTag(game.gameplay.progress.day, game.hour, game.player.position);
     // Le titre est peint avec l'écriture manuscrite : on attend qu'elle soit chargée.
     this.waking = new Waking(game);
     if (!game.gameplay.awake) void document.fonts.load('700 104px Caveat').finally(() => {
@@ -313,7 +313,7 @@ export class Ui {
     if (this.game.input.take('options')) this.pause.set(true, 'options');
     if (this.game.input.take('pause') || this.game.input.take('menu')) this.pause.set(true);
     this.waking.update(dt);
-    this.morning.update(dt, this.game.gameplay.progress.day, this.game.hour, !this.paused && !this.game.gameplay.reading && !this.game.gameplay.scope);
+    this.morning.update(dt, this.game.gameplay.progress.day, this.game.hour, this.game.player.position, !this.paused && !this.game.gameplay.reading && !this.game.gameplay.scope);
     const { intro } = this.game.gameplay.progress;
     // Dans la main du géant, rien d'autre à l'écran ; les commandes s'affichent une fois debout.
     document.body.classList.toggle('palm', intro === 'reveil' && this.game.gameplay.seated !== 'debout');

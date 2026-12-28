@@ -1,5 +1,6 @@
+import { GIANTS } from '../src/world/clearing';
 import { describe, expect, it } from 'vitest';
-import { Mornings } from '../src/morning';
+import { Arrivals, Mornings, PLACE_NAMES, placeAt } from '../src/morning';
 
 describe('étiquette du matin', () => {
   it('annonce chaque nouveau jour une seule fois, au lever et pas à minuit', () => {
@@ -23,5 +24,25 @@ describe('étiquette du matin', () => {
     expect(m.next(3, 7, false)).toBeNull();
     expect(m.next(3, 12, true)).toBeNull();
     expect(m.next(3, 12.1, true)).toBeNull();
+  });
+});
+
+describe('étiquette des biomes', () => {
+  it('nomme chaque biome, et rien entre deux', () => {
+    for (const g of GIANTS) {
+      expect(placeAt(g.x + 5, g.z + 5)).toBe(g.id);
+      expect(PLACE_NAMES[g.id]).toBeTruthy();
+      if (g.id !== 'maison') expect(placeAt(g.x * 0.5, g.z * 0.5)).toBeNull();
+    }
+  });
+
+  it("ne se répète pas à la lisière, et attend qu'on ait fini de lire", () => {
+    const a = new Arrivals('maison');
+    expect(a.next(null, true)).toBeNull();
+    expect(a.next('est', false)).toBeNull();
+    expect(a.next('est', true)).toBe('est');
+    expect(a.next(null, true)).toBeNull();
+    expect(a.next('est', true)).toBeNull();
+    expect(a.next('maison', true)).toBe('maison');
   });
 });
