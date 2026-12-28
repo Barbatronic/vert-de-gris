@@ -144,6 +144,7 @@ export const HABITS: Record<Kind, Habit> = {
   epissure: { radius: 2.8, power: 0.32, soil: 0.22, grow: 0.22, span: 7, seeds: 0.5, fling: 3, by: 'vent', nectar: 0.2 },
   // Rien n'attire autant les insectes.
   lavrille: { radius: 3, power: 0.42, soil: 0.2, grow: 0.36, span: 14, seeds: 0.3, fling: 3, by: 'insectes', nectar: 2.6 },
+  romarteau: { radius: 3.1, power: 0.5, soil: 0.12, grow: 0.4, span: 18, seeds: 0.24, fling: 3, by: 'insectes', nectar: 1.2 },
   coqueliclic: { radius: 2.9, power: 0.36, soil: 0.16, grow: 0.18, span: 6, seeds: 0.6, fling: 6, by: 'vent', nectar: 1 },
   edelvis: { radius: 3.4, power: 0.62, soil: 0.12, grow: 0.4, span: 16, seeds: 0.3, fling: 5, by: 'insectes', nectar: 0.8 },
   // Les buissons : longs à venir, mais ils restent, et serrés ils coupent le vent.
@@ -321,7 +322,7 @@ export const driveOf = (balance: number, rules: Rules) => Math.min(1, Math.max(0
 // --- Le temps passe -------------------------------------------------------------
 
 export interface Sprout { kind: Kind; x: number; z: number; by: Habit['by'] | 'terre' }
-export interface Around { /** Gîtes à insectes et mangeoires garnies posés par le joueur. */ gites: number; feeders: number; /** Fleurs mûres du champ. */ beds: number; /** Mares en eau. */ ponds?: number; /** Pluie, ou terre encore mouillée, de 0 à 1. */ wet?: number; /** Buttes cultivées : elles nourrissent aussi la terre. */ field?: { x: number; z: number; g: number }[] }
+export interface Around { /** Gîtes à insectes et mangeoires garnies posés par le joueur. */ gites: number; feeders: number; /** Fleurs mûres du champ. */ beds: number; /** Mares en eau. */ ponds?: number; /** Biomes où il pleut ; absent : partout. */ rained?: readonly string[]; /** Pluie, ou terre encore mouillée, de 0 à 1. */ wet?: number; /** Buttes cultivées : elles nourrissent aussi la terre. */ field?: { x: number; z: number; g: number }[] }
 const ALONE: Around = { gites: 0, feeders: 0, beds: 0 };
 const MAX_PLANTS = 1500, MAX_TREES = 330, MAX_MUSHROOMS = 46;
 
@@ -437,6 +438,9 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   const caps = plants.filter((p) => isMushroom(p.kind));
   const fed = (p: Plant) => caps.some((c) => c.g >= 1 && Math.hypot(c.x - p.x, c.z - p.z) < THREAD);
 
+  // Là où la pluie est revenue chez un géant, tout se ressème mieux.
+  const { rained } = around, fresh = (home: string) => (rained && home !== 'maison' && rained.includes(home) ? 1.3 : 1);
+
   // Chaque plante grandit, se ressème, vieillit.
   for (let n = plants.length - 1; n >= 0; n--) {
     const p = plants[n], h = HABITS[p.kind];
@@ -471,14 +475,14 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     // Un arbre en bonne santé porte des fruits ; ceux du laitonnier attendent les insectes.
     if (h.tree && (p.wood ?? 1) > 0.35) p.fruit = Math.min(1, (p.fruit ?? 0) + (dt / FRUIT_DAYS) * (h.by === 'insectes' ? 0.3 + 0.7 * pollen : 1));
     const help = h.by === 'vent' ? 1 : h.by === 'insectes' ? pollen : 0.1 + 0.9 * carried;
-    if (rng() < h.seeds * rules.seeds * help * (0.3 + 0.7 * drive) * dt) {
+    if (rng() < h.seeds * rules.seeds * help * fresh(homeOfPlant(p)) * (0.3 + 0.7 * drive) * dt) {
       const a = rng() * Math.PI * 2, d = 0.7 + rng() * h.fling * nature.fling * rules.reach;
       sprout(p.kind, p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, h.by);
     }
   }
 
   // Après la pluie, les champignons sortent au pied des troncs de la forêt, vivants ou morts.
-  if (caps.length < MAX_MUSHROOMS) for (const p of plants.filter((t) => HABITS[t.kind].tree && t.g > 0.4 && homeOfPlant(t) === 'est')) {
+  if (caps.length < MAX_MUSHROOMS && (!rained || rained.includes('est'))) for (const p of plants.filter((t) => HABITS[t.kind].tree && t.g > 0.4 && homeOfPlant(t) === 'est')) {
     if (rng() >= (0.02 + 0.98 * wet) * 5 * dt) continue;
     const kind = MUSHROOMS[Math.floor(rng() * MUSHROOMS.length)], a = rng() * Math.PI * 2, d = 0.75 + rng() * 1.1;
     const x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;

@@ -169,15 +169,16 @@ Le monde fait 100 m de rayon. Au bord, le vent repousse. Quatre géants, et auto
 | Biome | Arbre et fruit | Fleur propre | Insecte | Oiseau |
 |---|---|---|---|---|
 | La maison | Tôlier, billotte | celles du début | luciotte, voltillon, abobine, libellame, scarabielle | gorge-rouille |
-| Sud | Laitonnier, huilette | tournevisol, épissure, lavrille, et l'olivisier en buisson | cigalvano | pinsonde |
+| Sud | Laitonnier, huilette | tournevisol, épissure, lavrille, romarteau, olivisier | cigalvano | pinsonde |
 | Ouest | Chromeau, boîtelle | coqueliclic | coccibille | mésancle |
 | Est | Paratonnier, écaillon | édelvis | phalampe | pivolt |
 
-Le sud était pauvre à côté de la maison : trois plantes de plus, choisies par Barbatronic (un cactus a été écarté). Elles viennent l'une après l'autre une fois le géant du sud réveillé (`Giant.more` dans `clearing.ts`).
+Le sud était pauvre à côté de la maison : des plantes de plus, choisies par Barbatronic (un cactus a été écarté). Elles viennent l'une après l'autre une fois le géant du sud réveillé (`Giant.more` dans `clearing.ts`).
 
 - L'épissure : le blé des vieux champs, redevenu sauvage. Son grain fait venir les pinsondes, dans l'herbe ou à la mangeoire.
 - La lavrille : la fleur que les insectes préfèrent à toutes les autres.
-- L'olivisier : un buisson gris argent. Une olivis en main, un clic sur soi, et la rouille disparaît.
+- Le romarteau : une herbe qui sent bon (idée de Barbatronic). Un brin en main couvre l'odeur du métal : au pas, les bêtes et les oiseaux se laissent approcher de bien plus près.
+- L'olivisier : un arbre en miniature, gris argent, plus haut que le joueur (demande de Barbatronic). Il se cueille comme un buisson. Une olivis en main, un clic sur soi, et la rouille disparaît.
 
 Les arbres se reconnaissent à leur silhouette, pas seulement à leur couleur (demande de Barbatronic) : le tôlier est trapu et large, le laitonnier en parasol, le chromeau en colonne mince.
 
@@ -201,7 +202,9 @@ Chaque fleur a ses insectes, chaque arbre son oiseau (`bestiary.ts`). Les insect
 
 Trois buissons à baies, à sa hauteur : framboulonnier, myrtivetier (à l'ombre d'un arbre) et soudemûrier (au bord du vert). On cueille trois baies sans arracher le buisson, et elles reviennent en moins d'un jour. Trois usages, choisis par Barbatronic : leur jus remplit un nouveau godet de la boîte de couleurs (il faut en avoir cueilli : `jus` dans la partie), elles attirent des oiseaux et le hérivis, et trois buissons serrés font une haie qui coupe le vent sec et garde la terre vivante. Trop grands pour une butte.
 
-Une mare par biome. Celle de la maison est en eau ; les autres se remplissent quand le vert revient autour. Grenrouilles et carpistons viennent avec les insectes, et en mangent ; les oiseaux aussi. Plus il y a d'insectes, plus il vient de bêtes pour les manger. Le hérivis sort le soir sous les arbres.
+La pluie se mérite (idée de Barbatronic). Autour d'un géant lointain, il ne pleut pas : les nuages passent et gardent leur eau. Quand le géant est réveillé et que 40 % du terrain autour de lui a reverdi (`RAIN_FROM`), la pluie revient, une seule fois et seulement si le joueur est sur place avec la malle éveillée. Elle dit que le temps change, le vent se lève, il pleut, le creux se remplit, puis la brume monte. Ensuite le biome a le même temps que la maison, un air plus humide, et tout s'y ressème mieux (30 % de plus). Dans la forêt de l'est, les champignons attendent cette première pluie.
+
+Une mare par biome. Celle de la maison est en eau ; les autres se remplissent avec la pluie. Grenrouilles et carpistons viennent avec les insectes, et en mangent ; les oiseaux aussi. Plus il y a d'insectes, plus il vient de bêtes pour les manger. Le hérivis sort le soir sous les arbres.
 
 ## Loupe et longue-vue
 

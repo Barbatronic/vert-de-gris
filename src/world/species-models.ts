@@ -4,6 +4,7 @@ import { createRng } from '@shared/rng';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Bush, Mushroom, Species, isBush, isMushroom } from '../gameplay/species';
 import { LeafCloud } from './leaf-cloud';
+import { taperedTube } from './plants';
 
 const STEM = '#5d7030', LEAF = '#718a3c';
 
@@ -75,6 +76,22 @@ export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean):
       for (let i = 0; i < 12; i++) {
         const a = i * 0.524 + 0.2;
         b.box(0.2, 0.01, 0.026, i % 2 ? '#989c74' : '#828862', { at: [Math.cos(a) * 0.1, 0.09 + (i % 3) * 0.03, Math.sin(a) * 0.1], rot: [0, -a, 0.75] });
+      }
+      break;
+    }
+    case 'romarteau': {
+      // Des tiges raides en bouquet, des aiguilles tout du long, quelques fleurs bleu pâle.
+      const rng = createRng(118);
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.4, out = 0.06 * Math.sqrt(i), h = 0.62 - out * 0.9 + rng() * 0.14, lean = out * 1.5;
+        b.group({ at: [Math.cos(a) * out, 0, Math.sin(a) * out], rot: [Math.sin(a) * lean, 0, -Math.cos(a) * lean] }, () => {
+          b.cylinder(0.007, 0.015, h, 4, '#8a6a48', { at: [0, h / 2, 0] });
+          for (let k = 0; k < 11; k++) {
+            const t = k / 10, y = 0.08 + t * (h - 0.06), turn = k * 2.1 + i;
+            for (const s of [0, Math.PI]) b.box(0.1 * (1.15 - t * 0.55), 0.012, 0.022, k % 3 ? '#66803f' : '#8b9f5c', { at: [Math.cos(turn + s) * 0.045, y, Math.sin(turn + s) * 0.045], rot: [0, -turn - s, 0.75] });
+          }
+          if (i % 2 === 0) for (let k = 0; k < 3; k++) b.ball(0.022, k % 2 ? '#c4c9ee' : '#a3abe2', { at: [Math.cos(k * 2.1) * 0.035, h * (0.72 + k * 0.1), Math.sin(k * 2.1) * 0.035] }, 0);
+        });
       }
       break;
     }
@@ -217,11 +234,23 @@ const BUSH: Record<Bush, { clumps: [number, number, number, number][]; tones: st
   framboulon: { clumps: [[0, 0.46, 0, 0.27], [0.27, 0.31, 0.09, 0.22], [-0.24, 0.33, 0.13, 0.22], [0.03, 0.29, -0.27, 0.21]], tones: ['#7fa044', '#93b352', '#668a38'], wood: '#8a5a3c', berry: '#e0426d', cap: '#f07c98' },
   myrtivet: { clumps: [[0, 0.27, 0, 0.27], [0.3, 0.2, 0.05, 0.2], [-0.27, 0.21, 0.12, 0.21], [-0.02, 0.2, -0.29, 0.2], [0.07, 0.2, 0.3, 0.19]], tones: ['#4f7a4c', '#628f56', '#8a5b4a'], wood: '#5f4636', berry: '#4a5fc0', cap: '#8fa0e0' },
   soudemure: { clumps: [[0, 0.5, 0, 0.25], [0.36, 0.34, 0.1, 0.23], [-0.34, 0.37, 0.07, 0.23], [0.06, 0.28, 0.32, 0.2], [-0.05, 0.3, -0.33, 0.22]], tones: ['#4c6b38', '#5d7d40', '#3d5932'], wood: '#5a3342', berry: '#43204a', cap: '#7a4a80' },
-  olivis: { clumps: [[0.05, 0.74, 0, 0.25], [0.32, 0.56, 0.12, 0.21], [-0.3, 0.6, 0.08, 0.22], [0.02, 0.52, -0.3, 0.2], [-0.06, 0.5, 0.3, 0.19]], tones: ['#a3a384', '#bcbb9e', '#87896a'], wood: '#6e6050', berry: '#75802f', cap: '#a8ab58' },
+  // Presque un arbre : sa couronne passe au-dessus de la tête du joueur (demande de Barbatronic).
+  olivis: { clumps: [[0.12, 2.3, 0.02, 0.52], [0.66, 1.92, 0.22, 0.42], [-0.56, 2.0, 0.14, 0.46], [0.1, 1.86, -0.58, 0.4], [-0.1, 1.82, 0.58, 0.38]], tones: ['#a3a384', '#bcbb9e', '#87896a'], wood: '#6e6050', berry: '#75802f', cap: '#a8ab58' },
 };
 
 function buildBush(kind: Bush): THREE.BufferGeometry {
   const { clumps, tones, wood } = BUSH[kind], b = new MeshBuilder(), cloud = new LeafCloud(createRng(kind.length * 13), false);
+  if (kind === 'olivis') {
+    // Un tronc noueux qui a changé d'avis deux fois, puis des branches courtes.
+    b.add(taperedTube([[0.05, -0.08, 0], [-0.1, 0.42, 0.06], [0.1, 0.82, -0.06], [0, 1.24, 0]], 0.17, 0.1), wood);
+    for (let i = 0; i < 4; i++) b.add(taperedTube([[-0.02, 0.24, 0], [Math.cos(i * 1.6) * 0.16, 0.04, Math.sin(i * 1.6) * 0.16], [Math.cos(i * 1.6) * 0.34, -0.12, Math.sin(i * 1.6) * 0.34]], 0.09, 0.03), wood);
+    b.ball(0.13, wood, { at: [-0.1, 0.48, 0.09], scale: [1, 0.8, 0.8] }, 0);
+    for (const [x, y, z, r] of clumps) {
+      b.add(taperedTube([[0, 1.16, 0], [x * 0.55, 1.5, z * 0.55], [x, y, z]], 0.075, 0.025), wood);
+      cloud.blob(new THREE.Vector3(x, y, z), r, 74, tones, 0.78, 0.2);
+    }
+    return mergeGeometries([cloud.build(), b.build()]);
+  }
   for (const [x, y, z, r] of clumps) {
     b.tube([[x * 0.15, -0.04, z * 0.15], [x * 0.75, y * 0.5, z * 0.75], [x, y, z]], 0.018, wood, 5, 4);
     cloud.blob(new THREE.Vector3(x, y, z), r, 34, tones, 0.85, 0.19);

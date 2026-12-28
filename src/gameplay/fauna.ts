@@ -13,7 +13,7 @@ export interface Flower { species: Species | Tree; at: THREE.Vector3 }
 export interface Creature { kind: Animal; key: string; position: THREE.Vector3 }
 
 /** Ce qui peut effrayer un animal. `calm` : le joueur est assis, immobile. */
-export interface Threat { at: THREE.Vector3; speed: number; calm: boolean; /** Loupe en main : les insectes se laissent approcher. */ gentle: boolean }
+export interface Threat { at: THREE.Vector3; speed: number; calm: boolean; /** Loupe en main : les insectes se laissent approcher. */ gentle: boolean; /** Romarteau en main : il ne sent plus le métal. */ scented?: boolean }
 
 /** Mangeoire garnie : les oiseaux s'y posent, plus nombreux et moins craintifs. */
 export interface Perch { index: number; species: Species | Tree; at: THREE.Vector3 }
@@ -374,7 +374,7 @@ export class Birds {
 
       // Au sol : petits bonds, coups de bec.
       const empty = bird.perch !== null && !perches.some((p) => p.index === bird.perch);
-      const scare = threat.calm ? 0 : (threat.speed > 4 ? 8.5 : 6) * (bird.perch === null ? 1 : threat.speed > 4 ? 0.4 : threat.speed > 2.5 ? 0.25 : 0);
+      const scare = threat.calm ? 0 : (threat.speed > 4 ? 8.5 : threat.scented ? 2.4 : 6) * (bird.perch === null ? 1 : threat.speed > 4 ? 0.4 : threat.speed > 2.5 ? 0.25 : 0);
       if (range < scare || bird.timer <= 0 || !weather || empty) {
         if (range < scare) this.onFlee();
         bird.state = 'fuite';

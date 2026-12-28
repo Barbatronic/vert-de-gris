@@ -28,6 +28,9 @@ export const SKIES = {
 export type SkyName = keyof typeof SKIES;
 export type SkyChoice = SkyName | 'auto';
 
+/** Le jour où la pluie revient dans un biome : le vent se lève, il pleut longtemps, puis la brume monte de la terre. En secondes. */
+export const RETURN_OF_RAIN: readonly [SkyName, number][] = [['vent', 9], ['pluie', 95], ['brouillard', 40]];
+
 /** Météo : passe doucement d'un ciel à l'autre et anime pluie, feuilles et éclairs. */
 export class Weather {
   readonly group = new THREE.Group();
@@ -37,6 +40,14 @@ export class Weather {
   flash = 0;
   onThunder: (distance: number) => void = () => {};
 
+  /** 1 au-dessus d'une terre où il ne pleut pas encore : les nuages passent, et gardent leur eau. */
+  drought = 0;
+
+  /** Le ciel sans la sécheresse du lieu. */
+  private readonly air = { wind: 0.8, rain: 0, fog: 0, cover: 0, storm: 0 };
+  private dry = 0;
+  /** Temps imposés par l'histoire, l'un après l'autre ; ils passent avant le réglage du joueur. */
+  private script: [SkyName, number][] = [];
   private sky: SkyName = 'clair';
   private left = 70;
   private wet = 0;
@@ -48,6 +59,7 @@ export class Weather {
       this.sky = choice;
       const { wind, rain, fog, cover, storm } = SKIES[choice];
       Object.assign(this.now, { wind, rain, fog, cover, storm });
+      Object.assign(this.air, this.now);
       this.wet = rain ? 1 : 0;
     }
   }
@@ -56,8 +68,18 @@ export class Weather {
     return this.sky;
   }
 
+  /** Joue une suite de temps, puis rend la main au beau temps. */
+  play(script: readonly [SkyName, number][]) {
+    this.script = script.map(([sky, seconds]) => [sky, seconds]);
+  }
+
   update(dt: number) {
-    if (this.choice === 'auto') {
+    const act = this.script[0], played = !!act;
+    if (act) {
+      this.sky = act[0];
+      if ((act[1] -= dt) <= 0) this.script.shift();
+      if (!this.script.length) [this.sky, this.left] = ['clair', 80];
+    } else if (this.choice === 'auto') {
       this.left -= dt;
       if (this.left <= 0) {
         this.sky = pick(this.sky);
@@ -68,8 +90,11 @@ export class Weather {
     }
     const target = SKIES[this.sky];
     // Choisi à la main : la transition est plus rapide, pour comparer.
-    const pace = this.choice === 'auto' ? 0.22 : 0.9;
-    for (const key of ['wind', 'rain', 'fog', 'cover', 'storm'] as const) this.now[key] = damp(this.now[key], target[key], pace, dt);
+    const pace = played || this.choice === 'auto' ? 0.22 : 0.9;
+    for (const key of ['wind', 'rain', 'fog', 'cover', 'storm'] as const) this.air[key] = damp(this.air[key], target[key], pace, dt);
+    this.dry = damp(this.dry, this.drought, 0.8, dt);
+    const { air, now, dry } = this;
+    Object.assign(now, { wind: air.wind, rain: air.rain * (1 - dry), storm: air.storm * (1 - dry), fog: air.fog * (1 - dry * 0.7), cover: air.cover * (1 - dry * 0.45) });
     this.wet = damp(this.wet, this.now.rain > 0.08 ? 1 : 0, this.now.rain > 0.08 ? 0.25 : 0.04, dt);
 
     this.flash = Math.max(0, this.flash - dt * 4.5);

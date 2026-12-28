@@ -148,7 +148,7 @@ export class Flora {
 
   /** Où et comment une plante se tient. Assoiffée, une fleur penche, de plus en plus. */
   private placeOf(p: Plant, thirst: number, m = new THREE.Matrix4()) {
-    const tree = !!HABITS[p.kind].tree, a = p.id * 1.7, bend = tree ? 0 : thirst * 1.02 * smoothstep(0.15, 0.5, p.g);
+    const tree = !!HABITS[p.kind].tree, a = p.id * 1.7, bend = tree || p.kind === 'olivis' ? 0 : thirst * 1.02 * smoothstep(0.15, 0.5, p.g);
     AT.set(p.x, this.terrain.heightAt(p.x, p.z) - (tree ? 0.12 : 0), p.z);
     TURN.setFromAxisAngle(UP, (p.id * 2.399) % 6.283);
     if (bend > 0.01) TURN.premultiply(BEND.setFromAxisAngle(AXIS.set(Math.cos(a), 0, Math.sin(a)), bend));
@@ -318,7 +318,7 @@ const kindGlows = (kind: Kind) => kind === 'chantournelle';
 export function plantSize(p: Plant) {
   if (isMushroom(p.kind)) return 1.35 * lerp(0.2, 1, Math.min(1, p.g));
   if (HABITS[p.kind].tree) return lerp(0.1, 1.12, Math.min(1.1, p.g));
-  return (p.kind === 'quenouille' ? 1 : 1.45) * lerp(0.16, 1, Math.sqrt(Math.min(1, p.g)));
+  return (p.kind === 'quenouille' || p.kind === 'olivis' ? 1 : 1.45) * lerp(0.16, 1, Math.sqrt(Math.min(1, p.g)));
 }
 
 /** Vie du sol envoyée à la carte graphique : elle colore la terre, l'herbe et la poussière. */

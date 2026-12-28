@@ -136,11 +136,11 @@ export class World {
   grow(eco: Eco) {
     this.flora.touch();
     this.threads.weave(eco);
-    const trunks = eco.plants.filter((p) => HABITS[p.kind].tree && p.g > 0.3);
+    const trunks = eco.plants.filter((p) => p.g > 0.3 && (HABITS[p.kind].tree || p.kind === 'olivis'));
     const sign = trunks.map((p) => `${p.id}:${p.g.toFixed(1)}`).join();
     if (sign === this.trunks) return;
     this.trunks = sign;
-    this.obstacles = [...this.fixed, ...this.lying, ...trunks.map((p) => ({ x: p.x, z: p.z, r: 0.42 * Math.min(1.1, p.g) }))];
+    this.obstacles = [...this.fixed, ...this.lying, ...trunks.map((p) => ({ x: p.x, z: p.z, r: (p.kind === 'olivis' ? 0.22 : 0.42) * Math.min(1.1, p.g) }))];
     this.sorted = null;
     this.grid = null;
   }

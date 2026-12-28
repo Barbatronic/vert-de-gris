@@ -39,7 +39,7 @@ import { Bag, CHEST, FEEDER, FEEDER_SLOTS, FEEDER_STACK, HAND, ITEMS, Item, LAMP
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
   Part, Progress, Shelter, checkDig, dig, discover, oil, OILS_FROM, feedLamp, readiness, readyForMachines, underLight, eatSeed, burns, dozesAt, edible, foodIn, isFed, menuOf, refuel, RESERVE, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
-  REPAIR, currentOf, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, wake, wokenBy,
+  REPAIR, currentOf, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, rainReturns, openHoard, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
 import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom } from './species';
@@ -269,6 +269,10 @@ export class Gameplay {
   private counts = new Map<string, number>();
   private birds: Birds;
   private nextScratch = 0;
+  /** Mare qui attend encore ses premières gouttes. */
+  private thirsty: string | null = null;
+  /** La pluie revient ici pour la première fois : au ciel de jouer. */
+  onRain: () => void = () => {};
   private waterer: Waterer;
   private flights: Flight[] = [];
   private falling: { group: THREE.Object3D; axis: THREE.Vector3; age: number; landed: boolean; /** Ce qu'il en restera au sol. */ log: Log | null }[] = [];
@@ -638,7 +642,7 @@ export class Gameplay {
     const { player } = this, p = player.position, wide = isTree(kind);
     const dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz) || 1;
     // Là où il s'est arrêté, sans avoir le nez dessus, ni être dans un rocher.
-    const far = wide ? clamp(d, 3.6, 7.5) : isBush(kind) ? clamp(d, 1.7, 2.1) : clamp(d, 1.25, 1.7);
+    const far = wide ? clamp(d, 3.6, 7.5) : kind === 'olivis' ? clamp(d, 3, 3.8) : isBush(kind) ? clamp(d, 1.7, 2.1) : clamp(d, 1.25, 1.7);
     const spot = new THREE.Vector3(at.x + (dx / d) * far, 0, at.z + (dz / d) * far);
     this.world.resolve(spot, 0.3);
     spot.y = this.world.groundAt(spot.x, spot.z);
@@ -985,18 +989,35 @@ export class Gameplay {
     this.audio.scratch();
   }
 
-  /** L'eau revient dans une mare quand la terre a reverdi tout autour. */
+  /** Où il ne pleut pas encore : 1 au cœur d'un biome resté sec, 0 à la maison. */
+  get drought() {
+    const { x, z } = this.player.position, { id, share } = biomeAt(x, z);
+    return this.progress.ponds.includes(id) ? 0 : share;
+  }
+
+  /** La pluie revient chez un géant quand assez de vert l'entoure, et seulement sous les yeux du joueur. L'eau de la mare suit. */
   private soakPonds(dt: number, time: number) {
     const { progress } = this;
-    this.world.fill(dt * Math.min(20, this.pace), progress.ponds);
-    if (time < this.nextPond) return;
-    this.nextPond = time + 3;
-    for (const pond of PONDS) {
-      if (progress.ponds.includes(pond.id) || careOf(progress, pond, pond.r + 5) < 0.55) continue;
-      progress.ponds.push(pond.id);
-      chronicle.add(`Mare remplie : ${pond.id}`);
+    if (this.thirsty && atmosphere.uRain.value > 0.3) {
+      this.thirsty = null;
       this.murmur('mare');
     }
+    this.world.fill(dt * Math.min(20, this.pace), this.thirsty ? progress.ponds.filter((id) => id !== this.thirsty) : progress.ponds);
+    if (time < this.nextPond) return;
+    this.nextPond = time + 3;
+    if (this.visiting || this.reading || this.speech || progress.asleep || this.cutOff || this.pace > 1) return;
+    const { x, z } = this.player.position, giant = giantAt(x, z);
+    if (biomeAt(x, z).share < 0.6 || !rainReturns(progress, giant)) return;
+    const pond = PONDS.find((p) => p.id === giant.id)!;
+    progress.ponds.push(pond.id);
+    this.thirsty = pond.id;
+    // La terre boit : autour du creux, elle redevient bonne à semer.
+    for (let i = 0; i < 10; i++) enrich(progress.eco, pond.x + Math.cos(i * 0.628) * (pond.r + 2.5), pond.z + Math.sin(i * 0.628) * (pond.r + 2.5), 0.3);
+    this.stale = true;
+    chronicle.add(`Pluie revenue : ${pond.id}`);
+    this.world.giants[GIANTS.indexOf(giant)].stir();
+    this.onRain();
+    this.murmur('averse');
   }
 
   /** Un fil n'est tracé que si l'on était assis à regarder. */
@@ -1124,6 +1145,7 @@ export class Gameplay {
     if (!picked) return this.refuse();
     this.audio.pluck();
     this.bareEarth(at);
+    if (species === 'romarteau') this.advise('parfum');
     this.sendSeeds(SPECIES[species].seed, at, picked.seeds, picked.inHand);
   }
 
@@ -1750,7 +1772,7 @@ export class Gameplay {
     let stepped = false;
     if (this.ecoClock >= (this.pace > 1 ? 8 : ECO_STEP)) {
       const nests = progress.logs.filter((l) => stageOf(l) === 'nid').length;
-      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length + nests, feeders: progress.placed.filter(isFed).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
+      const around = { gites: progress.placed.filter((s) => s.kind === 'gite').length + nests, feeders: progress.placed.filter(isFed).length, beds: progress.beds.filter(isRipe).length, ponds: progress.ponds.length, rained: progress.ponds, wet: Math.max(atmosphere.uRain.value, atmosphere.uWet.value), field: progress.beds.map((b) => ({ x: b.x, z: b.z, g: Math.max(0.55, b.growth ?? 0) })) };
       const buzzing = eco.insects, met = new Set(eco.met);
       chronicle.now = `J${progress.day} ${this.hour.toFixed(1)}h`;
       const before = eco.plants.filter((w) => w.kind !== 'herbe' && !w.dead);
@@ -2449,7 +2471,9 @@ export class Gameplay {
       });
     }
     const { velocity } = this.player;
-    const threat: Threat = { at: this.player.position, speed: Math.hypot(velocity.x, velocity.z), calm: this.player.sitting || !!this.study || !!this.scope, gentle: progress.bag[HAND]?.item === 'loupe' };
+    // Au pas, avec un brin de romarteau en main, il ne sent plus le métal : on ne se méfie presque plus de lui.
+    const speed = Math.hypot(velocity.x, velocity.z), scented = progress.bag[HAND]?.item === 'romarteau' && speed <= 3.6;
+    const threat: Threat = { at: this.player.position, speed: scented ? Math.min(speed, 0.5) : speed, scented, calm: this.player.sitting || !!this.study || !!this.scope, gentle: progress.bag[HAND]?.item === 'loupe' };
     const perches: Perch[] = progress.placed.flatMap((s, index) => {
       const view = this.shelters.find((v) => v.data === s);
       return view ? menuOf(s).map((species) => ({ index, species, at: view.at.clone().setY(view.at.y + 0.98) })) : [];
@@ -2887,11 +2911,11 @@ export class Gameplay {
         // Un buisson se reconnaît tôt ; une fleur, seulement quand elle est presque ouverte.
         const enough = isBush(kind) ? 0.3 : 0.7;
         if (w.g <= enough) offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.3, grab: 0.6, label: 'Une jeune pousse que je ne connais pas. Trop petite pour la dessiner' });
-        else offer(key, at, () => this.observe(kind, at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: "S'asseoir et dessiner cette plante" });
+        else offer(key, at, () => this.observe(kind, kind === 'olivis' ? at.clone().setY(at.y + 1.1) : at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: "S'asseoir et dessiner cette plante" });
       } else if (isBush(kind)) {
         const { name } = SPECIES[kind], berry = ITEMS[SPECIES[kind].seed].name.toLowerCase();
-        if (ripe(w) && (w.fruit ?? 0) >= 1) offer(key, at, () => this.pickBush(w), { lift: 0.55, extra: 0.4, grab: 1.2, takes: true, label: `cueillir des baies (${berry} × ${BERRIES})` });
-        else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: 0.55, grab: 0.8, label: `${ripe(w) ? name : `Jeune ${name.toLowerCase()}`} : ${(w.fruit ?? 0) > 0.6 ? 'ses baies sont presque mûres' : ripe(w) ? 'ses baies poussent' : 'il grandit encore'}` });
+        if (ripe(w) && (w.fruit ?? 0) >= 1) offer(key, at, () => this.pickBush(w), { lift: kind === 'olivis' ? 1.6 : 0.55, extra: 0.4, grab: 1.2, takes: true, label: `cueillir des baies (${berry} × ${BERRIES})` });
+        else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: kind === 'olivis' ? 0.3 + 1.3 * w.g : 0.55, grab: 0.8, label: `${ripe(w) ? name : `Jeune ${name.toLowerCase()}`} : ${(w.fruit ?? 0) > 0.6 ? 'ses baies sont presque mûres' : ripe(w) ? 'ses baies poussent' : 'il grandit encore'}` });
       } else if (ripe(w)) {
         // La toute dernière : la malle l'arrête, et il décide.
         const name = SPECIES[kind].name.toLowerCase(), alone = !isMushroom(kind) && this.wildLeft(kind) === 1;

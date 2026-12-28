@@ -106,6 +106,13 @@ export const SPECIES = {
     lamp: 'Une petite lumière mauve, qui sent bon.',
     use: "N'abîme pas la terre. Prends ton temps, elle prend le sien.",
   },
+  romarteau: {
+    name: 'Romarteau', male: true, seed: 'romarteau', grow: 66, light: 0.06, soil: 0.12,
+    habitat: "Des tiges droites, couvertes de petites aiguilles bien plantées. Je l'ai frôlé. L'odeur est restée sur ma manche toute la journée.",
+    wild: "Ne pousse seul qu'autour du géant du sud, même en terre presque sèche. Un brin en main, et mon odeur de métal disparaît : au pas, les bêtes me laissent approcher.",
+    lamp: 'Presque rien. Mais ça sent très bon.',
+    use: "Pousse lentement, et laisse la terre plus riche.",
+  },
   coqueliclic: {
     name: 'Coqueliclic', male: true, seed: 'coqueliclic', grow: 38, light: 0.08, soil: 0.1,
     habitat: "Rouge comme un voyant d'alerte, mais tout va bien. Quand le vent passe, les capsules font clic. Clic.",
@@ -143,7 +150,7 @@ export const SPECIES = {
   },
   olivis: {
     name: 'Olivisier', male: true, seed: 'olivis', grow: 80, light: 0, soil: 0, juice: '#7f8433',
-    habitat: "Un buisson gris argent, au bois tout tordu. Ses fruits portent un petit filetage. J'en ai pressé un : de l'huile. Mon poignet ne grince plus.",
+    habitat: "Un arbre en miniature, gris argent, au tronc tout tordu. Ses fruits portent un petit filetage. J'en ai pressé un : de l'huile. Mon poignet ne grince plus.",
     wild: "Ne pousse seul qu'autour du géant du sud, même en terre presque sèche. Une olivis en main, et la rouille s'en va. Les gorge-rouilles aiment ses fruits.",
     lamp: 'Rien. Mais son jus fait un vert doré.',
     use: 'Trop grand. Une olivis se plante en pleine terre.',

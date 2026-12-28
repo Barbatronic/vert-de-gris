@@ -7,8 +7,9 @@ import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
 import { PREVAILING, Wind, wayOf } from '../src/gameplay/wind';
 import { cellOf, checkSow, hedgeAt, inLee } from '../src/gameplay/eco';
+import { RETURN_OF_RAIN, Weather } from '../src/render/weather';
 import { isMushroom } from '../src/gameplay/species';
-import { completeProgress, oil, repairWheel, tick, openHoard, pickBerries, sow } from '../src/gameplay/progress';
+import { completeProgress, oil, rainReturns, repairWheel, tick, openHoard, pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
@@ -148,17 +149,45 @@ describe('pylônes et géants', () => {
 it('le sud a ses plantes à lui, qui viennent une à une', () => {
   const p = newProgress(), sud = GIANTS.find((g) => g.id === 'sud')!, seen: string[] = [];
   wake(p, sud);
-  for (const kind of ['epissure', 'lavrille', 'olivis'] as const) {
+  for (const kind of ['epissure', 'lavrille', 'romarteau', 'olivis'] as const) {
     expect(inBand(kind, sud.x + 5, sud.z)).toBe(true);
     expect(inBand(kind, 0, 0)).toBe(false);
   }
   p.eco.met = ['herbe', 'lueur'];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const next = expected(p.eco, sud)!;
     seen.push(next);
     p.eco.met.push(next);
   }
-  expect(seen).toEqual(['tournevisol', 'ambrier', 'epissure', 'lavrille', 'olivis']);
+  expect(seen).toEqual(['tournevisol', 'ambrier', 'epissure', 'lavrille', 'romarteau', 'olivis']);
+});
+
+it('la pluie ne revient que chez un géant réveillé et entouré de vert, et une seule fois', () => {
+  const p = newProgress(), sud = GIANTS.find((g) => g.id === 'sud')!;
+  p.eco.life.fill(1);
+  expect(rainReturns(p, sud)).toBe(false);
+  wake(p, sud);
+  expect(rainReturns(p, sud)).toBe(true);
+  p.eco.life.fill(0);
+  expect(rainReturns(p, sud)).toBe(false);
+  p.eco.life.fill(1);
+  p.ponds.push('sud');
+  expect(rainReturns(p, sud)).toBe(false);
+});
+
+it('un ciel de pluie reste sec au-dessus d’une terre sèche, puis la première averse tombe', () => {
+  const sky = new Weather('pluie', 10);
+  sky.drought = 1;
+  for (let i = 0; i < 300; i++) sky.update(0.1);
+  expect(sky.now.rain).toBeLessThan(0.02);
+  expect(sky.now.cover).toBeGreaterThan(0.3);
+  const next = new Weather('clair', 10);
+  next.play(RETURN_OF_RAIN);
+  for (let i = 0; i < 400; i++) next.update(0.1);
+  expect(next.now.rain).toBeGreaterThan(0.5);
+  for (let i = 0; i < 1600; i++) next.update(0.1);
+  expect(next.now.rain).toBeLessThan(0.02);
+  expect(next.current).toBe('clair');
 });
 
 it('une olivis pressée en main enlève la rouille, et une seule suffit', () => {

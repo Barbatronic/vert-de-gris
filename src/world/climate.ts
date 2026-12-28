@@ -17,13 +17,19 @@ export const AIRS: Record<string, Air> = {
   est: { fog: [0.56, 0.8, 0.78], far: 0.7, mist: 0.24, sun: [0.62, 0.78, 0.74], shaft: 0.6, wind: 0.55, dust: [0.66, 0.9, 0.9] },
 };
 
+/** Le même air, une fois la pluie revenue : plus de brume, moins de poussière jaune. */
+export const HUMID: Record<string, Air> = Object.fromEntries(Object.entries(AIRS).map(([id, air]) => [id, id === 'maison' ? air : { ...air, mist: air.mist + 0.24, far: air.far * 0.92, fog: soften(air.fog), dust: soften(air.dust) }]));
+function soften([r, g, b]: [number, number, number]): [number, number, number] {
+  return [lerp(r, 1, 0.3), lerp(g, 1, 0.3), lerp(b, 1, 0.3)];
+}
+
 /** Fait glisser l'ambiance d'un biome à l'autre pendant qu'on marche. À appeler après le cycle du jour. */
 export class Climate {
   private now = structuredClone(HOME);
   private first = true;
 
-  update(dt: number, at: { x: number; z: number }, light: THREE.DirectionalLight) {
-    const { id, share } = biomeAt(at.x, at.z), goal = AIRS[id], { now } = this;
+  update(dt: number, at: { x: number; z: number }, light: THREE.DirectionalLight, rained: readonly string[] = []) {
+    const { id, share } = biomeAt(at.x, at.z), goal = (rained.includes(id) ? HUMID : AIRS)[id], { now } = this;
     const slide = (from: number, a: number, b: number) => (this.first ? lerp(a, b, share) : damp(from, lerp(a, b, share), 1.2, dt));
     for (const key of ['far', 'mist', 'shaft', 'wind'] as const) now[key] = slide(now[key], HOME[key], goal[key]);
     for (const key of ['fog', 'sun', 'dust'] as const) for (let i = 0; i < 3; i++) now[key][i] = slide(now[key][i], HOME[key][i], goal[key][i]);

@@ -26,7 +26,7 @@ import { chronicle } from './chronicle';
 import { Meter } from './render/meter';
 import { giantAt } from './world/clearing';
 import { Climate } from './world/climate';
-import { SKIES, Weather } from './render/weather';
+import { RETURN_OF_RAIN, SKIES, Weather } from './render/weather';
 import { GameData, QUALITIES, slim } from './settings';
 import { GUEST } from './actors/robe';
 import type { Stroll } from './duo/stroll';
@@ -132,6 +132,10 @@ export class Game {
     this.weather = new Weather(data.settings.sky, quality.drops);
     this.weather.onThunder = (distance) => this.audio.thunder(distance);
     this.scene.add(this.weather.group);
+    this.gameplay.onRain = () => {
+      this.weather.play(RETURN_OF_RAIN);
+      this.audio.thunder(0.9);
+    };
     this.gameplay.site.way = this.weather.wind.way;
 
     this.hour = data.hour;
@@ -324,6 +328,7 @@ export class Game {
       // Trop loin pour être vu : il ne bouge plus.
       if (giant === this.world.sleeper || giant.face.distanceToSquared(player.position) < 3600) giant.update(this.time, dt, nearTo(giant.face), player.position);
     }
+    this.weather.drought = this.gameplay.drought;
     this.weather.update(dt);
     this.gameplay.update(dt, this.time, this.hour);
     // E gardé appuyé : démonter ce qu'on a posé, jamais par mégarde.
@@ -391,7 +396,7 @@ export class Game {
     atmosphere.uCompanion.value.copy(companion.position);
     atmosphere.uCam.value.copy(this.camera.position);
     const mood = this.cycle.update(this.hour, orbit.focus, { ...this.weather.now, flash: this.weather.flash });
-    this.climate.update(dt, player.position, this.cycle.light);
+    this.climate.update(dt, player.position, this.cycle.light, this.gameplay.progress.ponds);
     this.world.animate(dt, player.position);
     this.world.grass.follow(this.camera.position, orbit.focus);
     this.pipeline.outline.scene = this.world.flora.silhouette;

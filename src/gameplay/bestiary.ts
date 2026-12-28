@@ -32,7 +32,7 @@ export const FAUNA = {
     role: "Elle ne vit que pour les diodelles. Là où il y en a, elle est la première à revenir.",
   },
   papillon: {
-    ...SMALL, family: 'insecte', likes: ['candeline', 'songe', 'lavrille'],
+    ...SMALL, family: 'insecte', likes: ['candeline', 'songe', 'lavrille', 'romarteau'],
     glimpse: "Quelque chose de léger, qui va de fleur en fleur. Je n'ai vu que du mouvement.",
     name: 'Voltillon',
     portrait: "Un voltillon. Le mot m'est revenu d'un coup. Quatre ailettes poudrées, une charnière minuscule au milieu, et pas la moindre pile.",

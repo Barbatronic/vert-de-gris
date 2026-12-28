@@ -86,7 +86,7 @@ function conifer(rng: Rng, detail: number): TreeShape {
   return { wood: wood.build(), leaves: leaves.build() };
 }
 
-function taperedTube(points: [number, number, number][], from: number, to: number) {
+export function taperedTube(points: [number, number, number][], from: number, to: number) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
   const segments = 5, sides = 6;
   const g = new THREE.TubeGeometry(curve, segments, 1, sides);

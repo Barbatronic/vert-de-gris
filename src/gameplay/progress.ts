@@ -433,6 +433,11 @@ export function careOf(p: Progress, { x, z }: { x: number; z: number }, reach = 
   return alive / all;
 }
 
+/** Part de vert qu'il faut autour d'un géant réveillé pour que la pluie y revienne. Avant de tout reverdir : c'est elle qui aide à finir. */
+export const RAIN_FROM = 0.4;
+export const rainReturns = (p: Progress, giant: Giant) =>
+  !p.ponds.includes(giant.id) && !!p.eco.woken?.includes(giant.id) && careOf(p, giant) >= RAIN_FROM;
+
 // --- Arbres et fruits ---
 
 /** Fruits portés par un arbre : autant qu'on en voit, autant qu'il en tombe. */
