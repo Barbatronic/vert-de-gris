@@ -234,6 +234,8 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
         ${PIXEL && !options.silhouette ? RIM(foliage) : ''}
         ${options.stump ? CUT : ''}
         ${options.silhouette ? 'outgoingLight = vec3(1.0);' : corners ? 'outgoingLight = outgoingLight * vAir.a + vAir.rgb;' : 'outgoingLight = applyAir(outgoingLight, vW);'}
+        // Un pixel sans valeur ferait un carré noir dans le halo.
+        outgoingLight = min(max(outgoingLight, vec3(0.0)), vec3(60.0));
         #include <opaque_fragment>`);
   };
   return material;
@@ -400,7 +402,7 @@ const SEE_THROUGH = /* glsl */ `
 
 const mossCode = (amount: number) => /* glsl */ `
   {
-    vec3 up = normalize(cross(dFdx(vW), dFdy(vW)));
+    vec3 up = normalize(cross(dFdx(vW), dFdy(vW)) + vec3(0.0, 1e-9, 0.0));
     vec2 patchUv = floor(vW.xz * 6.0) / 6.0 + floor(vW.y * 6.0) / 9.0;
     float n = texture2D(uNoise, patchUv * 0.09).r * 0.65 + texture2D(uNoise, patchUv * 0.31).g * 0.35;
     float cover = smoothstep(0.62, 0.74, up.y * 0.55 + n * 0.75 * ${amount.toFixed(2)} - 0.10 + ${(amount * 0.12).toFixed(3)});
@@ -416,9 +418,9 @@ const SNOW = (ground: boolean, foliage: boolean) => /* glsl */ `
   {
     float fallen = snowAt(vW.xz);
     if (fallen > 0.01) {
-      vec3 up = normalize(cross(dFdx(vW), dFdy(vW)));
+      vec3 up = normalize(cross(dFdx(vW), dFdy(vW)) + vec3(0.0, 1e-9, 0.0));
       float grain = texture2D(uNoise, floor(vW.xz * 9.0) / 9.0 * 0.23).g;
-      float lies = ${foliage ? 'smoothstep(0.2, 0.75, normalize(cross(dFdx(vW), dFdy(vW))).y * 0.5 + grain * 0.75)' : `smoothstep(${ground ? '0.42, 0.66' : '0.3, 0.52'}, abs(up.y) + (grain - 0.5) * 0.35)`};
+      float lies = ${foliage ? 'smoothstep(0.2, 0.75, normalize(cross(dFdx(vW), dFdy(vW)) + vec3(0.0, 1e-9, 0.0)).y * 0.5 + grain * 0.75)' : `smoothstep(${ground ? '0.42, 0.66' : '0.3, 0.52'}, abs(up.y) + (grain - 0.5) * 0.35)`};
       // Des rides creusées par le vent, en travers de sa course.
       float ripple = sin(vW.z * 2.6 + texture2D(uNoise, vW.xz * 0.05).g * 14.0) * 0.5 + 0.5, broad = texture2D(uNoise, vW.xz * 0.035).r;
       vec3 white = mix(vec3(0.17, 0.225, 0.32), vec3(0.37, 0.41, 0.46), smoothstep(0.2, 0.9, broad * 0.75 + grain * 0.3 + ripple * 0.16));

@@ -12,6 +12,8 @@ import { createRocks } from './plants';
 import { PowerLine, Sleeper, createRuins } from './relics';
 import { Relic, Scenery, Snag } from './scenery';
 import { NorthLand } from './north-land';
+import { Dam } from './dam';
+import { DAM, inDam } from './dam-place';
 import { INNER, inCorridor, keepOut, northness, onRidge } from './north';
 import { createSky } from './sky';
 import { Threads } from './threads';
@@ -33,6 +35,7 @@ export class World {
   readonly flora: Flora;
   private scenery: Scenery;
   private north: NorthLand;
+  readonly dam: Dam;
   /** Le Nord est-il ouvert ? Fermé, le vent en barre l'entrée. */
   private northOpen = false;
   private threads: Threads;
@@ -64,10 +67,11 @@ export class World {
     this.scenery = new Scenery(this.terrain);
     this.site.walls = this.scenery.walls;
     this.north = new NorthLand(this.terrain);
+    this.dam = new Dam(this.terrain);
     this.threads = new Threads(this.terrain);
     this.wheel = new WaterWheel(this.terrain);
-    this.group.add(this.scenery.group, this.north.group, this.threads.mesh, this.wheel.group);
-    this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...this.north.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
+    this.group.add(this.scenery.group, this.north.group, this.dam.group, this.threads.mesh, this.wheel.group);
+    this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...this.north.obstacles, ...this.dam.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
     this.group.add(
       createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = new Grass(this.terrain, PIXEL ? Math.round(quality.grass * 1.25) : quality.grass, (x, z, side) => this.lifeMap.living(x, z, side))).group, rocks.group, this.flora.group, ruins.mesh,
       ...this.giants.map((g) => g.group), this.power.group, ...(this.water = createWater(this.terrain)), createShafts(PIXEL ? 0 : quality.shafts), this.motes,
@@ -88,6 +92,12 @@ export class World {
   animate(dt: number, at: { x: number; z: number }) {
     this.scenery.update(dt, at);
     this.north.update(at);
+    this.dam.group.visible = Math.hypot(at.x - DAM.x, at.z - DAM.z) < 52;
+  }
+
+  /** Panneaux et éoliennes remis en route. */
+  restore(fixed: readonly string[]) {
+    if (this.scenery.restore(fixed)) this.sorted = this.grid = null;
   }
 
   /** Le Nord s'ouvre, ou se referme. */
@@ -177,7 +187,7 @@ export class World {
   readonly site: Site = {
     free: (x, z, tree) => {
       if (Math.hypot(x, z) > WALK_RADIUS - 2 || northness(x, z) < 1.14 || this.groundAt(x, z) < CLEARING.waterY + (tree ? 0.7 : -0.1)) return false;
-      if (underTrough(x, z)) return false;
+      if (underTrough(x, z) || inDam(x, z, tree ? 1.4 : 0.2)) return false;
       if (toRill(x, z) < (tree ? 1.8 : 0.5)) return false;
       const t = CLEARING.tent;
       if (Math.hypot(x - t.x, z - t.z) < (tree ? 5 : 1.5)) return false;

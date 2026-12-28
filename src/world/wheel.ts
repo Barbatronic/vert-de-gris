@@ -14,7 +14,7 @@ const CRANK = 0.27, GRIP = -0.74;
 const SHOULDER = new THREE.Vector3(-0.27, 0.98, -1.2), UPPER = 0.36, LOWER = 0.38;
 
 /** Ruban d'eau ou de pierres le long de points donnés ; `aRun` : le côté, puis la distance parcourue. */
-function ribbon(points: THREE.Vector3[], width: number, from = 0) {
+export function ribbon(points: THREE.Vector3[], width: number, from = 0) {
   const position: number[] = [], run: number[] = [], far = [from];
   points.forEach((p, i) => i && far.push(far[i - 1] + p.distanceTo(points[i - 1])));
   const at = (i: number) => {

@@ -1,4 +1,5 @@
 /** L'envers du décor, en texte : sert au mode débogage de l'alpha. Aucun affichage ici. */
+import { WORKS, fixedOf } from './energies';
 import { HABITS, Plant, bandCells, balanceOf, driveOf, expected, inBand, isTreeKind, lifeAt, livingArea, nextKinds, thirstOf, welcomes } from './eco';
 import { careOf, missingFor, pylonState, BED_DAYS, Bed, MAX_BEDS, Progress, Shelter, needsWater, dryness, isRepaired, readiness, readyForMachines } from './progress';
 import { nameOfKind } from './clues';
@@ -62,6 +63,7 @@ export function inspectWorld(p: Progress, here: { x: number; z: number }, site: 
     `à venir : ${inspectNext(p, site, here)}`,
     `ici ${at(here)} : sol ${lifeAt(eco, here.x, here.z).toFixed(2)}, sec ${pc(dryness(p, here.x, here.z))}`,
     `rouille ${pc(p.rust)}, sable ${pc(p.grit)}, lanterne ${pc(p.lamp)}${p.asleep ? ' (endormie)' : ''}`,
+    `énergies : soleil ${fixedOf(p, 'soleil')}/${WORKS.soleil.length}, vent ${fixedOf(p, 'vent')}/${WORKS.vent.length}, eau ${fixedOf(p, 'eau')}/${WORKS.eau.length}`,
     `buttes ${p.beds.length}/${MAX_BEDS}, arroseur ${isRepaired(p) ? 'réparé' : `${p.fitted.length}/3${p.machines ? '' : readyForMachines(p) ? '' : ' (pièces pas encore visibles)'}`}`,
     [...counts].map(([k, n]) => `${k} ${n}`).join(', '),
   ];

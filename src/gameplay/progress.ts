@@ -2,6 +2,7 @@
  * Règles du jeu, sans aucun affichage : ce qu'on possède, ce qui pousse, ce qui s'épuise,
  * ce qui disparaît. Tout tient dans `Progress`, enregistré tel quel dans la sauvegarde.
  */
+import { outOfDam } from '../world/dam-place';
 import { outOfNorth } from '../world/north';
 import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
@@ -67,6 +68,8 @@ export interface Progress {
   asleep: boolean;
   /** Lieux réveillés, une fois la terre revenue autour. */
   places: string[];
+  /** Panneaux, éoliennes et barrage : ce qui est réparé. */
+  energy: string[];
   /** Mares où l'eau est revenue. */
   ponds: string[];
   /** Biomes repris : leur géant l'a dit. */
@@ -139,6 +142,7 @@ export const newProgress = (): Progress => ({
   asleep: false,
   machines: false,
   places: [],
+  energy: [],
   ponds: ['maison'],
   healed: [],
   beds: OLD_BEDS.map(([x, z]) => newBed(x, z)),
@@ -618,6 +622,6 @@ export function completeProgress(p: Progress): Progress {
   const fresh = newProgress();
   // Le Nord s'est couvert de neige : ce qu'on y avait laissé attend devant la crête.
   if (p.eco?.plants) meltAway(p.eco);
-  for (const o of [...(p.dropped ?? []), ...(p.placed ?? []), ...(p.beds ?? []), ...(p.logs ?? [])]) outOfNorth(o);
+  for (const o of [...(p.dropped ?? []), ...(p.placed ?? []), ...(p.beds ?? []), ...(p.logs ?? [])]) outOfDam(outOfNorth(o));
   return { ...fresh, ...p, herbier: { ...fresh.herbier, ...p.herbier }, bestiaire: { ...fresh.bestiaire, ...p.bestiaire } };
 }

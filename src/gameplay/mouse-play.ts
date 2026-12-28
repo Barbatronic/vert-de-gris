@@ -103,7 +103,7 @@ export class MousePlay {
     this.hover = pointer.over && !pointer.turning ? (seated ? this.page(pointer.x, pointer.y) : this.find(pointer.x, pointer.y)) : null;
 
     this.reach = input.usingTouch ? 1.45 : 1;
-    this.linger(dt, pointer.over && !pointer.turning && !this.hover && !input.usingTouch ? this.relicAt(pointer.x, pointer.y) : null);
+    this.linger(dt, pointer.over && !pointer.turning && (!this.hover || (this.hover.kind === 'target' && this.hover.target.key.startsWith('energie-'))) && !input.usingTouch ? this.relicAt(pointer.x, pointer.y) : null);
     // Au doigt, le pointeur a déjà quitté la scène quand l'appui est lu.
     if (input.take('click')) {
       this.hover = seated ? this.page(pointer.x, pointer.y) : this.find(pointer.x, pointer.y);

@@ -3,6 +3,7 @@ import { clamp, lerp, smoothstep } from '@shared/math';
 import { createNoise, fbm } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
 import { ORDER } from '../render/draw-order';
+import { damHeight, inDam } from './dam-place';
 import { northHeight } from './north';
 import { CLEARING, GIANTS, biomeAt, pondAt, toRoad } from './clearing';
 
@@ -59,6 +60,7 @@ export class Terrain {
       h = lerp(h, -2.3, pond);
       // Ailleurs, pas de creux sous le niveau de l'eau : on y resterait coincé.
       if (pond <= 0) h = Math.max(h, CLEARING.waterY + 0.2);
+      h = damHeight(x, z, h);
       this.heights[k] = h;
 
       const trail = road + (noise(x * 0.6 + 5, z * 0.6) - 0.5) * 1.3;
@@ -68,7 +70,7 @@ export class Terrain {
       const wildPatch = fbm(noise, x * 0.11 + 300, z * 0.11, 3), lawn = { maison: wildPatch, sud: 0.62 + wildPatch * 0.4, ouest: 0.2 + wildPatch * 0.35, est: 0.16 + wildPatch * 0.45, nord: 0 }[land]!;
       const patch = lerp(wildPatch, lawn, share);
       const crate = Math.min(...CLEARING.crates.map(([cx, cz]) => Math.hypot(x - cx, z - cz)));
-      const bare = Math.max(path, wet, 1 - smoothstep(2.6, 5.2, sleeper), 1 - smoothstep(1.3, 2.6, crate), 1 - smoothstep(1.7, 2.9, Math.hypot(x - CLEARING.tent.x, z - CLEARING.tent.z)));
+      const bare = Math.max(path, wet, inDam(x, z) ? 1 : 0, 1 - smoothstep(2.6, 5.2, sleeper), 1 - smoothstep(1.3, 2.6, crate), 1 - smoothstep(1.7, 2.9, Math.hypot(x - CLEARING.tent.x, z - CLEARING.tent.z)));
       const thick = lerp(1, { maison: 1, sud: 1.15, ouest: 1.5, est: 0.85, nord: 0 }[land]!, share);
       const density = clamp((0.45 + smoothstep(0.3, 0.62, patch) * 0.75) * thick * (1 - bare));
       this.grass[k] = density;

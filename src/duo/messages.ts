@@ -20,7 +20,7 @@ export type FromHost =
 export type FromGuest = { kind: 'bonjour'; protocol: number } | { kind: 'pas'; pose: Stance };
 
 /** Ce qui se voit dans la clairière. Le carnet, les dessins et le contenu de la malle restent chez l'hôte. */
-const SHARED = ['beds', 'dropped', 'placed', 'logs', 'places', 'ponds', 'healed', 'camp', 'hatches', 'taken', 'fitted', 'machines', 'day', 'lamp', 'lantern', 'asleep', 'rules'] as const satisfies readonly (keyof Progress)[];
+const SHARED = ['beds', 'dropped', 'placed', 'logs', 'places', 'energy', 'ponds', 'healed', 'camp', 'hatches', 'taken', 'fitted', 'machines', 'day', 'lamp', 'lantern', 'asleep', 'rules'] as const satisfies readonly (keyof Progress)[];
 
 /** Le millimètre suffit, et le message est deux fois plus court. */
 const short = (value: unknown) => JSON.stringify(value, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v));

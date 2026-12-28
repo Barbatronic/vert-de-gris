@@ -275,7 +275,7 @@ Pour la suite, décidé par Barbatronic : une seule malle pour les deux. Quand l
 
 Idée de Barbatronic : si le curseur reste un moment sur une tôle, une éolienne ou un panneau solaire, la malle en raconte un bout. Une phrase à chaque fois qu'on y revient, dans l'ordre, puis au hasard. Textes : `tole`, `eolienne` et `panneau` dans `field-notes.ts`.
 
-## Le Nord enneigé, la fin du jeu (à construire)
+## Le Nord enneigé, la fin du jeu (en construction)
 
 Idée de Barbatronic. Un cinquième biome, des forêts et des montagnes enneigées, qu'on n'ouvre qu'à la fin.
 
@@ -287,7 +287,13 @@ Idée de Barbatronic. Un cinquième biome, des forêts et des montagnes enneigé
 
 C'est donc à cela que servent les éoliennes et les panneaux. Gardé d'avant : de petits robots à rénover près des géants, comme l'arroseur ; pas de réparation au câble et au fusible, ce serait refaire les poteaux ; et la piste de fabriquer des choses avec les fruits.
 
-Ouvert : ce qui se passe quand on atteint le dernier géant, et comment se répare chacune des trois énergies.
+Les trois énergies (`energies.ts`), chacune avec son geste :
+
+- **Le soleil** : neuf panneaux dans le sud. On essuie le sable avec une filasse ; les trois tombés se redressent et se calent avec deux branches. Réparé, un panneau suit de nouveau le soleil.
+- **Le vent** : huit éoliennes dans l'ouest. Elles grincent depuis longtemps : une olivis pressée dans le graisseur de chacune. Graissée, elle file et sa lampe s'allume.
+- **L'eau** : le barrage de l'est (`dam.ts`, `dam-place.ts`), au-dessus de la mare. On bouche la brèche en quatre rangs de trois branches, puis on ouvre la vanne : le lac monte, et la roue tourne.
+
+Construit en étapes : le passage et le vent, puis les énergies ; le blizzard et les poteaux chauffants viennent ensuite. Ouvert : ce qui se passe quand on atteint le dernier géant.
 
 ## Bricoler, ça se voit
 

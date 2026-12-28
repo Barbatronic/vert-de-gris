@@ -5,6 +5,7 @@
  * d'autres plantes ; et plus l'ensemble est équilibré, plus la vie déborde sur la terre sèche.
  * Le jeu et le labo de réglage font tourner exactement ce même code.
  */
+import { inDam } from '../world/dam-place';
 import { type Way, wayOf } from './wind';
 import { MUSHROOMS, RETIRED, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
 import { TREE_NAMES, Tree } from './trees';
@@ -740,7 +741,7 @@ export function widen(eco: Eco, rng: () => number) {
 
 /** Le Nord est sous la neige : ce qui poussait là avant n'y est plus. */
 export function meltAway(eco: Eco) {
-  const buried = (p: { x: number; z: number }) => northness(p.x, p.z) < OUTER + 0.04;
+  const buried = (p: { x: number; z: number }) => northness(p.x, p.z) < OUTER + 0.04 || inDam(p.x, p.z, 0.3);
   if (eco.plants.some(buried)) eco.plants = eco.plants.filter((p) => !buried(p));
   if (eco.bank.some(buried)) eco.bank = eco.bank.filter((p) => !buried(p));
 }

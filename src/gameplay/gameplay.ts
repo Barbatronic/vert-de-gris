@@ -45,6 +45,9 @@ import {
 } from './progress';
 import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom } from './species';
 import { Aura, Auras, Plant, Puffs, buildShelter, createItem, createPart, createPlant } from './things';
+import { BREACH, VALVE } from '../world/dam';
+import { DAM } from '../world/dam-place';
+import { WORKS, canRestore, costOf, energyOf, fixedOf, flows, isFallen, nextAtDam, restore } from './energies';
 import { Waterer } from './waterer';
 
 /** Une chose avec laquelle on peut agir en ce moment. */
@@ -1574,6 +1577,7 @@ export class Gameplay {
       } else if (place.kind === 'roue') offer(key, at, () => {}, { ...more, lift: 0.95, extra: 1, grab: 1.5, ready: () => false, cursor: 'oeil', label: "Il tourne la manivelle : la roue monte l'eau pour les buttes au bord de la rigole" });
       else if (place.kind === 'caisse' && !progress.taken.includes(place.id)) offer(`cache-${place.id}`, at, () => this.openCache(place), { ...more, cursor: 'malle', label: 'Ouvrir la caisse' });
     }
+    this.offerEnergies(offer);
     for (const giant of GIANTS.slice(1)) {
       const at = this.farFoot(giant);
       if (at.distanceTo(here) > 30) continue;
@@ -1585,6 +1589,63 @@ export class Gameplay {
       if (progress.eco.woken?.includes(giant.id)) offer(`geant-${giant.id}`, at, () => this.hearFar(giant), { extra: 2.6, lift: 1.6, grab: 1.8, handsFree: true, cursor: 'oeil', label: 'Écouter le géant' });
       else offer(`geant-${giant.id}`, at, () => {}, { ready: () => false, lift: 1.6, grab: 1.8, cursor: 'oeil', label: "Un autre géant. Il dort, faute de courant" });
     }
+  }
+
+  /** Panneaux, éoliennes et barrage : ce qui reste à remettre en route par ici. */
+  private get works(): { id: string; at: THREE.Vector3 }[] {
+    const p = this.player.position, list: { id: string; at: THREE.Vector3 }[] = [];
+    for (const r of this.world.relics) if (r.id && Math.hypot(r.x - p.x, r.z - p.z) < 30) list.push({ id: r.id, at: new THREE.Vector3(r.x, r.y, r.z) });
+    if (Math.hypot(DAM.x - p.x, DAM.z - p.z) < 30) {
+      const next = nextAtDam(this.progress);
+      list.push({ id: next ?? 'vanne', at: next?.startsWith('breche') ? this.onGround(BREACH.x, BREACH.z, 0).setY(0.4) : this.onGround(VALVE.x, VALVE.z, 0) });
+    }
+    return list;
+  }
+
+  private offerEnergies(offer: (key: string, at: THREE.Vector3, run: () => void, more?: Partial<Target>) => void) {
+    const { progress } = this;
+    for (const { id, at } of this.works) {
+      const key = `energie-${id}`, kind = id.split('-')[0], more = { extra: kind === 'breche' ? 1.4 : 0.7, lift: kind === 'breche' ? 0.6 : 1, grab: kind === 'panneau' ? 1.2 : 1 }, energy = energyOf(id), cost = costOf(id);
+      const tell = (label: string) => offer(key, at, () => {}, { ...more, ready: () => false, cursor: 'oeil', label }), need = cost ? `${cost[1]} ${ITEMS[cost[0]].name.toLowerCase()}${cost[1] > 1 && !ITEMS[cost[0]].name.endsWith('s') ? 's' : ''}` : '';
+      const count = `${fixedOf(progress, energy)} sur ${WORKS[energy].length}`;
+      if (progress.energy.includes(id)) tell({ panneau: `Panneau en marche : il suit le soleil (${count})`, eolienne: `Éolienne graissée : elle donne son courant (${count})`, vanne: "Le barrage tient : sa roue donne son courant" }[kind]!);
+      else if (canRestore(progress, id)) offer(key, at, () => this.mendEnergy(id, at), { ...more, label: { panneau: isFallen(id) ? `Redresser et caler le panneau (${need})` : `Essuyer le sable du panneau (${need})`, eolienne: `Presser une olivis dans le graisseur (${need})`, breche: `Boucher la brèche (${need})`, vanne: 'Ouvrir la vanne' }[kind]! });
+      else tell({ panneau: isFallen(id) ? `Panneau tombé. Pour le caler, il faudrait ${need}` : `Panneau couvert de sable. Pour l'essuyer, il faudrait ${need}`, eolienne: `Elle grince et n'avance pas. Il lui faudrait de l'huile : ${need}`, breche: `Le barrage est crevé. Pour boucher la brèche, il faudrait ${need}` }[kind] ?? '');
+    }
+  }
+
+  /** Un morceau du vieux monde repart. Le dernier d'une énergie la rallume tout entière. */
+  private mendEnergy(id: string, at: THREE.Vector3) {
+    const { progress, audio } = this;
+    if (!restore(progress, id)) return;
+    const energy = energyOf(id), kind = id.split('-')[0], up = at.clone().setY(at.y + 1);
+    this.known = null;
+    if (kind === 'eolienne' || kind === 'vanne') audio.creak(1);
+    else if (kind === 'panneau' && !isFallen(id)) audio.scratch();
+    else audio.craft();
+    this.puffs.emit(up, { panneau: '#c9ab7c', eolienne: '#b7a83c', breche: '#8a6b46', vanne: '#dbeaee' }[kind]!, 16, { size: 0.07, spread: 1.5, up: 1.1, gravity: 3 });
+    chronicle.add(`Énergie : ${id} réparé`);
+    this.quiet = 0;
+    if (!flows(progress, energy)) {
+      if (kind !== 'breche') this.advise('reparer');
+      return;
+    }
+    audio.repaired();
+    this.puffs.emit(up, '#ffe2a0', 26, { size: 0.07, spread: 2, up: 1.8, gravity: 1.2, life: 1.8 });
+    this.murmur(({ soleil: 'soleil', vent: 'souffle', eau: 'ruisseau' } as const)[energy]);
+    this.world.sleeper.stir();
+    chronicle.add(`Énergie rallumée : ${energy}`);
+  }
+
+  /** La cascade s'entend de loin, et la roue éclabousse. */
+  private pourDam(dt: number, now = false) {
+    const { dam } = this.world, { progress } = this, p = this.player.position, far = Math.hypot(dam.fall.x - p.x, dam.fall.z - p.z);
+    this.world.restore(progress.energy);
+    dam.update(dt, WORKS.eau.filter((id) => id !== 'vanne' && progress.energy.includes(id)).length, progress.energy.includes('vanne'), now);
+    if (far > 34) return;
+    this.audio.stream = Math.max(this.audio.stream, clamp(1 - (far - 5) / 26) * 1.6);
+    if (far < 16) this.advise('barrage');
+    if (Math.random() < dt * 40) this.puffs.emit(dam.turning && Math.random() < 0.35 ? dam.spout : dam.fall, '#dbeaee', 1, { size: 0.06, spread: 0.9, up: 0.7, gravity: 4, life: 0.7 });
   }
 
   /** Ce qu'on peut réparer sur-le-champ, pièces en poche, sans aller loin : une bulle le montre au-dessus. */
@@ -1599,6 +1660,10 @@ export class Gameplay {
       if (progress.places.includes(place.id) || !near(place.x, place.z)) continue;
       const items = place.kind === 'roue' && blade ? (['aube'] as const) : place.kind === 'pylone' && whole && pylonState(progress, place.id) === 'a-reparer' ? REPAIR : null;
       if (items) list.push({ key: place.id, at: new THREE.Vector3(place.x, place.kind === 'roue' ? CLEARING.waterY + 1.75 : this.world.groundAt(place.x, place.z) + 2.5, place.z), items });
+    }
+    for (const { id, at } of this.works) {
+      const cost = costOf(id);
+      if (cost && near(at.x, at.z) && canRestore(progress, id)) list.push({ key: id, at: at.setY(at.y + (id.startsWith('panneau') ? 3 : 2.3)), items: [cost[0]] });
     }
     return list;
   }
@@ -1857,6 +1922,7 @@ export class Gameplay {
     if ((progress.lantern[0]?.count ?? 0) < saved) this.gulp();
     this.soakPonds(dt, time);
     this.pourWheel(dt);
+    this.pourDam(dt);
     this.beacons.update(dt, time, progress.places, progress.taken, this.player.position, currentOf(progress));
     this.world.power.update(time, progress.places, this.beacons.levels);
     if (this.dry > 0.5 && !progress.asleep && ((low >= 0.5 && progress.lamp < 0.5) || (low >= 0.25 && progress.lamp < 0.25))) this.murmur('retour');
@@ -2279,6 +2345,7 @@ export class Gameplay {
     while (far < 12 && this.world.groundAt(pond.x + Math.cos(away) * far, pond.z + Math.sin(away) * far) < CLEARING.waterY + 0.16) far += 0.15;
     lay('aube-roue', 'aube', this.onGround(pond.x + Math.cos(away) * far, pond.z + Math.sin(away) * far, 0.16), [0.5, 0.7, 0.35], 1.7);
     this.world.wheel.update(0, this.progress.places.includes('roue'), true);
+    this.pourDam(0, true);
     this.scatterParts(lay);
   }
 
@@ -2603,6 +2670,7 @@ export class Gameplay {
     atmosphere.uShake.value.w += dt;
     world.fill(dt, progress.ponds);
     this.pourWheel(dt);
+    this.pourDam(dt);
     this.beacons.update(dt, time, progress.places, progress.taken, p, currentOf(progress));
     world.power.update(time, progress.places, this.beacons.levels);
     camp.update(dt, progress.camp, progress.hatches, null);

@@ -7,6 +7,7 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { Rng, between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { GIANTS, Obstacle, PONDS, PYLONS, homeland, toRoad } from './clearing';
+import { inDam } from './dam-place';
 import { scatter } from './plants';
 import type { Terrain } from './terrain';
 
@@ -21,7 +22,7 @@ const SIGHT = 24;
 export interface Snag { x: number; y: number; z: number }
 
 /** Vestige dont la malle se souvient quand le curseur s'y attarde. De `y` à `y + h`, large de `r`. */
-export interface Relic { topic: Topic; x: number; y: number; z: number; h: number; r: number }
+export interface Relic { /** Ce qu'on peut y remettre en route. */ id?: string; topic: Topic; x: number; y: number; z: number; h: number; r: number }
 
 /**
  * Le décor propre à chaque biome, le même dans toutes les parties : cercles de fer, blé sauvage et panneaux solaires au sud,
@@ -37,8 +38,11 @@ export class Scenery {
   /** Un groupe par biome : on ne dessine que celui où l'on est. */
   private lands = new Map<string, THREE.Group>();
   /** `base` : de combien l'éolienne est déjà tournée sur son pied. `spin` : vitesse de la roue. */
-  private rotors: { mesh: THREE.Object3D; head: THREE.Object3D; base: number; seed: number; speed: number; spin: number }[] = [];
+  private rotors: { mesh: THREE.Object3D; head: THREE.Object3D; base: number; seed: number; speed: number; spin: number; lamp: THREE.MeshBasicMaterial }[] = [];
 
+  /** Les panneaux : leur sable, et où ils se tiennent une fois redressés. */
+  private panels: { head: THREE.Mesh; dust: THREE.Mesh; fallen: boolean; props: Obstacle[]; y: number; x: number; z: number; clean: number }[] = [];
+  private fixed: readonly string[] = [];
   private land = new THREE.Group();
 
   constructor(private terrain: Terrain) {
@@ -69,13 +73,14 @@ export class Scenery {
   }
 
   private forest(spots: (rng: Rng, biome: string, count: number, room: number, near?: number, far?: number) => { x: number; z: number }[]) {
-    const rng = createRng(911), { terrain } = this;
+    // Rien dans le lac du barrage ; les autres gardent leur place d'avant.
+    const rng = createRng(911), { terrain } = this, dry = (s: { x: number; z: number }) => !inDam(s.x, s.z, 1.6);
     // Troncs cassés net, à hauteur de regard, avec un plateau d'échardes.
     const snag = new MeshBuilder().cylinder(0.3, 0.46, 3, 7, BARK, { at: [0, 1.4, 0] }).cylinder(0.24, 0.3, 0.1, 7, '#a08a62', { at: [0, 2.93, 0] });
     for (let i = 0; i < 6; i++) snag.cylinder(0, 0.07, 0.35 + (i % 3) * 0.16, 3, BARK, { at: [Math.cos(i * 1.1 + 2) * 0.25, 3.02, Math.sin(i * 1.1 + 2) * 0.25] });
     for (let i = 0; i < 4; i++) snag.tube([[Math.cos(i * 1.57) * 0.3, 0.5, Math.sin(i * 1.57) * 0.3], [Math.cos(i * 1.57) * 0.62, 0.08, Math.sin(i * 1.57) * 0.62], [Math.cos(i * 1.57) * 0.95, -0.15, Math.sin(i * 1.57) * 0.95]], 0.12, BARK, 4, 4);
     snag.tube([[0.2, 2, 0], [0.7, 2.25, 0.1], [0.95, 2.6, 0.1]], 0.06, BARK, 4, 4);
-    const tall = spots(rng, 'est', 24, 1.5).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.75, 1.2) }));
+    const tall = spots(rng, 'est', 24, 1.5).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.75, 1.2) })).filter(dry);
     this.put(snag.build(), tall, 1);
     for (const { x, z, size } of tall) {
       this.obstacles.push({ x, z, r: 0.42 * size });
@@ -85,14 +90,14 @@ export class Scenery {
     // Souches : on peut monter dessus.
     const stump = new MeshBuilder().cylinder(0.42, 0.55, 0.62, 9, BARK, { at: [0, 0.2, 0] }).cylinder(0.36, 0.36, 0.03, 9, '#a08a62', { at: [0, 0.52, 0] }).cylinder(0.2, 0.2, 0.035, 8, '#7d6a48', { at: [0, 0.525, 0] });
     for (let i = 0; i < 5; i++) stump.tube([[Math.cos(i * 1.26) * 0.4, 0.2, Math.sin(i * 1.26) * 0.4], [Math.cos(i * 1.26) * 0.8, -0.02, Math.sin(i * 1.26) * 0.8], [Math.cos(i * 1.26) * 1.05, -0.2, Math.sin(i * 1.26) * 1.05]], 0.1, BARK, 4, 4);
-    const low = spots(rng, 'est', 40, 0.9).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.7, 1.25) }));
+    const low = spots(rng, 'est', 40, 0.9).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.7, 1.25) })).filter(dry);
     this.put(stump.build(), low, 1);
     for (const { x, z, size } of low) this.obstacles.push({ x, z, r: 0.45 * size, top: terrain.heightAt(x, z) + 0.53 * size });
 
     // Troncs couchés, à moitié rentrés dans le sol.
     const log = new MeshBuilder().cylinder(0.36, 0.45, 4.6, 8, BARK, { at: [0, 0.26, 0], rot: [0, 0, Math.PI / 2] }).cylinder(0.3, 0.3, 0.04, 8, '#a08a62', { at: [-2.31, 0.26, 0], rot: [0, 0, Math.PI / 2] });
     log.tube([[0.8, 0.5, 0.1], [0.9, 1, 0.3], [1.3, 1.35, 0.4]], 0.07, BARK, 4, 4).tube([[-0.9, 0.4, -0.2], [-1, 0.7, -0.6], [-1.3, 0.85, -0.9]], 0.06, BARK, 4, 4);
-    const down = spots(rng, 'est', 17, 2.4).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.85, 1.2) }));
+    const down = spots(rng, 'est', 17, 2.4).map((s) => ({ ...s, turn: rng() * 6.28, size: between(rng, 0.85, 1.2) })).filter(dry);
     this.put(log.build(), down, 1.2);
     for (const { x, z, turn, size } of down) for (const k of [-1.7, -0.85, 0, 0.85, 1.7]) {
       const ox = x + Math.cos(turn) * k * size, oz = z - Math.sin(turn) * k * size;
@@ -183,6 +188,9 @@ export class Scenery {
       return b.build();
     };
     const shapes = [panel([]), panel([6]), panel([1, 7])], metal = styledMaterial({ moss: 0.12, grain: 0.16, matter: 'metal', seeThrough: true });
+    const drift = new MeshBuilder();
+    for (const [x, y, w, h, a] of [[-0.55, -0.42, 1.25, 0.62, 0.05], [0.5, -0.5, 1.2, 0.5, -0.06], [-0.75, 0.3, 0.75, 0.6, 0.12], [0.2, 0.22, 0.95, 0.5, -0.1], [0.9, 0.4, 0.5, 0.55, 0.08]]) drift.box(w, h, 0.02, x > 0 ? '#a8946c' : '#b39c70', { at: [x, y, 0.035 + Math.abs(a) * 0.05], rot: [0, 0, a] });
+    const sand = drift.build(), matt = styledMaterial({ grain: 0.3, matter: 'terre' });
     const posts: { x: number; z: number; turn: number; size: number }[] = [];
     centres.forEach((c, row) => {
       const along = rng() * 6.283, lost = row % 3;
@@ -192,7 +200,7 @@ export class Scenery {
         head.rotation.order = 'YXZ';
         posts.push({ x, z, turn: rng() * 6.28, size: 1 });
         this.obstacles.push({ x, z, r: 0.42 });
-        this.relics.push({ topic: 'panneau', x, y, z, h: 2.4, r: 0.9 });
+        this.relics.push({ id: `panneau-${this.panels.length}`, topic: 'panneau', x, y, z, h: 2.4, r: 0.9 });
         if (i === lost) {
           // Tombé, il s'appuie contre son poteau.
           const turn = rng() * 6.283, fx = Math.sin(turn), fz = Math.cos(turn);
@@ -203,6 +211,11 @@ export class Scenery {
           head.position.set(x, y + 1.98, z);
           head.rotation.set(-between(rng, 0.6, 0.85), LAST_SUN + between(rng, -0.16, 0.16), between(rng, -0.07, 0.07));
         }
+        // Le sable s'y est posé, par plaques.
+        const dust = new THREE.Mesh(sand, matt);
+        dust.receiveShadow = true;
+        head.add(dust);
+        this.panels.push({ head, dust, fallen: i === lost, props: i === lost ? this.obstacles.slice(-4) : [], x, y, z, clean: 0 });
         this.land.add(head);
       }
     });
@@ -245,9 +258,12 @@ export class Scenery {
       head.rotation.y = PREVAILING + Math.PI - one.rotation.y;
       one.scale.setScalar(size);
       this.land.add(one);
-      this.rotors.push({ mesh: wheel, head, base: one.rotation.y, seed: x * 0.37 + z * 0.21, speed: between(rng, 0.7, 1.25), spin: 0 });
+      const lamp = new THREE.MeshBasicMaterial({ fog: false }), bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 5), lamp);
+      bulb.position.set(0, 0.3, 0.2);
+      head.add(bulb);
+      this.rotors.push({ lamp, mesh: wheel, head, base: one.rotation.y, seed: x * 0.37 + z * 0.21, speed: between(rng, 0.7, 1.25), spin: 0 });
       this.obstacles.push({ x, z, r: 0.5 * size });
-      this.relics.push({ topic: 'eolienne', x, y: terrain.heightAt(x, z), z, h: 8.4 * size, r: 0.8 });
+      this.relics.push({ id: `eolienne-${this.rotors.length - 1}`, topic: 'eolienne', x, y: terrain.heightAt(x, z), z, h: 8.4 * size, r: 0.8 });
     }
   }
 
@@ -257,16 +273,50 @@ export class Scenery {
       if (land) land.visible = Math.hypot(g.x - at.x, g.z - at.z) < 42 + SIGHT;
     }
     if (this.lands.get('ouest')!.visible) this.turnToWind(dt);
+    if (this.lands.get('sud')!.visible) this.turnToSun(dt);
+  }
+
+  /** Ce qui marche de nouveau. */
+  restore(fixed: readonly string[]): boolean {
+    this.fixed = fixed;
+    // Redressé, il ne barre plus le passage.
+    const up = this.panels.filter((p, i) => p.props.length && fixed.includes(`panneau-${i}`));
+    for (const p of up) {
+      for (const o of p.props) o.r = -1;
+      p.props = [];
+    }
+    return up.length > 0;
+  }
+
+  /** Un panneau essuyé se remet à suivre le soleil (idée de Barbatronic). La nuit, il l'attend du côté où il se lève. */
+  private turnToSun(dt: number) {
+    const sun = atmosphere.uSunDir.value, night = atmosphere.uNight.value > 0.6, yaw = night ? Math.PI / 2 : Math.atan2(sun.x, sun.z), pitch = night ? -0.35 : -Math.min(1.25, Math.max(0.3, Math.asin(Math.min(1, Math.max(0, sun.y)))));
+    this.panels.forEach((p, i) => {
+      if (!this.fixed.includes(`panneau-${i}`)) return;
+      const { head } = p;
+      p.clean = damp(p.clean, 1, 1.4, dt);
+      p.dust.scale.setScalar(Math.max(0.001, 1 - p.clean));
+      p.dust.visible = p.clean < 0.96;
+      if (p.fallen) {
+        head.position.x = damp(head.position.x, p.x, 1.6, dt);
+        head.position.y = damp(head.position.y, p.y + 1.98, 1.6, dt);
+        head.position.z = damp(head.position.z, p.z, 1.6, dt);
+      }
+      head.rotation.set(damp(head.rotation.x, pitch, 0.8, dt), dampAngle(head.rotation.y, yaw, 0.8, dt), damp(head.rotation.z, 0, 0.8, dt));
+    });
   }
 
   /** Les éoliennes : la dérive tourne la tête face au vent, et la roue suit sa force. */
   private turnToWind(dt: number) {
     const wind = Math.min(3.4, atmosphere.uWind.value), time = atmosphere.uTime.value, way = atmosphere.uWay.value, upwind = Math.atan2(-way.x, -way.y);
-    for (const r of this.rotors) {
+    for (const [i, r] of this.rotors.entries()) {
+      // Sans graisse, elle peine et accroche. Graissée, elle file, et sa lampe s'allume.
+      const free = this.fixed.includes(`eolienne-${i}`), drag = free ? 1.35 : 0.42 + 0.2 * Math.sin(time * 1.3 + r.seed);
+      r.lamp.color.setStyle('#ffce6e').multiplyScalar(free ? 0.75 + 0.2 * Math.sin(time * 2.1 + r.seed) : 0.05);
       // Les rafales passent d'une éolienne à l'autre. La tête les cherche, la roue les suit avec son poids.
       const gust = Math.sin(time * 0.31 - r.seed) * 0.6 + Math.sin(time * 0.83 - r.seed * 2.3) * 0.4, veer = Math.sin(time * 0.17 - r.seed) * 0.24 + Math.sin(time * 0.47 - r.seed * 1.7) * 0.1;
       r.head.rotation.y = dampAngle(r.head.rotation.y, upwind - r.base + veer, 0.25 + wind * 0.5, dt);
-      r.spin = damp(r.spin, r.speed * wind * (0.85 + gust * 0.3), 0.7, dt);
+      r.spin = damp(r.spin, r.speed * wind * drag * (0.85 + gust * 0.3), 0.7, dt);
       r.mesh.rotation.z -= dt * r.spin;
     }
   }
