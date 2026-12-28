@@ -31,6 +31,8 @@ export const atmosphere = {
   uCover: { value: 0 },
   /** Neige soufflée autour du personnage, de 0 à 1. */
   uSnow: { value: 0 },
+  /** Les poêles du Nord : x, z, chaleur de 0 à 1. */
+  uHeat: { value: Array.from({ length: 5 }, () => new THREE.Vector3(0, 0, 0)) },
   /** Teinte de la poussière, selon le biome. */
   uAir: { value: new THREE.Vector3(1, 1, 1) },
   uSkyTop: { value: new THREE.Color() },
@@ -72,10 +74,18 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
     return texture2D(uLife, uv).r * inside.x * inside.y;
   }
   // Le Nord sous la neige : la même ellipse que dans north.ts.
+  uniform vec3 uHeat[5];
+  // Autour des poêles allumés, la neige a fondu.
+  float heatAt(vec2 p) {
+    if (p.y > -50.0 || abs(p.x) > 20.0) return 0.0;
+    float heat = 0.0;
+    for (int i = 0; i < 5; i++) heat = max(heat, uHeat[i].z * (1.0 - smoothstep(3.4, 5.6, distance(p, uHeat[i].xy) + (texture2D(uNoise, p * 0.11).g - 0.5) * 2.2)));
+    return heat;
+  }
   float snowAt(vec2 p) {
     if (p.y > -40.0 || abs(p.x) > 50.0) return 0.0;
     float d = length((p - vec2(1.5, -96.0)) / vec2(40.0, 46.0));
-    return 1.0 - smoothstep(1.09, 1.22, d + (texture2D(uNoise, p * 0.06).r - 0.5) * 0.16);
+    return (1.0 - smoothstep(1.09, 1.22, d + (texture2D(uNoise, p * 0.06).r - 0.5) * 0.16)) * (1.0 - heatAt(p));
   }
   // Poussière au-dessus de la terre sèche : elle cache le lointain, et s'ouvre quand on y marche.
   float vapour(vec3 w) {
@@ -233,6 +243,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
         }
         ${PIXEL && !options.silhouette ? RIM(foliage) : ''}
         ${options.stump ? CUT : ''}
+        ${corners || options.silhouette ? '' : 'float ember = heatAt(vW.xz); if (ember > 0.0) outgoingLight += diffuseColor.rgb * vec3(1.5, 0.62, 0.2) * ember * (0.5 + 0.8 * uNight);'}
         ${options.silhouette ? 'outgoingLight = vec3(1.0);' : corners ? 'outgoingLight = outgoingLight * vAir.a + vAir.rgb;' : 'outgoingLight = applyAir(outgoingLight, vW);'}
         // Un pixel sans valeur ferait un carré noir dans le halo.
         outgoingLight = min(max(outgoingLight, vec3(0.0)), vec3(60.0));

@@ -99,6 +99,8 @@ export class Game {
   private plates = new Map<Species | Tree, ReturnType<typeof drawPlant>>();
   private orbit = { turn: 0.12, zoom: 0.45, zoomTo: 0.45, /** Inclinaison choisie par le joueur, en plus de celle du zoom. */ rise: 0, riseTo: 0, focus: new THREE.Vector3() };
 
+  private frost = document.getElementById('frost')!;
+
   /** `guest` : on est l'invité, dans la clairière d'un autre. */
   constructor(private canvas: HTMLCanvasElement, readonly data: GameData, guest = false) {
     const quality = QUALITIES[data.settings.quality] ?? QUALITIES.normale;
@@ -415,6 +417,9 @@ export class Game {
       modern.shaft = (0.3 + atmosphere.uShaft.value * 0.75) * (1 - mood.night * 0.55) * (1 - atmosphere.uCover.value * 0.85) * 0.36;
       this.pipeline.exposure = mood.exposure * 1.26;
     }
+    const { frost } = this.gameplay;
+    this.frost.style.opacity = frost.toFixed(2);
+    this.frost.style.setProperty('--full', Math.max(0, frost * 4 - 3).toFixed(2));
     this.audio.calm = !this.gameplay.frozen;
     if ((this.listening -= dt) <= 0) {
       this.listening = 1;

@@ -280,6 +280,13 @@ export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Ob
   return { mesh, obstacles };
 }
 
+/** Un fil qui pend entre deux points. */
+export function stretch(a: THREE.Vector3, b: THREE.Vector3) {
+  const middle = a.clone().lerp(b, 0.5);
+  middle.y -= 0.5 + a.distanceTo(b) * 0.045;
+  return new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, middle, b), 14, 0.035, 4), new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false }));
+}
+
 /** Câbles tendus de pylône en pylône. Chacun n'apparaît que quand son pylône est réparé : la route s'allume derrière soi. */
 export class PowerLine {
   readonly group = new THREE.Group();
@@ -287,23 +294,20 @@ export class PowerLine {
 
   constructor(terrain: Terrain, home: THREE.Vector3, giants: readonly Sleeper[]) {
     const ground = (p: Pylon) => terrain.heightAt(p.x, p.z);
-    const stretch = (id: string, a: THREE.Vector3, b: THREE.Vector3) => {
-      const middle = a.clone().lerp(b, 0.5);
-      middle.y -= 0.5 + a.distanceTo(b) * 0.045;
-      const curve = new THREE.QuadraticBezierCurve3(a, middle, b), geometry = new THREE.TubeGeometry(curve, 14, 0.035, 4);
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false }));
+    const span = (id: string, a: THREE.Vector3, b: THREE.Vector3) => {
+      const mesh = stretch(a, b);
       mesh.visible = false;
       this.group.add(mesh);
       return { id, mesh };
     };
     this.spans = PYLONS.map((p) => {
       const from = PYLONS.find((q) => q.id === p.prev);
-      return stretch(p.id, from ? insulatorOf(from, ground(from)) : home, insulatorOf(p, ground(p)));
+      return span(p.id, from ? insulatorOf(from, ground(from)) : home, insulatorOf(p, ground(p)));
     });
     // Au bout de la route, le fil finit sur l'épaule du géant qu'il réveille.
     for (const { giant, socket } of giants) {
       const last = PYLONS.find((p) => p.id === giant.pylon);
-      if (last) this.spans.push(stretch(last.id, insulatorOf(last, ground(last)), socket));
+      if (last) this.spans.push(span(last.id, insulatorOf(last, ground(last)), socket));
     }
   }
 

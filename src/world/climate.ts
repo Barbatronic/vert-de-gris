@@ -16,7 +16,7 @@ export const AIRS: Record<string, Air> = {
   // L'est : sous-bois sombre, brume basse, rayons entre les troncs.
   est: { fog: [0.56, 0.8, 0.78], far: 0.7, mist: 0.24, sun: [0.62, 0.78, 0.74], shaft: 0.6, wind: 0.55, dust: [0.66, 0.9, 0.9] },
   // Le nord : la neige partout, une lumière blanche et froide.
-  nord: { fog: [1.12, 1.2, 1.32], far: 0.72, mist: 0.1, sun: [0.86, 0.95, 1.1], shaft: 0, wind: 2.2, dust: [1.1, 1.2, 1.35] },
+  nord: { fog: [1.04, 1.12, 1.24], far: 0.5, mist: 0.16, sun: [0.86, 0.95, 1.1], shaft: 0, wind: 2.2, dust: [1.1, 1.2, 1.35] },
 };
 
 /** Le même air, une fois la pluie revenue : plus de brume, moins de poussière jaune. */

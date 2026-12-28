@@ -5,7 +5,7 @@ import { SHEETS, isAnimal, nameOf, isMale } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
-import { RETIRED, SPECIES, SPECIES_NAMES, Species, isBush, isMushroom } from './gameplay/species';
+import { SECRET, SPECIES, SPECIES_NAMES, Species, isBush, isMushroom } from './gameplay/species';
 import { told, toldOf } from './gameplay/told';
 import { TREES, TREE_NAMES, Tree, isTree } from './gameplay/trees';
 import { pictures } from './settings';
@@ -22,7 +22,7 @@ const SECTIONS: { id: Section; label: string }[] = [
 /** L'herbier range les plantes, puis les arbres. */
 const HERBARIUM: readonly (Species | Tree)[] = [...SPECIES_NAMES, ...TREE_NAMES];
 /** Celles qu'on peut encore rencontrer, ou qu'il a déjà dessinées. */
-const herbarium = (herbier: Record<Species, number>) => HERBARIUM.filter((s) => isTree(s) || !RETIRED.includes(s) || herbier[s]);
+const herbarium = (herbier: Record<Species, number>) => HERBARIUM.filter((s) => isTree(s) || !SECRET.includes(s) || herbier[s]);
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SVG = 'http://www.w3.org/2000/svg';

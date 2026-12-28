@@ -10,6 +10,24 @@ export const GATE = { x: 1.5, z: -50, half: 2.3 };
 /** La crête, de son pied intérieur à son pied extérieur, en part de l'ellipse. */
 export const INNER = 0.86, OUTER = 1.12;
 
+/** Le dernier géant, tout en haut. */
+export const LAST = { x: 0, z: -132, turn: 0 };
+/** Les poteaux du Nord, de la clairière au dernier géant. `heat` : au-delà du passage, ils chauffent. */
+export const NORTH_POLES = [
+  { id: 'nord-1', x: -4.4, z: -25, turn: 0.4, lean: 0.12, h: 4.6, heat: false },
+  { id: 'nord-2', x: -3.4, z: -41.5, turn: -0.3, lean: -0.1, h: 4.8, heat: false },
+  { id: 'nord-3', x: -5, z: -63, turn: 0.6, lean: 0.06, h: 4.7, heat: true },
+  { id: 'nord-4', x: 7, z: -77, turn: -0.5, lean: -0.08, h: 4.8, heat: true },
+  { id: 'nord-5', x: -7, z: -91, turn: 0.2, lean: 0.1, h: 4.6, heat: true },
+  { id: 'nord-6', x: 6, z: -105, turn: -0.7, lean: -0.05, h: 4.9, heat: true },
+  { id: 'nord-7', x: -5, z: -119, turn: 0.3, lean: 0.07, h: 5, heat: true },
+].map((p, i, all) => ({ ...p, prev: i ? all[i - 1].id : undefined }));
+export const HEATERS = NORTH_POLES.filter((p) => p.heat);
+/** Rayon où la neige a fondu, et où l'on se réchauffe. */
+export const WARM = 5;
+/** L'édelvis ne pousse qu'ici, au pied des montagnes, loin du chemin (idée de Barbatronic). */
+export const EDELVIS: readonly { x: number; z: number }[] = [[-0.72, 0.36], [0.74, 0.3], [-0.81, 0.05], [0.8, -0.08], [-0.76, -0.26], [0.72, -0.38], [-0.6, -0.55], [0.55, -0.58]].map(([x, z]) => ({ x: NORTH.x + x * NORTH.rx, z: NORTH.z + z * NORTH.rz }));
+
 /** 0 au centre du Nord, 1 sur la crête, plus au-dehors. */
 export const northness = (x: number, z: number) => Math.hypot((x - NORTH.x) / NORTH.rx, (z - NORTH.z) / NORTH.rz);
 /** Force du Nord à un endroit : 0 dehors, 1 dedans. */
@@ -57,5 +75,7 @@ export function northHeight(x: number, z: number, h: number, rough: number): num
   const inside = smoothstep(1.16, 0.92, d), floor = 0.5 + smoothstep(-55, -135, z) * 7 + (rough - 0.5) * 2.4;
   const cut = z > NORTH.z ? smoothstep(GATE.half + 0.4, GATE.half + 4.5, Math.abs(x - GATE.x)) : 1;
   const ridge = smoothstep(0.84, 0.97, d) * smoothstep(1.17, 1.05, d);
-  return h * (1 - inside) + floor * inside + ridge * cut * (4.2 + rough * 3.5);
+  // Le dernier géant est assis sur un replat.
+  const seat = smoothstep(12, 5, Math.hypot(x - LAST.x, z - LAST.z)), low = floor * (1 - seat) + 6.6 * seat;
+  return h * (1 - inside) + low * inside + ridge * cut * (4.2 + rough * 3.5);
 }

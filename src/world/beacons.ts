@@ -102,7 +102,7 @@ export class Beacons {
   }
 }
 
-function haloTexture() {
+export function haloTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const c = canvas.getContext('2d')!, g = c.createRadialGradient(32, 32, 0, 32, 32, 32);

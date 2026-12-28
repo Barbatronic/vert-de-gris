@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
-import { CLEARING, GIANTS, Giant, PYLONS, Pylon } from './clearing';
+import { CLEARING, GIANTS, Giant, PYLONS as ROADS, Pylon } from './clearing';
+import { LAST, NORTH_POLES } from './north';
+
+/** Ceux des trois routes, puis ceux du Nord. */
+const PYLONS: readonly Pylon[] = [...ROADS, ...NORTH_POLES];
 
 const OCHRE = '#9c7a48', CREAM = '#b9aa84', IRON = '#4b4a48', DARK = '#2e2f32', RUST = '#74503a';
 /** Le câble tient d'un côté, la lampe pend de l'autre : toujours les mêmes, pour que la ligne ne traverse aucun poteau. */
@@ -18,7 +22,7 @@ const tilt = ({ lean, turn }: Pylon): Point => [lean * 0.4, turn, lean];
 const footAt = (p: Pylon, ground: number): Point => [p.x, ground - 0.3, p.z];
 /** De quel côté tourner les branches : en travers de la ligne, comme sur un vrai poteau. */
 export function heading(p: Pylon): number {
-  const from = PYLONS.find((q) => q.id === p.prev) ?? CLEARING.sleeper, to = PYLONS.find((q) => q.prev === p.id) ?? GIANTS.find((g) => g.pylon === p.id);
+  const from = PYLONS.find((q) => q.id === p.prev) ?? CLEARING.sleeper, to = PYLONS.find((q) => q.prev === p.id) ?? GIANTS.find((g) => g.pylon === p.id) ?? (p.id === NORTH_POLES[NORTH_POLES.length - 1].id ? LAST : undefined);
   const way = new THREE.Vector2(p.x - from.x, p.z - from.z).normalize();
   if (to) way.add(new THREE.Vector2(to.x - p.x, to.z - p.z).normalize());
   return Math.atan2(way.x, way.y);

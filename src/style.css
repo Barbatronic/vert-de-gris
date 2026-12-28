@@ -333,6 +333,8 @@ body::before { top: 0; translate: 0 -101%; }
 body::after { bottom: 0; translate: 0 101%; }
 body.cinema::before, body.cinema::after { translate: 0 0; }
 /* Départ : une page blanche et le titre. « Se réveiller » fait tomber une tache d'encre, et la scène apparaît dedans. */
+/* Le givre : il part des bords, puis couvre tout. */
+#frost { position: fixed; inset: 0; z-index: 2; opacity: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgb(236 243 250 / var(--full, 0)) 30%, #e6eff8 88%); }
 #wake { position: fixed; inset: 0; z-index: 3; visibility: hidden; }
 .waking #wake { visibility: visible; }
 #wake-ink { position: absolute; inset: 0; width: 100%; height: 100%; }

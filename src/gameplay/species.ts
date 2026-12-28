@@ -144,7 +144,7 @@ export const SPECIES = {
   edelvis: {
     name: 'Édelvis', male: true, seed: 'edelvis', grow: 70, light: 0.22, soil: 0.05, when: 'nuit',
     habitat: "Une étoile de feutre gris, vissée au ras du sol. On ne la déviderait pas. Elle attend la nuit pour s'ouvrir.",
-    wild: "Ne pousse seule qu'autour du géant de l'est. Tient dans une terre presque sèche et la nourrit bien. Les phalampes viennent la voir la nuit.",
+    wild: "Ne pousse que dans les montagnes du Nord, au pied des rochers. La neige ne la gêne pas. Ailleurs, elle ne vient que sur une butte.",
     lamp: 'Une bonne lumière, un peu froide.',
     use: "Ne pousse que la nuit. N'abîme pas la terre.",
   },
@@ -220,7 +220,7 @@ export const isBush = (kind: string): kind is Bush => BUSHES.includes(kind as Bu
 export const MUSHROOMS = ['aimanite', 'roulemelle', 'chantournelle'] as const satisfies readonly Species[];
 export type Mushroom = (typeof MUSHROOMS)[number];
 export const isMushroom = (kind: string): kind is Mushroom => MUSHROOMS.includes(kind as Mushroom);
-/** En réserve : elles ne poussent plus nulle part, et l'herbier ne les attend plus. Qui les a déjà dessinées les garde (choix de Barbatronic). */
-export const RETIRED: readonly Species[] = ['edelvis'];
+/** Celle du Nord : l'herbier n'en dit rien tant qu'on ne l'a pas dessinée. */
+export const SECRET: readonly Species[] = ['edelvis'];
 /** Se cultive-t-elle sur une butte ? */
 export const fitsBed = (kind: string) => !isBush(kind) && !isMushroom(kind);

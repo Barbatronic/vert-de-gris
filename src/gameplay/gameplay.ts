@@ -20,11 +20,11 @@ import { landingOn } from '../world/landing';
 import { Beacons, PLACES, Place, isKnown } from '../world/beacons';
 import { Camp } from '../world/camp';
 import { World } from '../world/world';
-import { OUTER, galeAt, northness } from '../world/north';
+import { HEATERS, LAST, OUTER, galeAt, northShare, northness } from '../world/north';
 import { WALK_RADIUS } from '../world/terrain';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
-import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, enrich, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, canGrow, thirstOf, hedgeAt, inLee, HABITS } from './eco';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, enrich, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, snowbloom, canGrow, thirstOf, hedgeAt, inLee, HABITS } from './eco';
 import { Handwork, Task } from '../actors/handwork';
 import { Shavings } from './shavings';
 import { Recipe, craft, hasRoom, rushOf } from './crafting';
@@ -47,7 +47,8 @@ import { SPECIES, SPECIES_NAMES, Species, fitsBed, infoOf, isBush, isMushroom } 
 import { Aura, Auras, Plant, Puffs, buildShelter, createItem, createPart, createPlant } from './things';
 import { BREACH, VALVE } from '../world/dam';
 import { DAM } from '../world/dam-place';
-import { WORKS, canRestore, costOf, energyOf, fixedOf, flows, isFallen, nextAtDam, restore } from './energies';
+import { blizzardAt, chill, heaterAt } from './cold';
+import { WORKS, allPower, canRestore, costOf, energyOf, fixedOf, flows, isFallen, nextAtDam, restore } from './energies';
 import { Waterer } from './waterer';
 
 /** Une chose avec laquelle on peut agir en ce moment. */
@@ -1578,6 +1579,7 @@ export class Gameplay {
       else if (place.kind === 'caisse' && !progress.taken.includes(place.id)) offer(`cache-${place.id}`, at, () => this.openCache(place), { ...more, cursor: 'malle', label: 'Ouvrir la caisse' });
     }
     this.offerEnergies(offer);
+    if (this.northOpen && Math.hypot(LAST.x - here.x, LAST.z - here.z) < 30) offer('dernier', this.onGround(LAST.x, LAST.z + 4.5, 0), () => {}, { ready: () => false, lift: 1.6, grab: 1.8, cursor: 'oeil', label: 'Le dernier géant. Il dort sous la neige' });
     for (const giant of GIANTS.slice(1)) {
       const at = this.farFoot(giant);
       if (at.distanceTo(here) > 30) continue;
@@ -1739,7 +1741,46 @@ export class Gameplay {
   gale = 0;
   /** Toute l'énergie du monde est-elle réunie ? */
   get northOpen(): boolean {
-    return false;
+    return allPower(this.progress);
+  }
+  /** Le froid du Nord, de 0 à 1. */
+  cold = 0;
+  /** Gelé : tout devient blanc, puis il se réveille près d'un poêle. Secondes écoulées, ou -1. */
+  private swoon = -1;
+  /** Dernier poêle où il s'est réchauffé. */
+  private hearth = HEATERS[0];
+  /** Givre sur l'image, de 0 à 1. */
+  get frost() {
+    return this.swoon < 0 ? this.cold * this.cold * 0.75 : clamp(this.swoon < 1.4 ? 0.75 + this.swoon / 4 : (3.4 - this.swoon) / 2);
+  }
+
+  /** Entre deux poteaux, le froid monte ; près du poêle, il s'en va (idée de Barbatronic). */
+  private freeze(dt: number) {
+    const { player, companion } = this, p = player.position;
+    if (this.swoon >= 0) {
+      const before = this.swoon;
+      this.swoon += dt;
+      if (before < 1.4 && this.swoon >= 1.4) {
+        // Le dernier poêle, du côté où l'on arrivait.
+        player.place(this.hearth.x, this.hearth.z + 2.6);
+        companion.place(player.position);
+        this.cold = 0.35;
+        this.quiet = 0;
+        this.murmur('gele');
+        chronicle.add('Gelé dans le blizzard');
+      }
+      if (this.swoon > 3.4) this.swoon = -1;
+      return;
+    }
+    const { heater, warmth } = heaterAt(p.x, p.z), inside = northShare(p.x, p.z) > 0.5;
+    this.cold = chill(this.cold, dt, p.x, p.z);
+    if (inside && warmth > 0.3) {
+      this.hearth = heater;
+      this.advise('poele');
+    }
+    if (this.cold > 0.45 && warmth < 0.3) this.advise('froid');
+    if (this.cold >= 1) this.swoon = 0;
+    if (inside && Math.hypot(p.x - LAST.x, p.z - LAST.z) < 13) this.advise('dernier');
   }
 
   /** Le vent sec : il file sur la terre morte, grippe les rouages, et tombe dès qu'on revient au vert. */
@@ -1753,19 +1794,24 @@ export class Gameplay {
       if (edge > 0.3) this.advise('bord');
     }
     // Le vent du Nord garde le passage : plus on approche, plus il pousse (idée de Barbatronic).
-    const gale = this.northOpen ? 0 : galeAt(p.x, p.z);
+    const open = this.northOpen, gale = open ? 0 : galeAt(p.x, p.z), storm = open ? blizzardAt(p.x, p.z) : 0;
+    this.world.openNorth(open);
+    if (open) this.advise('nordOuvert');
+    this.freeze(dt);
+    // Dedans, le blizzard freine sans barrer la route.
+    if (storm > 0) p.z += storm * (0.55 + 0.3 * Math.sin(atmosphere.uTime.value * 0.7)) * dt;
     if (gale > 0) {
       p.z += gale * gale * 7.6 * dt;
       if (gale > 0.35) this.advise('nord');
     }
-    this.gale = damp(this.gale, gale, 2, dt);
+    this.gale = damp(this.gale, Math.max(gale, storm * 0.85), 2, dt);
     atmosphere.uSnow.value = this.gale;
     // Derrière une haie, le vent sec ne passe presque plus.
     const force = Math.max(edge, dry * (1 - 0.9 * (this.site.walls && this.site.way && inLee(this.site.walls, this.site.way, p.x, p.z) ? 1 : hedgeAt(progress.eco, p.x, p.z))) * (1 - atmosphere.uRain.value * 0.5));
     uDust.value = damp(uDust.value, force, 1.6, dt);
     if (this.pace > 1) progress.grit = 0;
     else gritty(progress, dt, force, homeland(p.x, p.z) === 'ouest' ? 1.7 : 1);
-    player.grit = progress.grit;
+    player.grit = Math.max(progress.grit, this.swoon >= 0 ? 1 : this.cold * 0.55);
     if (before < 0.35 && progress.grit >= 0.35) this.advise('vent');
     if (before < 0.75 && progress.grit >= 0.75) {
       this.murmur('vent');
@@ -1858,6 +1904,7 @@ export class Gameplay {
       chronicle.now = `J${progress.day} ${this.hour.toFixed(1)}h`;
       const before = eco.plants.filter((w) => w.kind !== 'herbe' && !w.dead);
       const sprouts = stepEco(eco, this.ecoClock / DAY_SECONDS, rules, Math.random, this.site, around);
+      if (this.northOpen) snowbloom(eco, (this.ecoClock / DAY_SECONDS) * rules.speed, Math.random);
       this.rot((this.ecoClock / DAY_SECONDS) * rules.speed);
       this.ecoClock = 0;
       this.stale = stepped = true;
@@ -2344,6 +2391,7 @@ export class Gameplay {
     let far = pond.r - 1.5;
     while (far < 12 && this.world.groundAt(pond.x + Math.cos(away) * far, pond.z + Math.sin(away) * far) < CLEARING.waterY + 0.16) far += 0.15;
     lay('aube-roue', 'aube', this.onGround(pond.x + Math.cos(away) * far, pond.z + Math.sin(away) * far, 0.16), [0.5, 0.7, 0.35], 1.7);
+    this.world.openNorth(this.northOpen);
     this.world.wheel.update(0, this.progress.places.includes('roue'), true);
     this.pourDam(0, true);
     this.scatterParts(lay);

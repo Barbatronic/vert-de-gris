@@ -7,10 +7,10 @@
  */
 import { inDam } from '../world/dam-place';
 import { type Way, wayOf } from './wind';
-import { MUSHROOMS, RETIRED, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
+import { MUSHROOMS, SECRET, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
 import { TREE_NAMES, Tree } from './trees';
 import { createRng } from '@shared/rng';
-import { OUTER, northness } from '../world/north';
+import { OUTER, northness, EDELVIS } from '../world/north';
 import { GIANTS, PONDS, PYLONS, biomeAt, giantAt, homeland, toRoad } from '../world/clearing';
 
 /** Côté d'une case de sol, en mètres, et nombre de cases par côté. */
@@ -183,7 +183,7 @@ const FAR = 42;
 /** Espèces d'un seul biome, et le géant qui veille dessus. */
 const homeOf = new Map<Kind, string>(GIANTS.flatMap((g) => [[g.tree, g.id], ...(g.flower ? [[g.flower, g.id]] : []), ...(g.more ?? []).map((kind) => [kind, g.id])] as [Kind, string][]));
 for (const kind of MUSHROOMS) homeOf.set(kind, 'est');
-for (const kind of RETIRED) homeOf.set(kind, 'nulle part');
+for (const kind of SECRET) homeOf.set(kind, 'nord');
 /** Pied du géant : le centre des bandes. */
 const CENTRE = { x: -5, z: -7 };
 const bandOf = new Map(([...BANDS, ...BUSH_BANDS] as const).map(([kind, near, far]) => [kind, { near, far }]));
@@ -195,8 +195,8 @@ const EDGE = [0.1, 0.6] as const;
 /** Une plante est-elle à sa place ici ? 1 chez elle, 0 dans un biome qui n'est pas le sien ; entre les deux, à la lisière (demande de Barbatronic). */
 export function suits(kind: Kind, x: number, z: number): number {
   const home = homeOf.get(kind) ?? 'maison', { id, share } = biomeAt(x, z);
-  // Rien ne pousse dans la neige.
-  if (id === 'nord' && share > 0.02) return 0;
+  // Rien ne pousse dans la neige, sauf l'édelvis.
+  if (id === 'nord' && share > 0.02) return home === 'nord' ? 1 : 0;
   // Une voyageuse prend partout, mais loin de la maison elle laisse la place aux plantes du pays.
   if (TRAVELLERS.has(kind)) return kind === 'herbe' || share < EDGE[0] ? 1 : 0.4;
   if (share >= EDGE[0] && share < EDGE[1]) return home === 'maison' || home === id ? 0.3 : 0;
@@ -246,7 +246,7 @@ export const ripe = (p: Plant) => p.g >= 1 && !p.dead;
  * Dès que ça dépasse 0, elle ne repoussera plus en mourant ; à 1, elle rapetisse.
  */
 export function thirstOf(eco: Eco, p: Plant): number {
-  if (p.dead) return 0;
+  if (p.dead || hardy(p)) return 0;
   const need = HABITS[p.kind].soil;
   if (!need) return 0;
   const t = (need * 1.02 - lifeAt(eco, p.x, p.z)) / (need * 0.47);
@@ -364,6 +364,19 @@ const cover = new Float64Array(SIZE * SIZE), crowdHere = new Uint16Array(SIZE * 
 
 /** Le biome de chaque plante : elle ne bouge pas, on ne le cherche qu'une fois. */
 const homes = new WeakMap<Plant, string>();
+/** Un édelvis du Nord. */
+export const hardy = (p: { kind: Kind; x: number; z: number }) => p.kind === 'edelvis' && northness(p.x, p.z) < 1;
+const EDELVIS_DAYS = 1.5;
+/** Au Nord ouvert, un édelvis revient peu à peu à chacune de ses places. Au premier passage, ils sont tous là. */
+export function snowbloom(eco: Eco, days: number, rng: () => number) {
+  const first = !eco.met?.includes('edelvis');
+  for (const { x, z } of EDELVIS) {
+    if (eco.plants.some((p) => p.kind === 'edelvis' && Math.hypot(p.x - x, p.z - z) < 1) || !(first || rng() < days * 0.5)) continue;
+    eco.plants.push({ id: eco.next++, kind: 'edelvis', x, z, g: first ? 1 : 0.04, age: 0 });
+  }
+  if (first) (eco.met ??= []).push('edelvis');
+}
+
 function homeOfPlant(p: Plant): string {
   let home = homes.get(p);
   if (home === undefined) homes.set(p, (home = homeland(p.x, p.z)));
@@ -473,6 +486,11 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
     if (p.dead) continue;
     const soil = life[cellOf(p.x, p.z)] ?? 0, nature = NATURE[homeOfPlant(p)], boost = nature.grow * (h.tree && caps.length && fed(p) ? 1.7 : 1);
     p.age += dt;
+    // L'édelvis se passe de terre : la neige lui suffit.
+    if (hardy(p)) {
+      p.g = Math.min(1, p.g + dt / EDELVIS_DAYS);
+      continue;
+    }
     if (h.tree) {
       const wood = (p.wood ?? 1) + (dt / rules.branchDays) * Math.min(1, soil * 1.4) * boost * (p.wood! < 0.12 ? -0.6 : 1);
       p.wood = Math.min(1, Math.max(0, wood));
@@ -741,7 +759,7 @@ export function widen(eco: Eco, rng: () => number) {
 
 /** Le Nord est sous la neige : ce qui poussait là avant n'y est plus. */
 export function meltAway(eco: Eco) {
-  const buried = (p: { x: number; z: number }) => northness(p.x, p.z) < OUTER + 0.04 || inDam(p.x, p.z, 0.3);
+  const buried = (p: { x: number; z: number; kind: Kind }) => !hardy(p) && northness(p.x, p.z) < OUTER + 0.04 || inDam(p.x, p.z, 0.3);
   if (eco.plants.some(buried)) eco.plants = eco.plants.filter((p) => !buried(p));
   if (eco.bank.some(buried)) eco.bank = eco.bank.filter((p) => !buried(p));
 }

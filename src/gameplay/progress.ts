@@ -3,7 +3,7 @@
  * ce qui disparaît. Tout tient dans `Progress`, enregistré tel quel dans la sauvegarde.
  */
 import { outOfDam } from '../world/dam-place';
-import { outOfNorth } from '../world/north';
+import { HEATERS, WARM, northShare, outOfNorth } from '../world/north';
 import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
 import type { Log } from './logs';
@@ -349,6 +349,8 @@ export function pullTuft(p: Progress, plant: Plant): boolean {
 
 /** À quel point on est loin du vert, de 0 (à quelques pas d'une terre vivante) à 1. */
 export function dryness(p: Progress, x: number, z: number): number {
+  // Dans la neige, c'est le froid qui compte, pas la poussière.
+  if (northShare(x, z) > 0.3) return 0;
   // Au refuge et autour de chaque butte, le coffre ne craint jamais rien.
   if (underLight(p, x, z)) return 0;
   if (Math.hypot(x - HAVEN.x, z - HAVEN.z) < HAVEN.r + 3.5 || p.beds.some((b) => Math.hypot(x - b.x, z - b.z) < 5)) return 0;
@@ -366,7 +368,9 @@ export const readiness = (p: Progress, { x, z }: { x: number; z: number }) =>
 
 /** Un pylône rallumé veille sur ses alentours : la lanterne n'y craint ni la nuit ni la poussière. */
 export const underLight = (p: Progress, x: number, z: number) =>
-  PLACES.some((place) => place.kind === 'pylone' && p.places.includes(place.id) && Math.hypot(place.x - x, place.z - z) < 10);
+  PLACES.some((place) => place.kind === 'pylone' && p.places.includes(place.id) && Math.hypot(place.x - x, place.z - z) < 10) ||
+  // Au Nord, on ne passe que si tout est allumé.
+  HEATERS.some((h) => Math.hypot(h.x - x, h.z - z) < WARM);
 
 // --- Pylônes et géants ---
 

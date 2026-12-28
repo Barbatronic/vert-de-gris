@@ -34,10 +34,12 @@ export class World {
   readonly motes: THREE.Points;
   readonly flora: Flora;
   private scenery: Scenery;
-  private north: NorthLand;
+  readonly north: NorthLand;
   readonly dam: Dam;
   /** Le Nord est-il ouvert ? Fermé, le vent en barre l'entrée. */
   private northOpen = false;
+  /** Première image : ce qui marchait déjà est allumé d'emblée. */
+  private fresh = true;
   private threads: Threads;
   readonly wheel: WaterWheel;
   readonly grass: Grass;
@@ -66,7 +68,7 @@ export class World {
     const ruins = createRuins(this.terrain);
     this.scenery = new Scenery(this.terrain);
     this.site.walls = this.scenery.walls;
-    this.north = new NorthLand(this.terrain);
+    this.north = new NorthLand(this.terrain, this.sleeper.group.localToWorld(new THREE.Vector3(-1.1, 6.5, -1.3)));
     this.dam = new Dam(this.terrain);
     this.threads = new Threads(this.terrain);
     this.wheel = new WaterWheel(this.terrain);
@@ -91,7 +93,8 @@ export class World {
   /** Ce qui bouge dans le décor. */
   animate(dt: number, at: { x: number; z: number }) {
     this.scenery.update(dt, at);
-    this.north.update(at);
+    this.north.update(dt, at, this.northOpen, this.fresh);
+    this.fresh = false;
     this.dam.group.visible = Math.hypot(at.x - DAM.x, at.z - DAM.z) < 52;
   }
 

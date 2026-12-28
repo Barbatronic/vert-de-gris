@@ -293,7 +293,14 @@ Les trois énergies (`energies.ts`), chacune avec son geste :
 - **Le vent** : huit éoliennes dans l'ouest. Elles grincent depuis longtemps : une olivis pressée dans le graisseur de chacune. Graissée, elle file et sa lampe s'allume.
 - **L'eau** : le barrage de l'est (`dam.ts`, `dam-place.ts`), au-dessus de la mare. On bouche la brèche en quatre rangs de trois branches, puis on ouvre la vanne : le lac monte, et la roue tourne.
 
-Construit en étapes : le passage et le vent, puis les énergies ; le blizzard et les poteaux chauffants viennent ensuite. Ouvert : ce qui se passe quand on atteint le dernier géant.
+Une fois tout réuni (`north.ts`, `north-land.ts`, `cold.ts`) :
+
+- Le vent du passage tombe, et sept lampes s'allument l'une après l'autre vers le nord. Les cinq dernières ont un poêle à leur pied.
+- Dedans, le blizzard freine sans barrer la route. Le froid monte en une vingtaine de secondes loin d'un poêle, givre l'image et raidit la marche ; il s'en va en quelques secondes près du feu. Gelé, on ne perd rien : la malle le ramène au dernier poêle.
+- L'édelvis pousse à huit endroits au pied des montagnes, loin du chemin : aller la chercher, c'est risquer le froid. L'herbier n'en dit rien tant qu'on ne l'a pas dessinée. Elle revient en quelques jours.
+- Le dernier géant dort sous la neige. Son fil est noir.
+
+Ouvert : ce qui se passe quand on atteint le dernier géant (Barbatronic y réfléchit).
 
 ## Bricoler, ça se voit
 
