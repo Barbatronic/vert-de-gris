@@ -6,6 +6,7 @@ import { journal } from '../journal';
 import { Door, Wire, knock, newCode, openDoor } from './link';
 import { FromGuest, FromHost, Gazette, HostPose, PROTOCOL, Welcome, pack, readHostPose, readStance, towardHour, unpack, visitOf } from './messages';
 import type { Progress } from '../gameplay/progress';
+import { stats } from '../stats';
 
 /** Secondes entre deux nouvelles : des gestes, et de la clairière. */
 const STEP = 1 / 15, NEWS = 2.5;
@@ -118,6 +119,7 @@ export class Hosting implements Stroll {
         clearTimeout(idle);
         this.friend = friend;
         this.game.companion.friend = friend.body.position;
+        stats.count('balade/a-deux');
         this.onChange();
       }
     };

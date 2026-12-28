@@ -3,6 +3,7 @@ import { LEVELS, Level, rulesOf } from './gameplay/level';
 import type { Game } from './game';
 import type { Pad } from './pad';
 import { GameData, download, saves } from './settings';
+import { stats } from './stats';
 import type { Waking } from './waking';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -16,7 +17,10 @@ export class StartMenu {
     // Tant que le géant ne l'a pas posé, il n'y a encore rien à retrouver ni à perdre.
     const begun = progress.intro !== 'reveil', label = LEVELS[progress.level ?? 'aventure'].label;
     $('go-on').hidden = !begun;
-    $('go-on').onclick = () => waking.start();
+    $('go-on').onclick = () => {
+      stats.count('partie/continuer');
+      waking.start();
+    };
     $('go-on-day').textContent = `Jour ${progress.day}, ${label}`;
 
     for (const [name, info] of Object.entries(LEVELS) as [Level, (typeof LEVELS)[Level]][]) {
@@ -38,6 +42,7 @@ export class StartMenu {
     if (progress.intro === 'reveil' && !awake) {
       progress.level = level;
       Object.assign(progress.rules, rulesOf(level));
+      stats.count(`niveau/${level}`);
       return this.waking.start();
     }
     $('replace-text').textContent = `Ta clairière du jour ${progress.day} sera remplacée par une partie neuve, en ${LEVELS[level].label}. On ne pourra pas revenir en arrière.`;
@@ -45,6 +50,7 @@ export class StartMenu {
   }
 
   private replace() {
+    stats.count(`niveau/${this.level}`);
     const fresh = saves.defaults();
     this.begin({ ...fresh, settings: this.game.data.settings, progress: { ...fresh.progress, level: this.level, rules: rulesOf(this.level) } });
   }

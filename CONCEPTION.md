@@ -247,3 +247,7 @@ L'hôte seul fait vivre la clairière (`src/duo/stroll.ts`). Il envoie quinze fo
 Les deux navigateurs se parlent directement (PeerJS, chargé seulement quand on invite ou qu'on rejoint). Un service gratuit extérieur sert à se trouver. Le code marche tant que le jeu de l'hôte reste ouvert, pour un seul invité à la fois.
 
 Pour la suite, décidé par Barbatronic : une seule malle pour les deux. Quand l'invité pourra cueillir, il ne pourra ni détruire un arbre, ni prendre la dernière fleur d'une espèce.
+
+## Statistiques
+
+Demandées par Barbatronic, sur GoatCounter (`src/stats.ts`). On compte : l'ouverture du jeu (`/`, ou `/visite` chez un ami), `partie/continuer`, `niveau/…`, `jour/2` à `jour/50`, `temps/5-min` à `temps/120-min`, `zone/sud`, `zone/ouest`, `zone/est`, `images/complet/…` ou `images/simple/…` (fluidité sur une minute), `balade/code` et `balade/a-deux`. Un même joueur ne compte qu'une fois par nom en huit heures. Rien ne part de l'aperçu, d'un essai ou d'une copie du jeu, ni l'adresse de la page, qui peut contenir un code d'invitation. Le joueur peut refuser dans Options, À propos.

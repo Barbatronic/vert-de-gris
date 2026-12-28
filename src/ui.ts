@@ -12,6 +12,7 @@ import { journal } from './journal';
 import { DuoMenu } from './duo/menu';
 import { Pad } from './pad';
 import { StartMenu } from './start-menu';
+import { stats } from './stats';
 import { MorningTag } from './morning';
 import { Waking, skipStart } from './waking';
 import { Dialogue } from './dialogue';
@@ -143,6 +144,14 @@ export class Ui {
       flip.checked = !!settings[key];
       flip.onchange = () => (settings[key] = flip.checked);
     }
+
+    const counted = $<HTMLInputElement>('counted');
+    counted.checked = stats.allowed;
+    counted.onchange = () => {
+      if (stats.allow(counted.checked)) return;
+      counted.checked = stats.allowed;
+      this.say('Ce navigateur refuse de retenir ce choix.');
+    };
 
     const adapt = $<HTMLInputElement>('adapt');
     adapt.checked = settings.adapt !== false;

@@ -1,5 +1,6 @@
 import type { Game } from '../game';
 import { isCode, readCode, spell, visitUrl } from './link';
+import { stats } from '../stats';
 import { Hosting } from './stroll';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -45,6 +46,7 @@ export class DuoMenu {
       return this.say("Impossible d'avoir un code pour l'instant. Vérifie ta connexion et réessaie.");
     }
     this.host = game.stroll = host;
+    stats.count('balade/code');
     $('duo-code').textContent = spell(host.code);
     $('duo-mine').hidden = false;
     const wait = "Donne ce code à ton ami. Il marche tant que ton jeu reste ouvert.";

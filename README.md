@@ -57,6 +57,7 @@ Chaque envoi sur `main` lance les tests, construit le site et le met en ligne. �
 | Tes propres dessins d'objets | à déposer dans `carnet/` |
 | La météo | `src/render/weather.ts` |
 | Le saut et l'animation du personnage | `src/actors/player.ts` |
+| Les statistiques de jeu | `src/stats.ts`, vers GoatCounter, depuis le vrai site seulement |
 | Les niveaux de qualité graphique | `src/settings.ts` |
 
 Les intentions de jeu sont dans [`CONCEPTION.md`](CONCEPTION.md).

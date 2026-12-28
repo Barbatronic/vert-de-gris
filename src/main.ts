@@ -8,6 +8,9 @@ import { GameData, pictures, saves } from './settings';
 import { journal } from './journal';
 import { paintKit } from './sketchbook';
 import { Ui } from './ui';
+import { stats } from './stats';
+import { PIXEL } from './render/pixel-art';
+import { giantAt } from './world/clearing';
 import { isCode } from './duo/link';
 import { Visit } from './duo/stroll';
 
@@ -69,6 +72,7 @@ async function start() {
     location.reload();
   };
   const ui = new Ui(game, (data) => void restart(data));
+  stats.visit(!!visit);
 
   const wake = () => game.audio.start();
   addEventListener('pointerdown', wake);
@@ -122,6 +126,8 @@ async function start() {
       const ready = performance.now();
       game.render();
       game.measure(since, ready - begun, performance.now() - ready);
+      const { x, z } = game.player.position;
+      if (!visit && game.gameplay.awake) stats.play(since, { day: game.gameplay.progress.day, zone: giantAt(x, z).id, simple: !PIXEL });
     } catch (error) {
       journal.note(error, game.summary());
     }
