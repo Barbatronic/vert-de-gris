@@ -4,6 +4,7 @@ import { Input } from '@shared/input';
 import { Point } from '@shared/path-grid';
 import { Companion } from '../actors/companion';
 import { Player } from '../actors/player';
+import { GIANTS } from '../world/clearing';
 import { World } from '../world/world';
 import type { Relic } from '../world/scenery';
 import { ITEMS } from './inventory';
@@ -15,6 +16,10 @@ import { Gameplay, REACH, Target } from './gameplay';
 /** Distance à l'écran, en fraction de la hauteur, pour attraper un objet à la souris. */
 const GRAB = 0.055, GRAB_COMPANION = 0.05;
 const RUN_FROM = 7;
+/** D'aussi loin, un géant se laisse encore viser. */
+const GIANT_FAR = 32;
+/** Autour du centre de son coffre, c'est le coffre qu'on vise. */
+const HATCH_RADIUS = 0.72;
 /** Secondes à rester sur un vestige avant que la malle en parle. */
 const LINGER = 1.4;
 const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
@@ -326,29 +331,52 @@ export class MousePlay {
 
   /** Objet sous le curseur, avec une marge confortable. */
   private find(x: number, y: number): Hover {
-    let best: Hover = null, score = 1;
+    let best: Hover = null, score = 1, front = Infinity;
     const test = (at: THREE.Vector3, lift: number, grab: number, hover: Hover) => {
       this.probe.copy(at).y += lift;
       const depth = this.probe.distanceTo(this.camera.position);
-      this.probe.project(this.camera);
+      // Ce qui est dans le dos de la caméra se projette quand même à l'écran.
+      if (this.probe.project(this.camera).z > 1) return;
       const d = Math.hypot((this.probe.x * 0.5 + 0.5 - x) * this.camera.aspect, 0.5 - this.probe.y * 0.5 - y);
       const s = d / (grab * this.reach * Math.min(1.5, Math.max(0.7, 24 / depth)));
       if (s < score) {
         score = s;
         best = hover;
+        front = depth;
       }
     };
     for (const target of this.gameplay.targets()) if (!target.second) test(target.at, target.lift, GRAB * target.grab, { kind: 'target', target });
-    // Le géant : on lui parle de loin, tant qu'on le voit bien.
-    const { face } = this.world.sleeper, calls = this.gameplay.calling;
-    if (!best && (calls || Math.hypot(face.x - this.player.position.x, face.z - this.player.position.z) < 9)) test(face, 0, GRAB * (calls ? 3.4 : 2), { kind: 'giant' });
-    if (this.player.sitting) return best && (best as { kind: string }).kind === 'giant' ? best : null;
+    // Quand le géant appelle, son visage se laisse viser même un peu à côté.
+    const { face } = this.world.sleeper;
+    if (!best && this.gameplay.calling) test(face, 0, GRAB * 3.4, { kind: 'giant' });
+    const giant = this.giantAt(x, y);
+    if (this.player.sitting) return giant?.hover.kind === 'giant' ? giant.hover : best && (best as { kind: string }).kind === 'giant' ? best : null;
     // Le coffre passe après tout le reste : il ne doit jamais gêner un geste.
     if (!best) test(this.companion.position, 0.7, GRAB_COMPANION, { kind: 'companion' });
     // Lui-même, seulement à l'arrêt : sinon on s'assoirait en voulant marcher.
     const { velocity } = this.player;
     if (!this.route.length && !this.player.sitting && Math.hypot(velocity.x, velocity.z) < 0.3) test(this.player.position, 0.6, GRAB * 0.75, { kind: 'self' });
-    return best;
+    // Tout le corps du géant compte (demande de Barbatronic), sauf si quelque chose se trouve devant lui. Son coffre, lui, ne déborde plus sur son ventre.
+    const over = best as Hover, his = over?.kind === 'target' && /^(trappe|geant)/.test(over.target.key);
+    return giant && (!best || his || front > giant.depth - 0.4) ? giant.hover : best;
+  }
+
+  /** Le géant sous le curseur : sur son coffre, on vise le coffre ; partout ailleurs, on lui parle. */
+  private giantAt(x: number, y: number): { hover: NonNullable<Hover>; depth: number } | null {
+    this.ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), this.camera);
+    const p = this.player.position;
+    for (const [i, { id, x: gx, z: gz }] of GIANTS.entries()) {
+      if (Math.hypot(gx - p.x, gz - p.z) > GIANT_FAR) continue;
+      const hit = this.ray.intersectObjects(this.world.giants[i].body, false)[0];
+      if (!hit) continue;
+      const at = (key: string) => this.gameplay.targets().find((t) => t.key === key), { camp } = this.gameplay;
+      const mouth = i ? camp.far.get(id)!.mouth : camp.hatchMouth, chest = at(i ? `trappe-${id}` : 'trappe');
+      if (chest && hit.point.distanceTo(mouth) < HATCH_RADIUS + 0.4 && this.ray.ray.distanceToPoint(mouth) < HATCH_RADIUS) return { hover: { kind: 'target', target: chest }, depth: hit.distance };
+      const far = i ? at(`geant-${id}`) : null;
+      if (i && !far) return null;
+      return { hover: far ? { kind: 'target', target: far } : { kind: 'giant' }, depth: hit.distance };
+    }
+    return null;
   }
 
   /** Texte de l'action sous le curseur. */

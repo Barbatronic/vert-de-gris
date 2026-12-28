@@ -14,6 +14,8 @@ const OCHRE = '#9c7a48', CREAM = '#b9aa84', IRON = '#4b4a48', DARK = '#2e2f32', 
 export class Sleeper {
   readonly group = new THREE.Group();
   readonly obstacles: Obstacle[];
+  /** Tout ce qui se laisse viser pour lui parler. */
+  readonly body: THREE.Mesh[] = [];
   readonly face = new THREE.Vector3();
   /** Creux de la main ouverte : on peut y grimper. */
   readonly palm = new THREE.Vector3();
@@ -49,6 +51,7 @@ export class Sleeper {
       const mesh = new THREE.Mesh(b.build(), metal);
       mesh.castShadow = mesh.receiveShadow = true;
       parent.add(mesh);
+      this.body.push(mesh);
       return mesh;
     };
 
@@ -179,6 +182,7 @@ export class Sleeper {
     const foliage = new THREE.Mesh(leaves.build(), leafMaterial);
     foliage.castShadow = foliage.receiveShadow = true;
     this.torso.add(foliage);
+    this.body.push(foliage);
 
     // Une pousse contre le poignet, à l'écart de celui qui s'assoit dans la main.
     const sprout = new LeafCloud(rng), stems = new MeshBuilder(), shoot = new THREE.Vector3(4.02, 0.1, 4.42);
