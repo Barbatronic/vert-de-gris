@@ -64,7 +64,7 @@ export const FAUNA = {
     glimpse: "On l'entend avant de le voir. Il s'arrête dès qu'on approche.",
     name: 'Cigalvano',
     portrait: "Un cigalvano. Le dos doré à l'or fin, et deux petites membranes qui vibrent quand il fait chaud. Un transformateur, en plus joyeux.",
-    role: "Il vit dans le sud, sur les tournevisols. Quand il se tait, c'est qu'un nuage arrive.",
+    role: "Il vit dans le sud, sur les tournevisols. Quand il se tait, c'est qu'un nuage arrive. La nuit, il se cache dans l'herbe, et on l'entend jusque chez nous.",
   },
   coccinelle: {
     ...SMALL, family: 'insecte', likes: ['coqueliclic'], female: true,

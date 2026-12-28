@@ -3,7 +3,7 @@ import { newProgress } from '../src/gameplay/progress';
 import { chorusOf } from '../src/gameplay/chorus';
 
 describe('Les bruits de la nature', () => {
-  it('au début, presque rien : quelques feuilles, pas un oiseau, pas un grillon', () => {
+  it('au début, presque rien : quelques feuilles, pas un oiseau, pas un cigalvano', () => {
     const { eco } = newProgress();
     for (const at of [{ x: 0, z: -4 }, { x: -12, z: 0 }, { x: 60, z: 20 }]) {
       const c = chorusOf(eco, at);

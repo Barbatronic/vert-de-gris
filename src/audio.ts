@@ -2,7 +2,7 @@ import { clamp, damp } from '@shared/math';
 import { Chorus, SILENCE } from './gameplay/chorus';
 import { Music } from './music';
 
-/** Ambiance sonore entièrement synthétisée : vent, oiseaux, grillons, pas, métal et bois. */
+/** Ambiance sonore entièrement synthétisée : vent, oiseaux, cigalvanos, pas, métal et bois. */
 export class Audio {
   enabled = true;
   /** Volume de l'ambiance, de 0 à 1. */
@@ -15,7 +15,7 @@ export class Audio {
   private ctx?: AudioContext;
   private master?: GainNode;
   private wind?: GainNode;
-  private crickets?: GainNode;
+  private cigales?: GainNode;
   private hum?: GainNode;
   private rain?: GainNode;
   private haze?: GainNode;
@@ -27,7 +27,7 @@ export class Audio {
   stream = 0;
   /** La roue du personnage sur la terre, de 0 (à l'arrêt) à 1. */
   wheel = 0;
-  private level = { wind: 0, crickets: 0, hum: 0 };
+  private level = { wind: 0, cigales: 0, hum: 0 };
   private nextBird = 2;
   /** Dernier mouvement du géant : il s'efface si le suivant commence. */
   private weight?: GainNode;
@@ -77,9 +77,9 @@ export class Audio {
       noise.connect(band).connect(this.wind);
       noise.start();
 
-      this.crickets = gain(ctx, 0, this.master);
+      this.cigales = gain(ctx, 0, this.master);
       for (const [pitch, rhythm] of [[4300, 17], [4720, 21]]) {
-        const pulse = gain(ctx, 0, this.crickets);
+        const pulse = gain(ctx, 0, this.cigales);
         oscillator(ctx, 'sine', pitch).connect(pulse);
         const beat = gain(ctx, 0.5, pulse.gain);
         oscillator(ctx, 'sine', rhythm).connect(beat);
@@ -124,7 +124,7 @@ export class Audio {
     if (!this.ctx || !this.master) return;
     const gust = 0.5 + 0.5 * Math.sin(time * 0.23) * Math.sin(time * 0.11 + 2);
     this.level.wind = damp(this.level.wind, (0.12 + gust * 0.22) * (0.4 + sky.wind * 0.7), 1, dt);
-    this.level.crickets = damp(this.level.crickets, night * 0.011 * (1 - sky.rain) * this.chorus.insects, 0.5, dt);
+    this.level.cigales = damp(this.level.cigales, night * 0.011 * (1 - sky.rain) * this.chorus.insects, 0.5, dt);
     this.level.hum = damp(this.level.hum, attention * 0.05, 1, dt);
     this.master.gain.value = damp(this.master.gain.value, this.enabled ? 0.8 * this.ambience : 0, 4, dt);
     if (this.music) {
@@ -134,7 +134,7 @@ export class Audio {
     // Au réveil, le vent forcit et le reste revient peu à peu.
     this.hush = damp(this.hush, this.asleep ? 0 : 1, this.asleep ? 40 : 0.45, dt);
     this.wind!.gain.value = this.level.wind * (0.5 + this.hush * 0.5);
-    this.crickets!.gain.value = this.level.crickets * this.hush;
+    this.cigales!.gain.value = this.level.cigales * this.hush;
     this.rain!.gain.value = sky.rain * 0.075 * this.hush;
     this.hum!.gain.value = this.level.hum * this.hush;
     this.roll!.gain.value = damp(this.roll!.gain.value, this.wheel * 0.16, 9, dt);

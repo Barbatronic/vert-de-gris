@@ -116,7 +116,11 @@ export function writeNotes(p: Progress, scene: Scene, before: Survey | null): st
   else if (scene.night < 0.5 && scene.butterflies >= 4) remarks.push("Ça va et vient d'une fleur à l'autre, sans arrêt.");
   if (scene.birds > 0) remarks.push("Un oiseau s'est posé pendant que je dessinais.");
   else if (balance.birds < 0.2 && now.trees > 0) remarks.push("Aucun oiseau. Un seul arbre, ce n'est pas une forêt.");
-  if (scene.night > 0.7) remarks.push('La nuit, on entend surtout les grillons.');
+  // Ce qui chante la nuit, ce sont les cigalvanos (idée de Barbatronic). Tant qu'il ne les connaît pas, il cherche.
+  if (scene.night > 0.7 && scene.rain < 0.3 && p.eco.insects > 2) {
+    const met = p.bestiaire.cigale === 2 || p.eco.woken?.includes('sud');
+    remarks.push(met ? "La nuit, on entend surtout les cigalvanos. On n'en voit pas un seul." : "La nuit, ça chante dans l'herbe, sans s'arrêter. J'ai cherché qui. Ça se tait quand j'approche.");
+  }
   if (p.lamp < 0.25) worries.push('La lanterne tire sur le rouge.');
   // Il ne comprend pas, ou ne veut pas comprendre.
   if (Math.max(p.rust, scene.stiff ?? 0) > 0.25) remarks.unshift(EXCUSES[p.day % EXCUSES.length]);

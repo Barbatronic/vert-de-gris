@@ -58,3 +58,13 @@ it('rouillé, il se trouve des excuses', () => {
   expect(writeNotes(p, scene, null).join(' ')).not.toMatch(/genoux|épaule|doigts/);
   expect(writeNotes(p, { ...scene, stiff: 0.5 }, null).join(' ')).toMatch(/genoux|épaule|doigts/);
 });
+
+it('la nuit, il ne nomme les cigalvanos que lorsqu’il les connaît', () => {
+  const p = newProgress(), night = { ...scene, night: 1 };
+  p.eco.insects = 0;
+  expect(writeNotes(p, night, null).join(' ')).not.toContain('La nuit');
+  p.eco.insects = 8;
+  expect(writeNotes(p, night, null).join(' ')).toContain("ça chante dans l'herbe");
+  p.bestiaire.cigale = 2;
+  expect(writeNotes(p, night, null).join(' ')).toContain('cigalvanos');
+});
