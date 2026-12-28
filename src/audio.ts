@@ -375,6 +375,13 @@ export class Audio {
     for (let i = 0; i < 4; i++) this.note(300 + i * 28 + Math.random() * 20, 0.1 + i * 0.05, 0.02, 0.012, 1.1, 'sawtooth');
   }
 
+  /** Une olivis pressée : ça gicle, ça coule, et l'articulation retombe en douceur. */
+  gulpOil() {
+    this.brush(0, 0.16, 'bandpass', 1500, 0.12, 0.45);
+    for (let i = 0; i < 4; i++) this.note(520 - i * 70, 0.12 + i * 0.09, 0.06, 0.03, 0.7, 'sine');
+    this.note(300, 0.55, 0.12, 0.03, 0.6, 'triangle');
+  }
+
   /** Bois taillé et noué. */
   craft() {
     for (let i = 0; i < 5; i++) setTimeout(() => {

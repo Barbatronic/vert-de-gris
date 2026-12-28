@@ -11,26 +11,58 @@ const BARK = '#5b4531', BARK_DARK = '#443628', BIRCH = '#a99b82';
 
 interface TreeShape { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry }
 
-function broadleaf(rng: Rng, detail: number, tones: string[], bark: string): TreeShape {
-  const wood = new MeshBuilder(), leaves = new LeafCloud(rng);
-  const height = between(rng, 5.2, 6.6), leanX = between(rng, -0.8, 0.8), leanZ = between(rng, -0.6, 0.6);
-  const top: [number, number, number] = [leanX, height, leanZ];
-  const at = (t: number): [number, number, number] => [leanX * t * t, height * t, leanZ * t * t];
-  wood.add(taperedTube([at(0), at(0.35), at(0.7), top], 0.34, 0.1), bark);
+type Vec = [number, number, number];
+
+/** Le tronc et ses racines. Rend le point du tronc à la hauteur `t`, de 0 à 1. */
+function trunk(wood: MeshBuilder, rng: Rng, height: number, lean: number, thick: number, bark: string) {
+  const leanX = between(rng, -lean, lean), leanZ = between(rng, -lean, lean) * 0.75;
+  const at = (t: number): Vec => [leanX * t * t, height * t, leanZ * t * t];
+  wood.add(taperedTube([at(0), at(0.35), at(0.7), at(1)], thick, thick * 0.3), bark);
   for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + rng();
-    wood.add(taperedTube([[0, 0.45, 0], [Math.cos(a) * 0.42, 0.12, Math.sin(a) * 0.42], [Math.cos(a) * 0.95, -0.25, Math.sin(a) * 0.95]], 0.17, 0.05), bark);
+    const a = (i / 5) * Math.PI * 2 + rng(), r = thick / 0.34;
+    wood.add(taperedTube([[0, 0.45, 0], [Math.cos(a) * 0.42 * r, 0.12, Math.sin(a) * 0.42 * r], [Math.cos(a) * 0.95 * r, -0.25, Math.sin(a) * 0.95 * r]], 0.17 * r, 0.05), bark);
   }
-  leaves.blob(new THREE.Vector3(...top).setY(height + 0.5), 1.9, Math.round(190 * detail), tones);
-  const branches = 5;
-  for (let i = 0; i < branches; i++) {
-    const t = between(rng, 0.5, 0.88), a = (i / branches) * Math.PI * 2 + between(rng, -0.4, 0.4);
-    const reach = between(rng, 1.4, 2.5) * (1.25 - t * 0.4);
-    const from = at(t);
-    const end: [number, number, number] = [from[0] + Math.cos(a) * reach, from[1] + between(rng, 0.5, 1.1), from[2] + Math.sin(a) * reach];
-    wood.add(taperedTube([from, [(from[0] + end[0]) / 2, from[1] + 0.2, (from[2] + end[2]) / 2], end], 0.12, 0.04), bark);
-    leaves.blob(new THREE.Vector3(...end), between(rng, 1.2, 1.75), Math.round(115 * detail), tones);
+  return at;
+}
+const limb = (wood: MeshBuilder, from: Vec, end: Vec, sag: number, thick: number, bark: string) =>
+  wood.add(taperedTube([from, [(from[0] + end[0]) / 2, (from[1] + end[1]) / 2 + sag, (from[2] + end[2]) / 2], end], thick, 0.04), bark);
+
+/** Le tôlier : trapu et large, un dôme rond. Ses bras les plus bas retombent presque jusqu'à l'herbe. */
+function spreading(rng: Rng, detail: number, tones: string[], bark: string): TreeShape {
+  const wood = new MeshBuilder(), leaves = new LeafCloud(rng), height = between(rng, 4.1, 4.6), at = trunk(wood, rng, height, 0.4, 0.44, bark);
+  leaves.blob(new THREE.Vector3(...at(1)).setY(height + 0.35), 2.05, Math.round(200 * detail), tones, 0.72);
+  for (let i = 0; i < 7; i++) {
+    const low = i % 2, from = at(low ? 0.5 : 0.74), a = (i / 7) * Math.PI * 2 + between(rng, -0.2, 0.2), reach = low ? between(rng, 2.3, 2.8) : between(rng, 2, 2.5);
+    const end: Vec = [from[0] + Math.cos(a) * reach, low ? between(rng, 2.1, 2.5) : between(rng, 3.5, 4), from[2] + Math.sin(a) * reach];
+    limb(wood, from, end, low ? 0.55 : 0.2, 0.17, bark);
+    leaves.blob(new THREE.Vector3(...end), low ? 1.3 : 1.5, Math.round((low ? 78 : 88) * detail), tones, 0.75);
   }
+  return { wood: wood.build(), leaves: leaves.build() };
+}
+
+/** Le laitonnier : un parasol. Un long tronc nu, puis des plateaux de feuilles posés à plat. */
+function parasol(rng: Rng, detail: number, tones: string[], bark: string): TreeShape {
+  const wood = new MeshBuilder(), leaves = new LeafCloud(rng), height = between(rng, 5.6, 6.1), at = trunk(wood, rng, height, 0.7, 0.3, bark), top = at(1);
+  leaves.blob(new THREE.Vector3(top[0], height + 0.65, top[2]), 1.9, Math.round(170 * detail), tones, 0.26);
+  for (let i = 0; i < 6; i++) {
+    const from = at(between(rng, 0.62, 0.78)), a = (i / 6) * Math.PI * 2 + between(rng, -0.25, 0.25), reach = between(rng, 1.9, 2.7);
+    const end: Vec = [from[0] + Math.cos(a) * reach, height + between(rng, -0.25, 0.3), from[2] + Math.sin(a) * reach];
+    limb(wood, from, end, -0.3, 0.12, bark);
+    leaves.blob(new THREE.Vector3(...end), between(rng, 1.25, 1.5), Math.round(94 * detail), tones, 0.26);
+  }
+  return { wood: wood.build(), leaves: leaves.build() };
+}
+
+/** Le chromeau : une colonne claire et mince, le tronc visible entre ses bouquets. */
+function column(rng: Rng, detail: number, tones: string[], bark: string): TreeShape {
+  const wood = new MeshBuilder(), leaves = new LeafCloud(rng), height = between(rng, 8, 8.6), at = trunk(wood, rng, height, 0.5, 0.25, bark), rows = 10;
+  for (let i = 0; i < rows; i++) {
+    const t = 0.27 + (i / rows) * 0.66, from = at(t), a = i * 2.4 + between(rng, -0.3, 0.3), full = Math.sin(Math.PI * Math.min(1, (t - 0.12) * 1.02)), reach = 0.45 + full * 0.55;
+    const end: Vec = [from[0] + Math.cos(a) * reach, from[1] + 0.75, from[2] + Math.sin(a) * reach];
+    limb(wood, from, end, -0.12, 0.07, bark);
+    leaves.blob(new THREE.Vector3(...end), 0.5 + full * 0.42, Math.round((38 + full * 32) * detail), tones, 1.25, 0.42);
+  }
+  leaves.blob(new THREE.Vector3(...at(1)), 0.55, Math.round(60 * detail), tones, 1.7, 0.42);
   return { wood: wood.build(), leaves: leaves.build() };
 }
 
@@ -90,12 +122,12 @@ export function scatter(geometry: THREE.BufferGeometry, material: THREE.Material
 
 const KIND_OF: Tree[] = ['tolier', 'ambrier', 'blancfut', 'veilleur'];
 
-/** Forme d'une espèce d'arbre. La même graine donne toujours la même silhouette. */
+/** Forme d'une espèce d'arbre : chacune se reconnaît de loin à sa silhouette (demande de Barbatronic). La même graine donne toujours la même silhouette. */
 export function treeShape(tree: Tree, rng: Rng, detail: number): TreeShape {
   switch (KIND_OF.indexOf(tree)) {
-    case 0: return broadleaf(rng, detail, ['#6d7a2c', '#86892f', '#55692a'], BARK);
-    case 1: return broadleaf(rng, detail, ['#a3872f', '#c09a3c', '#8d7a2c'], BARK);
-    case 2: return broadleaf(rng, detail, ['#7d9048', '#98a45a', '#66803f'], BIRCH);
+    case 0: return spreading(rng, detail, ['#6d7a2c', '#86892f', '#55692a'], BARK);
+    case 1: return parasol(rng, detail, ['#a3872f', '#c09a3c', '#8d7a2c'], BARK);
+    case 2: return column(rng, detail, ['#7d9048', '#98a45a', '#66803f'], BIRCH);
     default: return conifer(rng, detail);
   }
 }

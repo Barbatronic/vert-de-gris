@@ -8,7 +8,7 @@ type Known = Pick<Progress, 'bestiaire' | 'herbier' | 'arbres'>;
 const word = (...forms: string[]) => new RegExp(`(^|[^\\p{L}])(${forms.join('|')})[sx]?(?![\\p{L}])`, 'iu');
 const NAMED = ANIMALS.map((animal) => ({ animal, name: word(animalInfo(animal).name) }));
 /** Le fruit d'un buisson trahit le buisson : « framboulon » compte comme « framboulonnier ». */
-const BERRIES: Partial<Record<Species, string>> = { framboulon: 'framboulon', myrtivet: 'myrtivet', soudemure: 'soudemûre' };
+const BERRIES: Partial<Record<Species, string>> = { framboulon: 'framboulon', myrtivet: 'myrtivet', soudemure: 'soudemûre', olivis: 'olivis' };
 const GROWN = ([...Object.entries(SPECIES), ...Object.entries(TREES)] as [Species | Tree, { name: string }][])
   .map(([kind, { name }]) => ({ kind, name: word(name, ...(BERRIES[kind as Species] ? [BERRIES[kind as Species]!] : [])) }));
 

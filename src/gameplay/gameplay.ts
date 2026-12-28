@@ -38,7 +38,7 @@ import { TREES, Tree, isTree, treeOfFruit } from './trees';
 import { Bag, CHEST, FEEDER, FEEDER_SLOTS, FEEDER_STACK, HAND, ITEMS, Item, LAMP, TRUNK, Placeable, Slot, Stack, add, countOf, isPlaceable, onlyHand, palm, shift, split, stash, stow } from './inventory';
 import { ADVICE, FULL, Link, Topic, nextAdvice, surveyOf, writeNotes } from './field-notes';
 import {
-  Part, Progress, Shelter, checkDig, dig, discover, feedLamp, readiness, readyForMachines, underLight, eatSeed, burns, dozesAt, edible, foodIn, isFed, menuOf, refuel, RESERVE, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
+  Part, Progress, Shelter, checkDig, dig, discover, oil, OILS_FROM, feedLamp, readiness, readyForMachines, underLight, eatSeed, burns, dozesAt, edible, foodIn, isFed, menuOf, refuel, RESERVE, fieldHealth, fitPart, harvest, isLost, isRepaired, isRipe, BED_DAYS, dryness, gritty, nextPart, pickPlant, pullTuft,
   REPAIR, currentOf, careOf, partsAtHand, kindInHand, missingFor, shakeFruit, FRUITS, BERRIES, pickBerries, pylonState, repairPylon, repairWheel, openHoard, wake, wokenBy,
   seedInHand, seedsInBag, sow, takeItem, takePart, tick, weather,
 } from './progress';
@@ -1138,7 +1138,7 @@ export class Gameplay {
     this.audio.rustle(0.3);
     atmosphere.uShake.value.set(plant.x, plant.z, 0.4, 0);
     this.sendSeeds(SPECIES[species].seed, at, picked.seeds, picked.inHand);
-    this.advise('baie');
+    this.advise(species === 'olivis' ? 'olivis' : 'baie');
   }
 
   private pull(plant: Wild) {
@@ -1687,6 +1687,14 @@ export class Gameplay {
     this.companion.open(0.8);
     this.gulp();
     if (!this.progress.asleep && !this.dozing) this.murmur('merci');
+  }
+
+  /** Il presse le fruit sur ses rouages : quelques gouttes dorées, et plus un grincement. */
+  private oilUp() {
+    if (!oil(this.progress)) return;
+    this.audio.gulpOil();
+    this.puffs.emit(this.player.handPosition(), '#d9c04a', 9, { size: 0.04, spread: 0.5, up: 0.5, gravity: 5 });
+    this.advise('huile');
   }
 
   /** Une graine tombe dans la lanterne, ou elle en brûle une. */
@@ -2796,6 +2804,8 @@ export class Gameplay {
       offer('nourrir', this.companion.position, () => this.feed(), { lift: 0.7, grab: 0.9, takes: true, cursor: 'lueur', label: `mettre dans la lanterne : une graine de ${SPECIES[seed].name.toLowerCase()}` });
     }
     const { camp } = progress, held = progress.bag[HAND]?.item;
+    // Sur lui-même : une goutte d'huile, juste devant ses mains. Tout le reste passe avant.
+    if (held === 'olivis' && progress.rust >= OILS_FROM) offer('huile', this.player.position, () => this.player.act(this.player.workAt(), () => this.oilUp()), { handsFree: true, lift: 0.6, extra: -1, grab: 0.75, label: 'Presser une olivis : son huile enlève la rouille' });
     if (!camp.hatch) offer('trappe', this.camp.hatchFoot, () => this.clearHatch(), { lift: 1.7, extra: 0.6, grab: 1.3, label: 'Arracher la mousse' });
     else offer('trappe', this.camp.hatchFoot, () => this.openBag(), { lift: 1.7, extra: 0.6, grab: 1.3, handsFree: true, cursor: 'malle', label: 'Ouvrir le grand coffre' });
     if (!camp.tent && held === 'toile') offer('toile', this.camp.tentAt, () => this.pitchTent(), { lift: 0.4, extra: 1.2, grab: 1.6, label: 'Tendre la voile ici' });

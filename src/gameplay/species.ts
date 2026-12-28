@@ -92,6 +92,20 @@ export const SPECIES = {
     lamp: "Une belle lumière dorée.",
     use: "Ne pousse que le jour. Fatigue un peu la terre.",
   },
+  epissure: {
+    name: 'Épissure', seed: 'epissure', grow: 45, light: 0.1, soil: -0.2, when: 'jour',
+    habitat: "Une tige, puis un épi tressé brin par brin, comme deux câbles qu'on relie. Quelqu'un en semait des champs entiers, ici.",
+    wild: "Ne pousse seule qu'autour du géant du sud. Les pinsondes descendent pour son grain, dans l'herbe ou dans une mangeoire.",
+    lamp: 'Presque rien. Ça sent le pain chaud.',
+    use: "Pousse vite, mais seulement le jour. Fatigue un peu la terre.",
+  },
+  lavrille: {
+    name: 'Lavrille', seed: 'lavrille', grow: 62, light: 0.12, soil: 0.05,
+    habitat: "Des vrilles violettes, serrées en touffe. Elles tournent toutes dans le même sens. Mes doigts sentent bon jusqu'au soir.",
+    wild: "Ne pousse seule qu'autour du géant du sud. Aucune fleur n'attire autant d'insectes. Les abobines et les voltillons en oublient les autres.",
+    lamp: 'Une petite lumière mauve, qui sent bon.',
+    use: "N'abîme pas la terre. Prends ton temps, elle prend le sien.",
+  },
   coqueliclic: {
     name: 'Coqueliclic', male: true, seed: 'coqueliclic', grow: 38, light: 0.08, soil: 0.1,
     habitat: "Rouge comme un voyant d'alerte, mais tout va bien. Quand le vent passe, les capsules font clic. Clic.",
@@ -127,6 +141,13 @@ export const SPECIES = {
     lamp: 'Rien. Mais son jus est sombre comme de l\'encre.',
     use: 'Trop grand. Une baie se plante en pleine terre.',
   },
+  olivis: {
+    name: 'Olivisier', male: true, seed: 'olivis', grow: 80, light: 0, soil: 0, juice: '#7f8433',
+    habitat: "Un buisson gris argent, au bois tout tordu. Ses fruits portent un petit filetage. J'en ai pressé un : de l'huile. Mon poignet ne grince plus.",
+    wild: "Ne pousse seul qu'autour du géant du sud, même en terre presque sèche. Une olivis en main, et la rouille s'en va. Les gorge-rouilles aiment ses fruits.",
+    lamp: 'Rien. Mais son jus fait un vert doré.',
+    use: 'Trop grand. Une olivis se plante en pleine terre.',
+  },
   aimanite: {
     name: 'Aimanite', seed: 'aimanite', grow: 60, light: 0, soil: 0,
     habitat: "Un chapeau rouge à points blancs, sur un pied tout droit. Elle tire un peu sur mes boutons. Mes vis aussi l'aiment bien.",
@@ -156,7 +177,7 @@ export const infoOf = (species: Species): SpeciesInfo => SPECIES[species];
 export const speciesOfSeed = (item: Item | undefined): Species | null => SPECIES_NAMES.find((s) => SPECIES[s].seed === item) ?? null;
 
 /** Les buissons à baies : on cueille sans les arracher, et ils repartent. */
-export const BUSHES = ['framboulon', 'myrtivet', 'soudemure'] as const satisfies readonly Species[];
+export const BUSHES = ['framboulon', 'myrtivet', 'soudemure', 'olivis'] as const satisfies readonly Species[];
 export type Bush = (typeof BUSHES)[number];
 export const isBush = (kind: string): kind is Bush => BUSHES.includes(kind as Bush);
 

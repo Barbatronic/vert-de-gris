@@ -70,10 +70,10 @@ export const PYLONS: readonly Pylon[] = [
 ];
 
 /** Chaque géant veille sur un biome : un arbre qui domine, et une fleur qu'on ne trouve que là. */
-export interface Giant { id: string; x: number; z: number; turn: number; tree: 'tolier' | 'ambrier' | 'blancfut' | 'veilleur'; flower?: 'tournevisol' | 'coqueliclic' | 'edelvis'; /** Pylône qui le réveille. */ pylon?: string; /** Teinte de sa peinture, et de l'herbe autour. */ paint: string; meadow: string }
+export interface Giant { id: string; x: number; z: number; turn: number; tree: 'tolier' | 'ambrier' | 'blancfut' | 'veilleur'; flower?: 'tournevisol' | 'coqueliclic' | 'edelvis'; /** Ses autres plantes, dans l'ordre où elles viennent. */ more?: readonly ('epissure' | 'lavrille' | 'olivis')[]; /** Pylône qui le réveille. */ pylon?: string; /** Teinte de sa peinture, et de l'herbe autour. */ paint: string; meadow: string }
 export const GIANTS: readonly Giant[] = [
   { id: 'maison', ...CLEARING.sleeper, tree: 'tolier', paint: '#ffffff', meadow: '#59662a' },
-  { id: 'sud', x: -6, z: 81, turn: 0.95, tree: 'ambrier', flower: 'tournevisol', pylon: 'pylone-sud-4', paint: '#ffe2a8', meadow: '#8f7b3c' },
+  { id: 'sud', x: -6, z: 81, turn: 0.95, tree: 'ambrier', flower: 'tournevisol', more: ['epissure', 'lavrille', 'olivis'], pylon: 'pylone-sud-4', paint: '#ffe2a8', meadow: '#8f7b3c' },
   { id: 'ouest', x: -75, z: -34, turn: 1.05, tree: 'blancfut', flower: 'coqueliclic', pylon: 'pylone-ouest-3', paint: '#d4ecec', meadow: '#8c9a6c' },
   { id: 'est', x: 77, z: -34, turn: -0.95, tree: 'veilleur', flower: 'edelvis', pylon: 'pylone-est-3', paint: '#b9c3da', meadow: '#2c4a36' },
 ];

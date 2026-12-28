@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findClue, mark, seen } from '../src/gameplay/clues';
-import { OPEN_SITE, bandCells, breakBranch, branchesLeft, falls, inBand, lifeAt, stepEco, thirstOf } from '../src/gameplay/eco';
+import { OPEN_SITE, bandCells, breakBranch, branchesLeft, expected, falls, inBand, lifeAt, stepEco, thirstOf } from '../src/gameplay/eco';
 import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
@@ -8,7 +8,7 @@ import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
 import { PREVAILING, Wind, wayOf } from '../src/gameplay/wind';
 import { cellOf, checkSow, hedgeAt, inLee } from '../src/gameplay/eco';
 import { isMushroom } from '../src/gameplay/species';
-import { completeProgress, repairWheel, tick, openHoard, pickBerries, sow } from '../src/gameplay/progress';
+import { completeProgress, oil, repairWheel, tick, openHoard, pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
 import { PLACES, isSpent } from '../src/world/beacons';
 
@@ -143,6 +143,35 @@ describe('pylônes et géants', () => {
     expect(inBand('tournevisol', 0, 0)).toBe(false);
     expect(inBand('ambrier', 0, 0)).toBe(false);
   });
+});
+
+it('le sud a ses plantes à lui, qui viennent une à une', () => {
+  const p = newProgress(), sud = GIANTS.find((g) => g.id === 'sud')!, seen: string[] = [];
+  wake(p, sud);
+  for (const kind of ['epissure', 'lavrille', 'olivis'] as const) {
+    expect(inBand(kind, sud.x + 5, sud.z)).toBe(true);
+    expect(inBand(kind, 0, 0)).toBe(false);
+  }
+  p.eco.met = ['herbe', 'lueur'];
+  for (let i = 0; i < 5; i++) {
+    const next = expected(p.eco, sud)!;
+    seen.push(next);
+    p.eco.met.push(next);
+  }
+  expect(seen).toEqual(['tournevisol', 'ambrier', 'epissure', 'lavrille', 'olivis']);
+});
+
+it('une olivis pressée en main enlève la rouille, et une seule suffit', () => {
+  const p = newProgress();
+  p.bag[HAND] = { item: 'olivis', count: 2 };
+  expect(oil(p)).toBe(false);
+  p.rust = 0.7;
+  expect(oil(p)).toBe(true);
+  expect([p.rust, p.bag[HAND]?.count]).toEqual([0, 1]);
+  p.rust = 0.7;
+  expect(oil(p)).toBe(true);
+  expect(p.bag[HAND]).toBeNull();
+  expect(oil(p)).toBe(false);
 });
 
 it('un arbre secoué perd ses fruits mûrs, et ils se plantent', () => {

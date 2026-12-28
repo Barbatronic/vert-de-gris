@@ -44,6 +44,40 @@ export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean):
       }
       break;
     }
+    case 'epissure': {
+      // Le blé des vieux champs, redevenu sauvage : des épis tressés et leurs barbes.
+      const rng = createRng(61);
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * 6.283 + rng() * 0.5, d = 0.03 + rng() * 0.12, h = 0.84 + rng() * 0.3, lean = 0.1 + rng() * 0.2, gold = i % 2 ? '#dcb964' : '#c79a45';
+        const top: [number, number, number] = [Math.cos(a) * (d + lean), h, Math.sin(a) * (d + lean)];
+        b.tube([[Math.cos(a) * d, -0.03, Math.sin(a) * d], [Math.cos(a) * (d + lean * 0.3), h * 0.55, Math.sin(a) * (d + lean * 0.3)], top], 0.011, i % 3 ? '#b99a4a' : '#8f8a42', 4, 3);
+        b.group({ at: top, rot: [Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35] }, () => {
+          for (let k = 0; k < 5; k++) for (const s of [-1, 1]) b.ball(0.036, k % 2 ? gold : '#f0d68c', { at: [s * 0.026, k * 0.052 + (s > 0 ? 0.025 : 0), 0], rot: [0, 0, -s * 0.45], scale: [0.75, 1.35, 0.85] }, 0);
+          for (const s of [-1, 0, 1]) b.cylinder(0.001, 0.006, 0.18, 3, '#f2e3ae', { at: [s * 0.045, 0.34, 0], rot: [0, 0, -s * 0.3] });
+        });
+      }
+      break;
+    }
+    case 'lavrille': {
+      // Une touffe grise, et des hampes où les fleurs montent en vrille.
+      const rng = createRng(93);
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.4, d = 0.035 * Math.sqrt(i), h = 0.5 + rng() * 0.18, out = d * 1.9;
+        const top: [number, number, number] = [Math.cos(a) * (d + out), h, Math.sin(a) * (d + out)];
+        b.tube([[Math.cos(a) * d, 0, Math.sin(a) * d], [Math.cos(a) * (d + out * 0.4), h * 0.6, Math.sin(a) * (d + out * 0.4)], top], 0.008, '#8c9160', 4, 3);
+        b.group({ at: top, rot: [Math.sin(a) * out * 1.6, 0, -Math.cos(a) * out * 1.6] }, () => {
+          for (let k = 0; k < 8; k++) {
+            const t = k / 7, r = 0.026 * (1.15 - t * 0.7);
+            b.ball(0.024 * (1.1 - t * 0.45), ['#9a63b4', '#b583cc', '#80509a'][k % 3], { at: [Math.cos(k * 1.7) * r, t * 0.17 - 0.03, Math.sin(k * 1.7) * r] }, 0);
+          }
+        });
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = i * 0.524 + 0.2;
+        b.box(0.2, 0.01, 0.026, i % 2 ? '#989c74' : '#828862', { at: [Math.cos(a) * 0.1, 0.09 + (i % 3) * 0.03, Math.sin(a) * 0.1], rot: [0, -a, 0.75] });
+      }
+      break;
+    }
     case 'coqueliclic': {
       // Quatre pétales rouges froissés, et des capsules qui claquent.
       for (const [x, h, z] of full ? [[0, 0.56, 0], [0.17, 0.42, 0.08], [-0.13, 0.46, 0.12]] : [[0, 0.52, 0]]) {
@@ -183,6 +217,7 @@ const BUSH: Record<Bush, { clumps: [number, number, number, number][]; tones: st
   framboulon: { clumps: [[0, 0.46, 0, 0.27], [0.27, 0.31, 0.09, 0.22], [-0.24, 0.33, 0.13, 0.22], [0.03, 0.29, -0.27, 0.21]], tones: ['#7fa044', '#93b352', '#668a38'], wood: '#8a5a3c', berry: '#e0426d', cap: '#f07c98' },
   myrtivet: { clumps: [[0, 0.27, 0, 0.27], [0.3, 0.2, 0.05, 0.2], [-0.27, 0.21, 0.12, 0.21], [-0.02, 0.2, -0.29, 0.2], [0.07, 0.2, 0.3, 0.19]], tones: ['#4f7a4c', '#628f56', '#8a5b4a'], wood: '#5f4636', berry: '#4a5fc0', cap: '#8fa0e0' },
   soudemure: { clumps: [[0, 0.5, 0, 0.25], [0.36, 0.34, 0.1, 0.23], [-0.34, 0.37, 0.07, 0.23], [0.06, 0.28, 0.32, 0.2], [-0.05, 0.3, -0.33, 0.22]], tones: ['#4c6b38', '#5d7d40', '#3d5932'], wood: '#5a3342', berry: '#43204a', cap: '#7a4a80' },
+  olivis: { clumps: [[0.05, 0.74, 0, 0.25], [0.32, 0.56, 0.12, 0.21], [-0.3, 0.6, 0.08, 0.22], [0.02, 0.52, -0.3, 0.2], [-0.06, 0.5, 0.3, 0.19]], tones: ['#a3a384', '#bcbb9e', '#87896a'], wood: '#6e6050', berry: '#75802f', cap: '#a8ab58' },
 };
 
 function buildBush(kind: Bush): THREE.BufferGeometry {
@@ -202,7 +237,7 @@ export function buildBerries(kind: Bush): THREE.BufferGeometry {
     const a = (i / 5) * 6.283 + rng() * 0.8, up = 0.1 + rng() * 0.75, flat = Math.sqrt(1 - up * up), d = r * 1.06;
     const at: [number, number, number] = [x + Math.cos(a) * flat * d, y + up * d * 0.85, z + Math.sin(a) * flat * d];
     if (kind === 'soudemure') for (const [u, v] of [[0, 0], [0.026, 0.02], [-0.024, 0.022], [0, 0.04]]) b.ball(0.029, v ? cap : berry, { at: [at[0] + u, at[1] + v - 0.01, at[2] + (v ? 0 : 0.02)] }, 0);
-    else b.ball(0.044, berry, { at, scale: [1, kind === 'framboulon' ? 1.2 : 0.9, 1] }, 0).cylinder(0.022, 0.026, 0.018, 6, cap, { at: [at[0], at[1] + 0.046, at[2]] });
+    else b.ball(0.044, berry, { at, scale: [1, kind === 'framboulon' || kind === 'olivis' ? 1.25 : 0.9, 1] }, 0).cylinder(0.022, 0.026, 0.018, 6, cap, { at: [at[0], at[1] + 0.046, at[2]] });
   }
   return b.build();
 }

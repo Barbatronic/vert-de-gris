@@ -169,9 +169,19 @@ Le monde fait 100 m de rayon. Au bord, le vent repousse. Quatre géants, et auto
 | Biome | Arbre et fruit | Fleur propre | Insecte | Oiseau |
 |---|---|---|---|---|
 | La maison | Tôlier, billotte | celles du début | luciotte, voltillon, abobine, libellame, scarabielle | gorge-rouille |
-| Sud | Laitonnier, huilette | tournevisol | cigalvano | pinsonde |
+| Sud | Laitonnier, huilette | tournevisol, épissure, lavrille, et l'olivisier en buisson | cigalvano | pinsonde |
 | Ouest | Chromeau, boîtelle | coqueliclic | coccibille | mésancle |
 | Est | Paratonnier, écaillon | édelvis | phalampe | pivolt |
+
+Le sud était pauvre à côté de la maison : trois plantes de plus, choisies par Barbatronic (un cactus a été écarté). Elles viennent l'une après l'autre une fois le géant du sud réveillé (`Giant.more` dans `clearing.ts`).
+
+- L'épissure : le blé des vieux champs, redevenu sauvage. Son grain fait venir les pinsondes, dans l'herbe ou à la mangeoire.
+- La lavrille : la fleur que les insectes préfèrent à toutes les autres.
+- L'olivisier : un buisson gris argent. Une olivis en main, un clic sur soi, et la rouille disparaît.
+
+Les arbres se reconnaissent à leur silhouette, pas seulement à leur couleur (demande de Barbatronic) : le tôlier est trapu et large, le laitonnier en parasol, le chromeau en colonne mince.
+
+On parle à un géant en pointant n'importe quelle partie de son corps, sauf son coffre (demande de Barbatronic). La visée suit sa vraie forme (`giantAt` dans `mouse-play.ts`).
 
 Un arbre ne se ressème seul que dans son biome. Planté à la main, il pousse partout.
 

@@ -141,12 +141,16 @@ export const HABITS: Record<Kind, Habit> = {
   ronce: { radius: 3.8, power: 0.75, soil: 0.07, grow: 0.35, span: 14, seeds: 0.28, fling: 7, by: 'oiseaux', nectar: 1.2, after: { birds: 0.8 } },
   // Une fleur par biome lointain : elle ne vit d'elle-même qu'autour de son géant.
   tournevisol: { radius: 3.2, power: 0.45, soil: 0.28, grow: 0.35, span: 10, seeds: 0.34, fling: 4, by: 'insectes', nectar: 1.7 },
+  epissure: { radius: 2.8, power: 0.32, soil: 0.22, grow: 0.22, span: 7, seeds: 0.5, fling: 3, by: 'vent', nectar: 0.2 },
+  // Rien n'attire autant les insectes.
+  lavrille: { radius: 3, power: 0.42, soil: 0.2, grow: 0.36, span: 14, seeds: 0.3, fling: 3, by: 'insectes', nectar: 2.6 },
   coqueliclic: { radius: 2.9, power: 0.36, soil: 0.16, grow: 0.18, span: 6, seeds: 0.6, fling: 6, by: 'vent', nectar: 1 },
   edelvis: { radius: 3.4, power: 0.62, soil: 0.12, grow: 0.4, span: 16, seeds: 0.3, fling: 5, by: 'insectes', nectar: 0.8 },
   // Les buissons : longs à venir, mais ils restent, et serrés ils coupent le vent.
   framboulon: { radius: 3.4, power: 0.55, soil: 0.24, grow: 0.32, span: 80, seeds: 0.1, fling: 6, by: 'oiseaux', nectar: 0.9, after: { birds: 1 } },
   myrtivet: { radius: 3.2, power: 0.5, soil: 0.38, grow: 0.32, span: 80, seeds: 0.1, fling: 5, by: 'oiseaux', nectar: 0.7, needs: 'ombre', after: { birds: 1.4 } },
   soudemure: { radius: 3.6, power: 0.65, soil: 0.1, grow: 0.36, span: 80, seeds: 0.09, fling: 8, by: 'oiseaux', nectar: 0.9, after: { birds: 1.8 } },
+  olivis: { radius: 3.5, power: 0.6, soil: 0.12, grow: 0.36, span: 80, seeds: 0.09, fling: 7, by: 'oiseaux', nectar: 0.8 },
   // Les champignons n'attendent rien de la terre : ils vivent du bois.
   aimanite: { ...SPORE },
   roulemelle: { ...SPORE },
@@ -170,7 +174,7 @@ const BUSH_BANDS: readonly [Kind, number, number, Kind][] = [['framboulon', 14, 
 /** Au-delà, on a quitté la clairière. */
 const FAR = 42;
 /** Espèces d'un seul biome, et le géant qui veille dessus. */
-const homeOf = new Map<Kind, string>(GIANTS.flatMap((g) => [[g.tree, g.id], ...(g.flower ? [[g.flower, g.id]] : [])] as [Kind, string][]));
+const homeOf = new Map<Kind, string>(GIANTS.flatMap((g) => [[g.tree, g.id], ...(g.flower ? [[g.flower, g.id]] : []), ...(g.more ?? []).map((kind) => [kind, g.id])] as [Kind, string][]));
 for (const kind of MUSHROOMS) homeOf.set(kind, 'est');
 /** Pied du géant : le centre des bandes. */
 const CENTRE = { x: -5, z: -7 };
@@ -185,10 +189,10 @@ export function inBand(kind: Kind, x: number, z: number): boolean {
   return !band || d > FAR || (d >= band.near && d <= band.far + 3);
 }
 
-/** Ce qui manque encore : la suite des bandes autour de la maison, puis l'arbre et la fleur de chaque géant réveillé. */
+/** Ce qui manque encore : la suite des bandes autour de la maison, puis ce qui ne pousse que chez chaque géant réveillé, l'un après l'autre. */
 function missing(eco: Eco): Kind[] {
   const met = eco.met ?? [], home = BANDS.find(([kind]) => !met.includes(kind))?.[0];
-  const away = GIANTS.filter((g) => eco.woken?.includes(g.id)).flatMap((g) => [g.flower, g.tree].find((k) => k && !met.includes(k)) ?? []);
+  const away = GIANTS.filter((g) => eco.woken?.includes(g.id)).flatMap((g) => [g.flower, g.tree, ...(g.more ?? [])].find((k) => k && !met.includes(k)) ?? []);
   const bush = BUSH_BANDS.find(([kind, , , after]) => !met.includes(kind) && met.includes(after))?.[0];
   return [home, bush, ...away].filter((k) => k !== undefined);
 }

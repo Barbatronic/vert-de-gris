@@ -273,6 +273,17 @@ export function weather(p: Progress, dt: number, rain: number, sheltered: boolea
   else p.rust = clamp(p.rust - dt / (sheltered ? 60 : 130));
 }
 
+/** Assez rouillé pour qu'une goutte d'huile serve à quelque chose. */
+export const OILS_FROM = 0.15;
+/** Presse l'olivis tenue en main sur ses rouages : la rouille s'en va d'un coup. */
+export function oil(p: Progress): boolean {
+  const hand = p.bag[HAND];
+  if (hand?.item !== 'olivis' || p.rust < OILS_FROM) return false;
+  if (--hand.count <= 0) p.bag[HAND] = null;
+  p.rust = p.grit = 0;
+  return true;
+}
+
 /** Secondes de vent sec avant d'être grippé, et de vert pour s'en remettre. */
 const SEIZE_SECONDS = 8, CLEAN_SECONDS = 5;
 
@@ -399,7 +410,7 @@ export function wake(p: Progress, giant: Giant) {
 
 /** Ce que chaque géant gardait dans son ventre. Leurs quatre coffres n'en font qu'un. */
 export const HOARDS: Record<string, readonly [Item, number][]> = {
-  sud: [['huilette', 4], ['tournevisol', 4], ['lentille', 1]],
+  sud: [['huilette', 4], ['tournevisol', 4], ['epissure', 6], ['lentille', 1]],
   ouest: [['boitelle', 4], ['coqueliclic', 6], ['cable', 2]],
   est: [['ecaillon', 4], ['edelvis', 4], ['fusible', 2]],
 };

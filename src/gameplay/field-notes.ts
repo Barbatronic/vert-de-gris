@@ -33,10 +33,13 @@ const ABSENCE: Record<Lasting, string> = {
   crosse: 'Rien ne pousse plus au pied des arbres. La terre y est sèche.',
   tournevisol: 'Plus une tête dorée pour suivre le soleil.',
   coqueliclic: "Le vent passe, et plus rien ne fait clic.",
+  epissure: "Plus un épi. L'herbe jaune ne fait plus de bruit quand on la traverse.",
+  lavrille: 'Ça ne sent plus rien, au sud. Et plus rien ne bourdonne.',
   edelvis: 'Les étoiles grises ont disparu du sol.',
   framboulon: 'Plus de buisson à boulons roses. Mes doigts sont propres, et ça me rend triste.',
   myrtivet: 'Sous les arbres, plus un seul rivet bleu.',
   soudemure: "Au bord, plus de haie noire. Le vent est revenu.",
+  olivis: "Plus d'olivisier. Il va falloir faire attention à la pluie.",
 };
 
 const RARE: Record<Lasting, string> = {
@@ -49,10 +52,13 @@ const RARE: Record<Lasting, string> = {
   crosse: 'Presque plus de ressorts sous les arbres.',
   tournevisol: 'Un tournevisol ou deux, qui se tiennent compagnie.',
   coqueliclic: 'Quelques taches rouges, très espacées.',
+  epissure: 'Trois épis, et beaucoup de vent autour.',
+  lavrille: 'Une seule touffe violette. Les insectes font la queue.',
   edelvis: "Il faut se baisser et chercher pour trouver un édelvis.",
   framboulon: 'Un seul buisson à boulons roses. Je connais le chemin par cœur.',
   myrtivet: "Un buisson bleu à l'ombre, tout seul.",
   soudemure: 'Un seul soudemûrier. Ça ne fait pas une haie.',
+  olivis: "Un seul olivisier. J'économise mon huile.",
 };
 
 const EXCUSES = [
@@ -178,6 +184,8 @@ export const ADVICE = {
   piece: ["Oh, ça vient d'un pylône. Garde-le, il en manque un pareil quelque part.", "Un câble et un fusible, et un pylône repart. J'ai de la place, ramassons tout."],
   fruit: ["Il est lourd, ce fruit. En terre, il donnerait un arbre.", "Dans une mangeoire, un fruit appelle l'oiseau de son arbre. J'aimerais bien voir ça."],
   baie: ["Tes doigts ! Ils sont tout colorés. On dirait de la peinture.", "Garde ce jus pour ta boîte de couleurs. Tu dessineras avec.", "Dans une mangeoire, des baies feraient venir du monde."],
+  olivis: ["Il est plein d'huile ! Garde-en un pour les jours de pluie.", "Quand tu grinces, prends une olivis en main et presse. Tu verras."],
+  huile: ["Écoute… Plus rien. Tu ne grinces plus du tout !", "Un peu pour ma charnière aussi ? Merci."],
   haie: ["Tu sens ? Derrière ces buissons, le vent sec ne passe plus."],
   foret: ["Il fait sombre, ici. Et ça sent la terre mouillée. Ça sentait comme ça, avant.", "Regarde tous ces vieux troncs. Morts, peut-être. Mais je crois que quelqu'un s'en sert encore."],
   champignon: ["Ils sont sortis avec la pluie ! Hier, il n'y avait rien.", "Ils poussent sur le bois mort. Rien ne se perd, on dirait.", "Tu vois ces fils, la nuit ? Ils vont d'un arbre à l'autre. Je crois qu'ils se passent quelque chose."],

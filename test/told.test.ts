@@ -23,7 +23,7 @@ describe('Ce que dit l\'herbier', () => {
   });
   it('le bestiaire ne nomme pas les plantes jamais dessinées', () => {
     const p = newProgress(), names = [...Object.values(SPECIES), ...Object.values(TREES)].map((x) => x.name.toLowerCase());
-    for (const a of ANIMALS) for (const name of [...names, 'framboulon', 'soudemûre', 'myrtivet']) expect(toldOf(a, p).toLowerCase()).not.toContain(name);
+    for (const a of ANIMALS) for (const name of [...names, 'framboulon', 'soudemûre', 'myrtivet', 'olivis']) expect(toldOf(a, p).toLowerCase()).not.toContain(name);
     p.herbier.braisette = 1 as never;
     expect(toldOf('abeille', p)).toBe('Les bougiettes, encore les bougiettes. Elle repart toujours plus lourde.');
     p.arbres.push(...(Object.keys(TREES) as never[]));
