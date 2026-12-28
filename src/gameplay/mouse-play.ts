@@ -23,6 +23,7 @@ const HATCH_RADIUS = 0.72;
 /** Secondes à rester sur un vestige avant que la malle en parle. */
 const LINGER = 1.4;
 const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
+  exil: "Pas adaptée à ce biome. À la lisière, peut-être",
   souche: "Au pied d'un arbre seulement",
   sec: 'Terre trop sèche : plus près du vert',
   plante: 'Trop près d\'une plante',

@@ -12,7 +12,7 @@ const at = (o: { x: number; z: number }) => `(${n1(o.x)}, ${n1(o.z)})`;
 
 export function inspectPlant(p: Progress, w: Plant): string[] {
   const h = HABITS[w.kind], soil = lifeAt(p.eco, w.x, w.z), end = h.span * (0.7 + ((w.id * 7919) % 100) / 166);
-  const why = w.dead ? 'arbre mort' : w.g < 1 ? 'pas encore adulte' : !inBand(w.kind, w.x, w.z) ? 'hors de sa bande : ne se ressème pas ici' : `se ressème (${h.by})`;
+  const why = w.dead ? 'arbre mort' : w.g < 1 ? 'pas encore adulte' : !inBand(w.kind, w.x, w.z) ? 'pas à sa place : ne se ressème pas ici' : `se ressème (${h.by})`;
   return [
     `${nameOfKind(w.kind)} n° ${w.id} ${at(w)}`,
     `taille ${pc(w.g)}${w.cut ? ', coupée' : ''}, âge ${n1(w.age)} / ${n1(end)} j`,

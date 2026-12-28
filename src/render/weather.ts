@@ -73,14 +73,16 @@ export class Weather {
     this.script = script.map(([sky, seconds]) => [sky, seconds]);
   }
 
-  update(dt: number) {
+  /** `pace` : quand le temps file, au repos ou à l'ouvrage, le ciel file avec lui. */
+  update(dt: number, pace = 1) {
+    const clock = dt * pace, haste = Math.min(pace, 14);
     const act = this.script[0], played = !!act;
     if (act) {
       this.sky = act[0];
-      if ((act[1] -= dt) <= 0) this.script.shift();
+      if ((act[1] -= clock) <= 0) this.script.shift();
       if (!this.script.length) [this.sky, this.left] = ['clair', 80];
     } else if (this.choice === 'auto') {
-      this.left -= dt;
+      this.left -= clock;
       if (this.left <= 0) {
         this.sky = pick(this.sky);
         this.left = 60 + Math.random() * 90;
@@ -90,12 +92,12 @@ export class Weather {
     }
     const target = SKIES[this.sky];
     // Choisi à la main : la transition est plus rapide, pour comparer.
-    const pace = played || this.choice === 'auto' ? 0.22 : 0.9;
-    for (const key of ['wind', 'rain', 'fog', 'cover', 'storm'] as const) this.air[key] = damp(this.air[key], target[key], pace, dt);
+    const blend = played || this.choice === 'auto' ? 0.22 : 0.9;
+    for (const key of ['wind', 'rain', 'fog', 'cover', 'storm'] as const) this.air[key] = damp(this.air[key], target[key], blend * haste, dt);
     this.dry = damp(this.dry, this.drought, 0.8, dt);
     const { air, now, dry } = this;
     Object.assign(now, { wind: air.wind, rain: air.rain * (1 - dry), storm: air.storm * (1 - dry), fog: air.fog * (1 - dry * 0.7), cover: air.cover * (1 - dry * 0.45) });
-    this.wet = damp(this.wet, this.now.rain > 0.08 ? 1 : 0, this.now.rain > 0.08 ? 0.25 : 0.04, dt);
+    this.wet = damp(this.wet, this.now.rain > 0.08 ? 1 : 0, (this.now.rain > 0.08 ? 0.25 : 0.04) * haste, dt);
 
     this.flash = Math.max(0, this.flash - dt * 4.5);
     if (this.now.storm > 0.5 && (this.nextBolt -= dt) <= 0) {

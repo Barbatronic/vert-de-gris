@@ -199,6 +199,7 @@ export const ADVICE = {
   tole: ["Ces tôles viennent de grands toits. Le vent les a arrachées, puis il les a plantées là.", "Mets-toi juste derrière. Tu sens ? Plus un souffle. Ce qu'on y sèmerait tiendrait mieux.", "Il reste un numéro, sous la rouille. Quelqu'un les comptait."],
   eolienne: ["Il y en avait des centaines, avant. Elles faisaient de la lumière avec du vent.", "Elle cherche encore d'où il souffle. Personne ne lui a dit d'arrêter.", "Écoute-la grincer. On ne l'a pas graissée depuis… Je ne sais pas compter aussi loin."],
   panneau: ["Ils buvaient le soleil, et des machines tournaient toute la journée.", "Ils regardent tous du même côté. C'est là qu'était le soleil, quand tout s'est arrêté.", "Il y en a qui sont tombés. Les autres font comme si de rien n'était."],
+  exil: ["Cette plante n'a pas l'air adaptée. Ce n'est pas sa terre, ici.", "Elle ne prendra pas. Mais là où les deux pays se touchent, elle aurait une chance.", "Gardons-la pour chez elle. Ici, d'autres plantes attendent leur tour."],
   souche: ["Au pied d'un arbre, tout contre. Même mort, ça lui ira."],
   route: ["Ici, ça tient tout seul, maintenant. Tu as vu ?", "Si on suivait les pylônes ? Le géant dit qu'il n'était pas le seul.", "Il y a trois routes. Au bout de chacune, j'ai cru voir une grande forme assise."],
   bord: ["Ce vent-là, je ne le connais pas. Il nous repousse.", "On n'ira pas plus loin par ici. Pas aujourd'hui."],

@@ -329,7 +329,7 @@ export class Game {
       if (giant === this.world.sleeper || giant.face.distanceToSquared(player.position) < 3600) giant.update(this.time, dt, nearTo(giant.face), player.position);
     }
     this.weather.drought = this.gameplay.drought;
-    this.weather.update(dt);
+    this.weather.update(dt, this.gameplay.pace);
     this.gameplay.update(dt, this.time, this.hour);
     // E gardé appuyé : démonter ce qu'on a posé, jamais par mégarde.
     this.prying = !sorting && input.isHeld('act') ? this.prying + dt : 0;

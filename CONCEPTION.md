@@ -184,7 +184,7 @@ Les arbres se reconnaissent à leur silhouette, pas seulement à leur couleur (d
 
 On parle à un géant en pointant n'importe quelle partie de son corps, sauf son coffre (demande de Barbatronic). La visée suit sa vraie forme (`giantAt` dans `mouse-play.ts`).
 
-Un arbre ne se ressème seul que dans son biome. Planté à la main, il pousse partout.
+Chaque plante reste dans son biome (idée de Barbatronic), fleurs, arbres et buissons, même semée à la main : la malle dit qu'elle n'a pas l'air adaptée, et la graine n'est pas perdue. À la lisière, une bande de huit mètres environ, les deux biomes se mêlent un peu. Quatre voyageuses prennent partout : la filasse, la diodelle (la lanterne en a besoin), la barbelonce (elle prépare la terre) et la soudemûre (pour les haies) ; loin de la maison, elles se ressèment moins que les plantes du pays. Une butte, elle, accepte toutes les fleurs, et un champignon se replante au pied de n'importe quel arbre. Les plantes déjà installées ailleurs dans une vieille partie restent, mais ne s'étendent plus. Tout est dans `suits` (`eco.ts`).
 
 ## La route
 

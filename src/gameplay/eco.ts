@@ -9,7 +9,7 @@ import { type Way, wayOf } from './wind';
 import { MUSHROOMS, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
 import { TREE_NAMES, Tree } from './trees';
 import { createRng } from '@shared/rng';
-import { GIANTS, PONDS, PYLONS, giantAt, homeland, toRoad } from '../world/clearing';
+import { GIANTS, PONDS, PYLONS, biomeAt, giantAt, homeland, toRoad } from '../world/clearing';
 
 /** Côté d'une case de sol, en mètres, et nombre de cases par côté. */
 export const CELL = 2, SIZE = 96;
@@ -181,10 +181,23 @@ for (const kind of MUSHROOMS) homeOf.set(kind, 'est');
 const CENTRE = { x: -5, z: -7 };
 const bandOf = new Map(([...BANDS, ...BUSH_BANDS] as const).map(([kind, near, far]) => [kind, { near, far }]));
 
+/** Les voyageuses : elles prennent partout, pour tenir la terre, nourrir la lanterne et couper le vent. Les autres restent dans leur biome. */
+export const TRAVELLERS: ReadonlySet<Kind> = new Set<Kind>(['herbe', 'lueur', 'ronce', 'soudemure']);
+/** La lisière entre la maison et un biome lointain, en force de ce biome : une bande de huit mètres où les deux se mêlent. */
+const EDGE = [0.1, 0.6] as const;
+/** Une plante est-elle à sa place ici ? 1 chez elle, 0 dans un biome qui n'est pas le sien ; entre les deux, à la lisière (demande de Barbatronic). */
+export function suits(kind: Kind, x: number, z: number): number {
+  const home = homeOf.get(kind) ?? 'maison', { id, share } = biomeAt(x, z);
+  // Une voyageuse prend partout, mais loin de la maison elle laisse la place aux plantes du pays.
+  if (TRAVELLERS.has(kind)) return kind === 'herbe' || share < EDGE[0] ? 1 : 0.4;
+  if (share >= EDGE[0] && share < EDGE[1]) return home === 'maison' || home === id ? 0.3 : 0;
+  return home === (share < EDGE[0] ? 'maison' : id) ? 1 : 0;
+}
+
 /** Cette espèce peut-elle pousser d'elle-même à cet endroit ? Le joueur, lui, sème où il veut. */
 export function inBand(kind: Kind, x: number, z: number): boolean {
-  const home = homeOf.get(kind);
-  if (home) return giantAt(x, z).id === home;
+  if (!suits(kind, x, z)) return false;
+  if (homeOf.has(kind)) return true;
   // Loin de la maison, les espèces déjà connues s'installent où elles veulent.
   const band = bandOf.get(kind), d = Math.hypot(x - CENTRE.x, z - CENTRE.z);
   return !band || d > FAR || (d >= band.near && d <= band.far + 3);
@@ -426,6 +439,9 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
 
   const sprout = (kind: Kind, x: number, z: number, by: Sprout['by']) => {
     if (!inBand(kind, x, z) || !canGrow(eco, kind, x, z, rules, site) || (HABITS[kind].tree ? trees >= MAX_TREES : plants.length >= MAX_PLANTS)) return false;
+    // À la lisière, seules quelques graines prennent : un mélange léger.
+    const place = suits(kind, x, z);
+    if (place < 1 && rng() > place) return false;
     plants.push({ id: eco.next++, kind, x, z, g: 0.04, age: 0, ...(HABITS[kind].tree ? { wood: 1 } : {}) });
     const cell = cellOf(x, z);
     if (HABITS[kind].tree) trees++;
@@ -577,13 +593,15 @@ export function canGrow(eco: Eco, kind: Kind, x: number, z: number, rules: Rules
 // --- Gestes du joueur -------------------------------------------------------------
 
 /** Pourquoi une graine ne prendrait pas ici ; `ok` si tout va bien. */
-export type Soil = 'ok' | 'souche' | 'sec' | 'plante' | 'butte' | 'obstacle' | 'eau' | 'limite';
+export type Soil = 'ok' | 'souche' | 'sec' | 'plante' | 'butte' | 'obstacle' | 'eau' | 'limite' | 'exil';
 
 /** Écart à garder avec une plante déjà là, pour semer. */
 export const roomAround = (kind: Kind) => (HABITS[kind].tree ? 0.9 : 0.5);
 
 export function checkSow(eco: Eco, kind: Kind, x: number, z: number, site: Site = OPEN_SITE): Soil {
   const h = HABITS[kind];
+  // Un champignon ne demande qu'un tronc, et ne colonise rien : il meurt en deux jours.
+  if (!isMushroom(kind) && !suits(kind, x, z)) return 'exil';
   if (h.needs === 'eau' && !site.shore(x, z)) return 'eau';
   if (h.needs === 'bois' && !onWood(eco, x, z)) return 'souche';
   if (lifeAt(eco, x, z) < h.soil * 0.7) return 'sec';

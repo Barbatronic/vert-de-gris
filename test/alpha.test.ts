@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findClue, mark, seen } from '../src/gameplay/clues';
-import { OPEN_SITE, bandCells, breakBranch, branchesLeft, expected, falls, inBand, lifeAt, stepEco, thirstOf } from '../src/gameplay/eco';
+import { OPEN_SITE, bandCells, breakBranch, branchesLeft, expected, falls, inBand, lifeAt, stepEco, suits, thirstOf } from '../src/gameplay/eco';
 import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
@@ -160,6 +160,33 @@ it('le sud a ses plantes à lui, qui viennent une à une', () => {
     p.eco.met.push(next);
   }
   expect(seen).toEqual(['tournevisol', 'ambrier', 'epissure', 'lavrille', 'romarteau', 'olivis']);
+});
+
+it('chaque plante reste dans son biome, sauf à la lisière et sauf les voyageuses', () => {
+  const p = newProgress(), sud = GIANTS.find((g) => g.id === 'sud')!, ouest = GIANTS.find((g) => g.id === 'ouest')!;
+  p.eco.life.fill(1);
+  // Entre la maison et le géant du sud : 40 m de lui, c'est la lisière.
+  const edge = { x: sud.x, z: sud.z - 39 };
+  for (const kind of ['candeline', 'framboulon', 'tolier'] as const) {
+    expect(checkSow(p.eco, kind, sud.x + 6, sud.z - 6), kind).toBe('exil');
+    expect(suits(kind, edge.x, edge.z), kind).toBeGreaterThan(0);
+  }
+  for (const kind of ['tournevisol', 'olivis', 'ambrier'] as const) {
+    expect(checkSow(p.eco, kind, ouest.x + 6, ouest.z + 6), kind).toBe('exil');
+    expect(suits(kind, 0, 6), kind).toBe(0);
+    expect(suits(kind, sud.x + 6, sud.z - 6), kind).toBe(1);
+    expect(suits(kind, edge.x, edge.z), kind).toBeGreaterThan(0);
+  }
+  for (const kind of ['herbe', 'lueur', 'ronce', 'soudemure'] as const) for (const g of GIANTS) expect(suits(kind, g.x + 8, g.z + 8), kind).toBeGreaterThan(0);
+});
+
+it('le ciel file avec le temps quand on se repose', () => {
+  const sky = new Weather('auto', 10), seen = new Set<string>();
+  for (let i = 0; i < 90; i++) {
+    sky.update(0.1, 80);
+    seen.add(sky.current);
+  }
+  expect(seen.size).toBeGreaterThan(1);
 });
 
 it('la pluie ne revient que chez un géant réveillé et entouré de vert, et une seule fois', () => {
