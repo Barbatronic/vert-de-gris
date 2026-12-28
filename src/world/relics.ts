@@ -4,7 +4,7 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { GIANTS, Giant, Obstacle, PYLONS, Pylon, TROUGH, byWheel } from './clearing';
-import { buildPole, heading, insulatorOf } from './poles';
+import { buildPole, insulatorOf } from './poles';
 import { LeafCloud } from './leaf-cloud';
 import { Terrain } from './terrain';
 
@@ -249,9 +249,6 @@ export class Sleeper {
   }
 }
 
-/** Côté du vieux câble rompu : celui qui regarde dehors. */
-const BROKEN = -1;
-
 /** Pylônes tombés et câbles : traces de ceux d'avant. */
 export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Obstacle[] } {
   const b = new MeshBuilder();
@@ -260,8 +257,8 @@ export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Ob
     buildPole(b, p, terrain.heightAt(p.x, p.z));
     obstacles.push({ x: p.x, z: p.z, r: 0.95 });
   }
-  // Câble rompu : il pend d'un isolateur du premier pylône et disparaît dans l'herbe.
-  const { x: cx, y: cy, z: cz } = insulatorOf(PYLONS[0], terrain.heightAt(PYLONS[0].x, PYLONS[0].z), BROKEN);
+  // Câble rompu : il pend de l'isolateur du premier pylône et disparaît dans l'herbe.
+  const { x: cx, y: cy, z: cz } = insulatorOf(PYLONS[0], terrain.heightAt(PYLONS[0].x, PYLONS[0].z));
   const gx = cx - 4.4, gz = cz - 1.6;
   b.tube([[cx, cy, cz], [cx - 1.4, cy - 2.3, cz - 0.5], [gx + 1, terrain.heightAt(gx + 1, gz) + 0.4, gz], [gx, terrain.heightAt(gx, gz) - 0.1, gz]], 0.05, DARK, 20, 4);
 
@@ -281,16 +278,10 @@ export class PowerLine {
   constructor(terrain: Terrain, home: THREE.Vector3) {
     const ground = (p: Pylon) => terrain.heightAt(p.x, p.z);
     this.spans = PYLONS.map((p) => {
-      const { id } = p, from = PYLONS.find((q) => q.id === p.prev), wires = new MeshBuilder();
-      // Deux câbles côte à côte, chacun sur son isolateur. Chez le géant, ils sortent presque du même endroit.
-      const way = heading(p);
-      for (const side of [-1, 1]) {
-        const a = from ? insulatorOf(from, ground(from), side) : home.clone().add(new THREE.Vector3(Math.cos(way), 0, -Math.sin(way)).multiplyScalar(side * 0.16));
-        const b = insulatorOf(p, ground(p), side), middle = a.clone().lerp(b, 0.5);
-        middle.y -= 0.5 + a.distanceTo(b) * 0.045;
-        wires.add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, middle, b), 14, 0.028, 4), '#ffffff');
-      }
-      const geometry = wires.build();
+      const { id } = p, from = PYLONS.find((q) => q.id === p.prev);
+      const a = from ? insulatorOf(from, ground(from)) : home, b = insulatorOf(p, ground(p)), middle = a.clone().lerp(b, 0.5);
+      middle.y -= 0.5 + a.distanceTo(b) * 0.045;
+      const curve = new THREE.QuadraticBezierCurve3(a, middle, b), geometry = new THREE.TubeGeometry(curve, 14, 0.035, 4);
       const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false }));
       mesh.visible = false;
       this.group.add(mesh);
