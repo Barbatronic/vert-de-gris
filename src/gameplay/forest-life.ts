@@ -115,7 +115,7 @@ class Squirrel extends Beast {
       this.climb = 0;
       this.appear(tree.x + 0.7, tree.z);
     }
-    const range = flat(position, threat.at), scared = !threat.calm && range < (threat.speed > 3.6 ? 6.5 : threat.speed > 1 ? 2.6 : 0);
+    const range = flat(position, threat.at), scared = !threat.calm && range < (threat.speed > 3.6 ? 10 : threat.speed > 1 ? 6.5 : 0);
     if (scared && this.climb === 0 && this.home) {
       this.climb = 0.01;
       this.goal.set(this.home.x, 0, this.home.z);
@@ -206,7 +206,7 @@ class Owl extends Beast {
       return;
     }
     // Trop près, trop vite : il change de tronc sans un bruit.
-    if (!threat.calm && range < (threat.speed > 3.6 ? 5 : threat.speed > 1 ? 1.6 : 0)) {
+    if (!threat.calm && range < (threat.speed > 3.6 ? 3.5 : threat.speed > 1 ? 1.5 : 0)) {
       const next = any(near.filter((s) => flat(s, threat.at) > 8));
       if (next) {
         this.from.copy(position);
@@ -263,7 +263,7 @@ class Fox extends Beast {
       this.quiet = this.pace = 0;
       this.appear(x, z);
     }
-    const range = flat(position, threat.at), chased = !threat.calm && threat.speed > 3.6 && range < 6;
+    const range = flat(position, threat.at), chased = !threat.calm && range < (threat.speed > 3.6 ? 3.5 : threat.speed > 1 ? 1.5 : 0);
     this.fade(dt, out && range < 27);
     if (!group.visible) {
       this.rest = 8 + Math.random() * 10;

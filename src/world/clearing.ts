@@ -70,12 +70,12 @@ export const PYLONS: readonly Pylon[] = [
 ];
 
 /** Chaque géant veille sur un biome : un arbre qui domine, et une fleur qu'on ne trouve que là. */
-export interface Giant { id: string; x: number; z: number; turn: number; tree: 'tolier' | 'ambrier' | 'blancfut' | 'veilleur'; flower?: 'tournevisol' | 'coqueliclic' | 'edelvis'; /** Ses autres plantes, dans l'ordre où elles viennent. */ more?: readonly ('epissure' | 'lavrille' | 'romarteau' | 'olivis')[]; /** Pylône qui le réveille. */ pylon?: string; /** Teinte de sa peinture, et de l'herbe autour. */ paint: string; meadow: string }
+export interface Giant { id: string; x: number; z: number; turn: number; tree: 'tolier' | 'ambrier' | 'blancfut' | 'veilleur'; flower?: 'tournevisol' | 'coqueliclic' | 'ronce'; /** Ses autres plantes, dans l'ordre où elles viennent. */ more?: readonly ('epissure' | 'lavrille' | 'romarteau' | 'olivis' | 'bruyere' | 'aigrette' | 'pissenlit' | 'argousier' | 'myrtivet' | 'crosse' | 'soudemure')[]; /** Pylône qui le réveille. */ pylon?: string; /** Teinte de sa peinture, et de l'herbe autour. */ paint: string; meadow: string }
 export const GIANTS: readonly Giant[] = [
   { id: 'maison', ...CLEARING.sleeper, tree: 'tolier', paint: '#ffffff', meadow: '#59662a' },
   { id: 'sud', x: -6, z: 81, turn: 0.95, tree: 'ambrier', flower: 'tournevisol', more: ['epissure', 'lavrille', 'romarteau', 'olivis'], pylon: 'pylone-sud-4', paint: '#ffe2a8', meadow: '#8f7b3c' },
-  { id: 'ouest', x: -75, z: -34, turn: 1.05, tree: 'blancfut', flower: 'coqueliclic', pylon: 'pylone-ouest-3', paint: '#d4ecec', meadow: '#8c9a6c' },
-  { id: 'est', x: 77, z: -34, turn: -0.95, tree: 'veilleur', flower: 'edelvis', pylon: 'pylone-est-3', paint: '#b9c3da', meadow: '#2c4a36' },
+  { id: 'ouest', x: -75, z: -34, turn: 1.05, tree: 'blancfut', flower: 'coqueliclic', more: ['bruyere', 'pissenlit', 'aigrette', 'argousier', 'myrtivet'], pylon: 'pylone-ouest-3', paint: '#d4ecec', meadow: '#8c9a6c' },
+  { id: 'est', x: 77, z: -34, turn: -0.95, tree: 'veilleur', flower: 'ronce', more: ['crosse', 'soudemure'], pylon: 'pylone-est-3', paint: '#b9c3da', meadow: '#2c4a36' },
 ];
 
 /** Une mare par biome. Celle de la maison a gardé son eau ; les autres sont des creux secs, tant que le vert n'est pas revenu autour. */

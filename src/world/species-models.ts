@@ -111,6 +111,66 @@ export function buildSpecies(species: Exclude<Species, 'lueur'>, full: boolean):
       }
       break;
     }
+    case 'bruyere': {
+      // Un coussin de tiges serrées ; les fleurs sont de petits écrous, en grappes tout du long.
+      const rng = createRng(41), mauves = ['#b0679f', '#c98abb', '#96528a'];
+      for (let i = 0; i < (full ? 19 : 11); i++) {
+        const a = i * 2.4, out = 0.068 * Math.sqrt(i), h = 0.44 - out * 0.62 + rng() * 0.1, lean = out * 2.1;
+        b.group({ at: [Math.cos(a) * out, -0.02, Math.sin(a) * out], rot: [Math.sin(a) * lean, 0, -Math.cos(a) * lean] }, () => {
+          b.cylinder(0.006, 0.014, h, 4, '#7a5a48', { at: [0, h / 2, 0] });
+          for (let k = 0; k < 4; k++) b.box(0.085, 0.012, 0.024, k % 2 ? '#6f7f4c' : '#586a40', { at: [Math.cos(k * 2.3) * 0.03, 0.07 + k * 0.045, Math.sin(k * 2.3) * 0.03], rot: [0, -k * 2.3, 0.7] });
+          for (let k = 0; k < (full ? 6 : 4); k++) {
+            const t = k / (full ? 5 : 3), turn = k * 2.1 + i;
+            b.cylinder(0.026 * (1.15 - t * 0.5), 0.026 * (1.15 - t * 0.5), 0.034, 6, mauves[(i + k) % 3], { at: [Math.cos(turn) * 0.024, h * (0.52 + t * 0.5), Math.sin(turn) * 0.024], rot: [0.5 * Math.sin(turn), 0, -0.5 * Math.cos(turn)] });
+          }
+        });
+      }
+      break;
+    }
+    case 'aigrette': {
+      // Des fils tout fins, et au bout une houppe blanche qui penche.
+      const rng = createRng(57);
+      for (let i = 0; i < (full ? 8 : 6); i++) {
+        const a = i * 2.4, d = 0.03 + rng() * 0.05, h = 0.62 + rng() * 0.28, lean = 0.1 + rng() * 0.14;
+        const top: [number, number, number] = [Math.cos(a) * (d + lean), h, Math.sin(a) * (d + lean)];
+        b.tube([[Math.cos(a) * d, -0.03, Math.sin(a) * d], [Math.cos(a) * (d + lean * 0.3), h * 0.6, Math.sin(a) * (d + lean * 0.3)], top], 0.007, i % 2 ? '#8f9a58' : '#a98f55', 4, 3);
+        b.group({ at: top, rot: [Math.sin(a) * 0.7, a, -Math.cos(a) * 0.7] }, () => {
+          b.ball(0.055, '#f6f3e8', { at: [0, 0.03, 0], scale: [1, 1.25, 1] }, 0).cylinder(0.02, 0.012, 0.035, 5, '#8a6238', { at: [0, -0.03, 0] });
+          for (let k = 0; k < (full ? 9 : 5); k++) {
+            const t = k * 2.4, w = 0.35 + (k % 3) * 0.4;
+            b.cylinder(0.002, 0.02, 0.13, 3, k % 3 ? '#fffdf5' : '#dfe4e2', { at: [Math.cos(t) * 0.05 * w, 0.075 - w * 0.03, Math.sin(t) * 0.05 * w], rot: [Math.sin(t) * w, 0, -Math.cos(t) * w] });
+          }
+        });
+      }
+      for (let i = 0; i < 7; i++) b.box(0.24, 0.009, 0.018, i % 2 ? '#7f8d4a' : '#97a45c', { at: [Math.cos(i * 0.9) * 0.09, 0.12, Math.sin(i * 0.9) * 0.09], rot: [0, -i * 0.9, 0.95] });
+      break;
+    }
+    case 'pissenlit': {
+      // Des feuilles en lame de scie couchées en rosette, des soleils jaunes, et une boule prête à partir.
+      const leaves = full ? 8 : 6;
+      for (let i = 0; i < leaves; i++) b.group({ rot: [0, (i / leaves) * 6.283, 0] }, () => b.group({ at: [0.02, 0.03, 0], rot: [0, 0, 0.24] }, () => {
+        b.box(0.29, 0.012, 0.035, i % 2 ? '#6f9236' : '#5f8030', { at: [0.15, 0, 0] });
+        for (let k = 0; k < 4; k++) for (const s of [-1, 1]) b.cylinder(0, 0.026, 0.06, 3, i % 2 ? '#7fa23f' : '#6a8a34', { at: [0.08 + k * 0.062, 0, s * 0.036], rot: [s * 1.35, 0, 0.55] });
+      }));
+      for (const [x, h, z, r] of full ? [[0.02, 0.4, 0, 0.1], [0.15, 0.27, 0.08, 0.08]] : [[0, 0.34, 0, 0.1]]) {
+        b.tube([[0, 0, 0], [x * 0.5, h * 0.6, z * 0.5], [x, h, z]], 0.011, '#a3ad62', 4, 4).cylinder(0.035, 0.022, 0.05, 6, '#6f8a3a', { at: [x, h, z] });
+        for (const [n, w, y, c] of [[11, 1, 0.022, '#f0b81f'], [8, 0.62, 0.042, '#f8d23c']] as const) for (let i = 0; i < n; i++) {
+          const a = (i / n) * 6.283;
+          b.box(r * w, 0.013, 0.027, c, { at: [x + Math.cos(a) * r * w * 0.5, h + y, z + Math.sin(a) * r * w * 0.5], rot: [0, -a, 0.24] });
+        }
+      }
+      if (full) {
+        const top: [number, number, number] = [-0.13, 0.48, 0.05];
+        b.tube([[0, 0, 0], [-0.05, 0.28, 0.02], top], 0.01, '#a3ad62', 4, 4).ball(0.024, '#8a7a55', { at: top }, 0);
+        for (let i = 0; i < 26; i++) {
+          const y = 1 - (i / 25) * 1.8, flat = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.4, v = new THREE.Vector3(Math.cos(a) * flat, y, Math.sin(a) * flat);
+          const rot = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v));
+          b.cylinder(0.002, 0.002, 0.1, 3, '#e4e2d6', { at: [top[0] + v.x * 0.055, top[1] + v.y * 0.055, top[2] + v.z * 0.055], rot: [rot.x, rot.y, rot.z] });
+          b.cylinder(0.024, 0.002, 0.014, 5, '#fbfaf4', { at: [top[0] + v.x * 0.108, top[1] + v.y * 0.108, top[2] + v.z * 0.108], rot: [rot.x, rot.y, rot.z] });
+        }
+      }
+      break;
+    }
     case 'edelvis': {
       // Étoile de feutre pâle, au ras du sol, avec une petite tête fendue au milieu.
       for (const [x, h, z, r] of full ? [[0, 0.24, 0, 0.15], [0.2, 0.17, 0.12, 0.11], [-0.17, 0.19, 0.13, 0.11]] : [[0, 0.22, 0, 0.15]]) {
@@ -234,6 +294,7 @@ const BUSH: Record<Bush, { clumps: [number, number, number, number][]; tones: st
   framboulon: { clumps: [[0, 0.46, 0, 0.27], [0.27, 0.31, 0.09, 0.22], [-0.24, 0.33, 0.13, 0.22], [0.03, 0.29, -0.27, 0.21]], tones: ['#7fa044', '#93b352', '#668a38'], wood: '#8a5a3c', berry: '#e0426d', cap: '#f07c98' },
   myrtivet: { clumps: [[0, 0.27, 0, 0.27], [0.3, 0.2, 0.05, 0.2], [-0.27, 0.21, 0.12, 0.21], [-0.02, 0.2, -0.29, 0.2], [0.07, 0.2, 0.3, 0.19]], tones: ['#4f7a4c', '#628f56', '#8a5b4a'], wood: '#5f4636', berry: '#4a5fc0', cap: '#8fa0e0' },
   soudemure: { clumps: [[0, 0.5, 0, 0.25], [0.36, 0.34, 0.1, 0.23], [-0.34, 0.37, 0.07, 0.23], [0.06, 0.28, 0.32, 0.2], [-0.05, 0.3, -0.33, 0.22]], tones: ['#4c6b38', '#5d7d40', '#3d5932'], wood: '#5a3342', berry: '#43204a', cap: '#7a4a80' },
+  argousier: { clumps: [[0, 0.72, 0, 0.26], [0.32, 0.5, 0.12, 0.23], [-0.3, 0.55, 0.06, 0.24], [0.06, 0.42, -0.31, 0.21], [-0.04, 0.38, 0.32, 0.21]], tones: ['#9fae9a', '#b9c4b0', '#7f9180'], wood: '#5d4c40', berry: '#e8782a', cap: '#f7a94c' },
   // Presque un arbre : sa couronne passe au-dessus de la tête du joueur (demande de Barbatronic).
   olivis: { clumps: [[0.12, 2.3, 0.02, 0.52], [0.66, 1.92, 0.22, 0.42], [-0.56, 2.0, 0.14, 0.46], [0.1, 1.86, -0.58, 0.4], [-0.1, 1.82, 0.58, 0.38]], tones: ['#a3a384', '#bcbb9e', '#87896a'], wood: '#6e6050', berry: '#75802f', cap: '#a8ab58' },
 };
@@ -254,6 +315,11 @@ function buildBush(kind: Bush): THREE.BufferGeometry {
   for (const [x, y, z, r] of clumps) {
     b.tube([[x * 0.15, -0.04, z * 0.15], [x * 0.75, y * 0.5, z * 0.75], [x, y, z]], 0.018, wood, 5, 4);
     cloud.blob(new THREE.Vector3(x, y, z), r, 34, tones, 0.85, 0.19);
+    // Des pointes qui dépassent de partout.
+    if (kind === 'argousier') for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + x * 5, up = 0.25 + (i % 3) * 0.3;
+      b.group({ at: [x, y, z], rot: [Math.sin(a) * (1.4 - up), 0, -Math.cos(a) * (1.4 - up)] }, () => b.cylinder(0, 0.014, 0.17, 4, '#e6d8bd', { at: [0, r + 0.05, 0] }));
+    }
   }
   return mergeGeometries([cloud.build(), b.build()]);
 }
@@ -265,7 +331,7 @@ export function buildBerries(kind: Bush): THREE.BufferGeometry {
     // Vers l'extérieur et le dessus : c'est de là qu'on regarde.
     const a = (i / 5) * 6.283 + rng() * 0.8, up = 0.1 + rng() * 0.75, flat = Math.sqrt(1 - up * up), d = r * 1.06;
     const at: [number, number, number] = [x + Math.cos(a) * flat * d, y + up * d * 0.85, z + Math.sin(a) * flat * d];
-    if (kind === 'soudemure') for (const [u, v] of [[0, 0], [0.026, 0.02], [-0.024, 0.022], [0, 0.04]]) b.ball(0.029, v ? cap : berry, { at: [at[0] + u, at[1] + v - 0.01, at[2] + (v ? 0 : 0.02)] }, 0);
+    if (kind === 'soudemure' || kind === 'argousier') for (const [u, v] of [[0, 0], [0.026, 0.02], [-0.024, 0.022], [0, 0.04]]) b.ball(0.029, v ? cap : berry, { at: [at[0] + u, at[1] + v - 0.01, at[2] + (v ? 0 : 0.02)] }, 0);
     else b.ball(0.044, berry, { at, scale: [1, kind === 'framboulon' || kind === 'olivis' ? 1.25 : 0.9, 1] }, 0).cylinder(0.022, 0.026, 0.018, 6, cap, { at: [at[0], at[1] + 0.046, at[2]] });
   }
   return b.build();

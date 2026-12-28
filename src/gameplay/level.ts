@@ -15,7 +15,7 @@ export interface LevelInfo {
 export const LEVELS: Record<Level, LevelInfo> = {
   balade: {
     label: 'Balade',
-    text: "La lanterne tient toute la nuit, rien ne rouille, et la terre met deux fois plus de temps à mourir.",
+    text: "La lanterne tient toute la nuit, rien ne rouille, et la terre met trois fois plus de temps à mourir.",
     harsh: 0,
     rules: { lampNight: 400, lampDry: 200, soilDown: 0.3, growth: 1.3, wind: 1.5 },
   },
@@ -29,7 +29,7 @@ export const LEVELS: Record<Level, LevelInfo> = {
     label: 'Survie',
     text: "Une lanterne plus faible, un vent rude, et plus aucune graine portée par le vent.",
     harsh: 1.6,
-    rules: { lampNight: 170, lampDry: 55, soilDown: 0.8, wind: 0 },
+    rules: { lampNight: 170, lampDry: 55, soilDown: 1.3, wind: 0 },
   },
 };
 

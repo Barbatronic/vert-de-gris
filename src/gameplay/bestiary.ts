@@ -15,13 +15,15 @@ export interface AnimalInfo {
   unknown: string;
   glimpse: string;
   want: string;
+  /** Verre qu'il faut pour le dessiner. Sans : à l'œil nu, en s'approchant doucement. */
+  tool?: 'loupe' | 'longuevue';
   name: string;
   portrait: string;
   role: string;
 }
 
-const FAR_BIRD = { unknown: 'Un oiseau ?', want: "Il faudrait pouvoir l'observer de loin." } as const;
-const SMALL = { unknown: 'Un insecte ?', want: 'Il faudrait pouvoir le regarder de tout près, sans le toucher.' } as const;
+const FAR_BIRD = { tool: 'longuevue', unknown: 'Un oiseau ?', want: "Il faudrait pouvoir l'observer de loin." } as const;
+const SMALL = { tool: 'loupe', unknown: 'Un insecte ?', want: 'Il faudrait pouvoir le regarder de tout près, sans le toucher.' } as const;
 
 export const FAUNA = {
   luciole: {
@@ -39,11 +41,11 @@ export const FAUNA = {
     role: "Il aime les rondelines et les arquebleues. Il transporte une poudre jaune de l'une à l'autre. Une livraison, je crois. Pour une lavrille, il traverse tout le pays.",
   },
   abeille: {
-    ...SMALL, family: 'insecte', likes: ['braisette', 'ambrier', 'lavrille'], female: true,
+    ...SMALL, family: 'insecte', likes: ['braisette', 'ambrier', 'lavrille', 'bruyere', 'pissenlit'], female: true,
     glimpse: 'Ça vrombit, puis ça se pose. Une petite boule rayée.',
     name: 'Abobine',
     portrait: "Une abobine. Rayée comme un fil bien enroulé, et ronde au milieu. Elle vibre tellement que mes doigts la sentent avant de la voir.",
-    role: "Les bougiettes, encore les bougiettes. Et les laitonniers, quand elle en trouve. Dans les lavrilles, elle en oublie de rentrer. Elle repart toujours plus lourde.",
+    role: "Les bougiettes, encore les bougiettes. Et les laitonniers, quand elle en trouve. Dans les lavrilles et les bruyécrous, elle en oublie de rentrer. Elle repart toujours plus lourde.",
   },
   libellule: {
     ...SMALL, family: 'insecte', likes: ['quenouille'], female: true,
@@ -67,18 +69,18 @@ export const FAUNA = {
     role: "Il vit dans le sud, sur les tournevisols. Quand il se tait, c'est qu'un nuage arrive. La nuit, il se cache dans l'herbe, et on l'entend jusque chez nous.",
   },
   coccinelle: {
-    ...SMALL, family: 'insecte', likes: ['coqueliclic'], female: true,
+    ...SMALL, family: 'insecte', likes: ['coqueliclic', 'pissenlit'], female: true,
     glimpse: 'Une goutte rouge sur une fleur rouge. Elle a bougé.',
     name: 'Coccibille',
     portrait: "Une coccibille. Ronde, rouge, sept points noirs, tous à la même distance. Elle roule un peu avant de s'envoler.",
-    role: "Elle vit dans l'ouest, sur les coqueliclics. Elle en fait le tour, puis elle passe au suivant. Très consciencieuse.",
+    role: "Elle vit dans l'ouest, sur les coqueliclics. Elle en fait le tour, puis elle passe au suivant. Très consciencieuse. Une dent-de-scie lui va aussi.",
   },
   phalene: {
-    ...SMALL, family: 'insecte', likes: ['edelvis'],
+    ...SMALL, family: 'insecte', likes: ['aigrette', 'chantournelle'],
     glimpse: 'Une ombre pâle, la nuit, qui tourne autour de la lanterne.',
     name: 'Phalampe',
     portrait: "Un phalampe. Gris comme de la cendre, avec deux ronds clairs sur les ailes. Il préfère ma lanterne à la lune.",
-    role: "Il vit dans l'est, et ne sort que la nuit, quand les édelvis s'ouvrent.",
+    role: "Il ne sort que la nuit, et va vers tout ce qui luit. Dans l'ouest, il tourne autour des filaigrettes. Dans la forêt de l'est, ce sont les chantournelles.",
   },
   oiseau: {
     ...FAR_BIRD, family: 'oiseau', likes: ['tolier', 'framboulon', 'olivis'],
@@ -95,11 +97,11 @@ export const FAUNA = {
     role: "Il vit dans les laitonniers et boit leurs huilettes. Les soudemûres lui vont bien aussi. Il picore les épissures jusque dans l'herbe. Là où il chante, il y a du sucre.",
   },
   mesange: {
-    ...FAR_BIRD, family: 'oiseau', likes: ['blancfut', 'myrtivet'], female: true,
+    ...FAR_BIRD, family: 'oiseau', likes: ['blancfut', 'myrtivet', 'argousier'], female: true,
     glimpse: "Toute petite, bleue et blanche. La tête en bas, je crois.",
     name: 'Mésancle',
     portrait: "Une mésancle. Une calotte bleue, les joues blanches. Elle s'accroche n'importe où, dans n'importe quel sens, et ça tient.",
-    role: "Elle vit dans les chromeaux et ouvre leurs boîtelles d'un coup de bec. Pour un myrtivet, elle vient jusque chez nous.",
+    role: "Elle vit dans les chromeaux et ouvre leurs boîtelles d'un coup de bec. Elle picore les myrtivets sous les arbres. Dans un arcousier, elle se faufile entre les pointes.",
   },
   pic: {
     ...FAR_BIRD, family: 'oiseau', likes: ['veilleur'],
@@ -136,19 +138,19 @@ export const FAUNA = {
     role: "Elle glisse d'un bord à l'autre et sent tout ce qui tombe à la surface. Quand il pleut, elle se cache.",
   },
   herisson: {
-    family: 'bete', likes: ['tolier', 'ambrier', 'blancfut', 'veilleur', 'framboulon', 'myrtivet', 'soudemure', 'olivis'],
+    family: 'bete', tool: 'longuevue', likes: ['framboulon', 'myrtivet', 'soudemure', 'argousier'],
     unknown: 'Une bête ?',
     glimpse: "Quelque chose de rond, qui trottine sous les arbres au soir. En me voyant courir, c'est devenu une boule.",
-    want: "Il faudrait s'approcher tout doucement, ou l'attendre assis.",
+    want: "Il se met en boule dès qu'on approche. Il faudrait le regarder de loin.",
     name: 'Hérivis',
     portrait: "Un hérivis. Des pointes sur tout le dos, un museau mouillé. Quand il a peur, il se referme. Quand il a compris qu'on ne bouge pas, il ressort le nez.",
-    role: "Il sort le soir et ramasse les fruits tombés au pied des arbres et des buissons. S'il y en a un chez nous, c'est qu'on y mange bien.",
+    role: "Il sort le soir et ramasse les baies tombées au pied des buissons. S'il y en a un chez nous, c'est qu'on y mange bien.",
   },
   ecureuil: {
-    family: 'bete', likes: ['veilleur'],
+    family: 'bete', tool: 'longuevue', likes: ['veilleur'],
     unknown: 'Une bête ?',
     glimpse: "Un éclair roux, au pied d'un tronc. Puis plus haut. Puis plus rien.",
-    want: "Il faudrait marcher tout doucement, ou l'attendre assis.",
+    want: "Il est déjà en haut quand j'arrive. Il faudrait le regarder de loin.",
     name: 'Écroureuil',
     portrait: "Un écroureuil. Sa queue est plus grande que lui. Un contrepoids, sûrement. Il se redresse, il écoute, et il recommence.",
     role: "Il vit dans la forêt de l'est. Il enterre des écaillons partout et il oublie où. C'est lui qui replante les arbres, sans le savoir.",
@@ -172,10 +174,10 @@ export const FAUNA = {
     role: "Il nous suit dans la forêt, toujours à la même distance. Pour une roulemelle, il oublie d'être prudent.",
   },
   cerf: {
-    family: 'bete', likes: [],
+    family: 'bete', tool: 'longuevue', likes: [],
     unknown: 'Une grande ombre ?',
     glimpse: "Quelque chose de très haut, entre les troncs, dans la brume. J'ai cru que c'était une branche.",
-    want: "Il faudrait rester loin, sans bouger. Il ne vient qu'à l'aube, au soir ou dans le brouillard.",
+    want: "Il faudrait le regarder de très loin, sans bouger. Il ne vient qu'à l'aube, au soir ou dans le brouillard.",
     name: 'Cervo',
     portrait: "Un cervo. Très haut, tout roux, avec deux branches sur la tête qui ne font jamais de feuilles. Il écoute avant de regarder, une oreille de chaque côté.",
     role: "Il ne traverse que les forêts qui vont bien. S'il est revenu, c'est que quelque chose est vraiment réparé.",

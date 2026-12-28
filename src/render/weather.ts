@@ -18,11 +18,11 @@ export interface Sky {
 }
 
 export const SKIES = {
-  clair: { label: 'Clair', wind: 0.8, rain: 0, fog: 0, cover: 0, storm: 0, odds: 5 },
-  vent: { label: 'Grand vent', wind: 2.3, rain: 0, fog: 0, cover: 0.25, storm: 0, odds: 2 },
+  clair: { label: 'Clair', wind: 0.8, rain: 0, fog: 0, cover: 0, storm: 0, odds: 7 },
+  vent: { label: 'Grand vent', wind: 3, rain: 0, fog: 0, cover: 0.25, storm: 0, odds: 2 },
   brouillard: { label: 'Brouillard', wind: 0.35, rain: 0, fog: 1, cover: 0.55, storm: 0, odds: 2 },
   pluie: { label: 'Pluie', wind: 1.2, rain: 0.6, fog: 0.25, cover: 0.8, storm: 0, odds: 2 },
-  orage: { label: 'Orage', wind: 2.2, rain: 1, fog: 0.3, cover: 1, storm: 1, odds: 1 },
+  orage: { label: 'Orage', wind: 3, rain: 1, fog: 0.3, cover: 1, storm: 1, odds: 1 },
 } satisfies Record<string, Sky>;
 
 export type SkyName = keyof typeof SKIES;

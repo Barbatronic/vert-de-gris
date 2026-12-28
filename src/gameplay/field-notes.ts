@@ -36,10 +36,14 @@ const ABSENCE: Record<Lasting, string> = {
   epissure: "Plus un épi. L'herbe jaune ne fait plus de bruit quand on la traverse.",
   romarteau: "Ma manche ne sent plus que le métal.",
   lavrille: 'Ça ne sent plus rien, au sud. Et plus rien ne bourdonne.',
+  bruyere: "La lande est redevenue grise. Plus rien ne tinte sous mes pas.",
+  aigrette: 'Plus une houppe blanche. Le vent passe à vide.',
+  pissenlit: "Plus un seul petit soleil dans l'herbe rase.",
   edelvis: 'Les étoiles grises ont disparu du sol.',
   framboulon: 'Plus de buisson à boulons roses. Mes doigts sont propres, et ça me rend triste.',
   myrtivet: 'Sous les arbres, plus un seul rivet bleu.',
   soudemure: "Au bord, plus de haie noire. Le vent est revenu.",
+  argousier: "Plus de haie orange, à l'ouest. Le vent a repris toute la place.",
   olivis: "Plus d'olivisier. Il va falloir faire attention à la pluie.",
 };
 
@@ -56,10 +60,14 @@ const RARE: Record<Lasting, string> = {
   epissure: 'Trois épis, et beaucoup de vent autour.',
   romarteau: 'Un seul pied de romarteau. Je le frôle sans rien prendre.',
   lavrille: 'Une seule touffe violette. Les insectes font la queue.',
+  bruyere: 'Un coussin mauve ici, un autre là-bas. Entre les deux, du vent.',
+  aigrette: 'Deux ou trois houppes blanches. Je retiens mon souffle.',
+  pissenlit: "Une dent-de-scie, toute seule. Je n'ose pas souffler dessus.",
   edelvis: "Il faut se baisser et chercher pour trouver un édelvis.",
   framboulon: 'Un seul buisson à boulons roses. Je connais le chemin par cœur.',
   myrtivet: "Un buisson bleu à l'ombre, tout seul.",
   soudemure: 'Un seul soudemûrier. Ça ne fait pas une haie.',
+  argousier: "Un seul arcousier. Il tient le vent comme il peut.",
   olivis: "Un seul olivisier. J'économise mon huile.",
 };
 

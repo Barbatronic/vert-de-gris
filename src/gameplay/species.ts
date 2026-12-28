@@ -67,21 +67,21 @@ export const SPECIES = {
   quenouille: {
     name: 'Équevouille', seed: 'quenouille', grow: 50, light: 0.14, soil: 0, thirsty: true,
     habitat: "Ça s'appelle une équevouille, ou presque. Un écouvillon monté sur tige, les pieds dans l'eau. À quoi ça peut bien servir de nettoyer l'étang ?",
-    wild: "Seulement au bord de l'eau. Les libellames s'y posent.",
+    wild: "Dans tous les biomes, mais seulement au bord de l'eau. Les libellames s'y posent.",
     lamp: "Une petite lumière.",
     use: "Boit beaucoup : sans pluie ni arrosage, elle végète. N'abîme pas la terre.",
   },
   crosse: {
     name: 'Ressougère', seed: 'crosse', grow: 65, light: 0, soil: 0.15, shade: true,
     habitat: "Un ressort, au pied des arbres. Il se détend un peu chaque jour. Je l'ai remonté du doigt : il a recommencé.",
-    wild: "Seulement à l'ombre d'un arbre. Nourrit bien la terre autour. Les scarabielles vivent dessous.",
+    wild: "Dans la forêt de l'est, à l'ombre d'un arbre. Nourrit bien la terre autour. Les scarabielles vivent dessous.",
     lamp: "Rien du tout.",
     use: "Tant qu'elle est là, toutes les buttes gardent leur eau. Enrichit un peu la terre.",
   },
   ronce: {
     name: 'Barbelonce', seed: 'ronce', grow: 60, light: 0, soil: -0.1, thorns: true,
     habitat: "Du barbelé, sans clôture ni piquet. Il s'est posé tout seul, là où rien d'autre ne tient. Et il mord.",
-    wild: "Tient presque dans la terre sèche, et la nourrit mieux que toutes les autres. Les scarabielles s'y cachent. Pique, sauf vers midi ou avec une pince.",
+    wild: "Dans la forêt de l'est. Tient presque dans la terre sèche, et la nourrit mieux que toutes les autres. Les scarabielles s'y cachent. Pique, sauf vers midi ou avec une pince.",
     lamp: "Rien du tout.",
     use: "Fatigue un peu la terre. Mieux vaut la semer dehors.",
   },
@@ -120,6 +120,27 @@ export const SPECIES = {
     lamp: 'Presque rien.',
     use: "La plus rapide de toutes. Laisse la terre un peu plus riche.",
   },
+  bruyere: {
+    name: 'Bruyécrou', seed: 'bruyere', grow: 64, light: 0.04, soil: 0.1,
+    habitat: "Un coussin mauve, couvert de tout petits écrous qui tintent quand on les frôle. J'en ai compté deux cents. Ils sont tous à la même taille.",
+    wild: "Ne pousse qu'autour du géant de l'ouest, là où la terre est presque morte, et la prépare pour les autres. Les abobines y passent la journée.",
+    lamp: 'Presque rien.',
+    use: "Lente, mais elle enrichit un peu la terre.",
+  },
+  aigrette: {
+    name: 'Filaigrette', seed: 'aigrette', grow: 52, light: 0.26, soil: -0.05,
+    habitat: "Des houppes blanches au bout d'un fil. Avant l'orage, elles se dressent toutes d'un coup, et ça crépite un peu.",
+    wild: "Ne pousse qu'autour du géant de l'ouest. Le vent emporte ses houppes très loin. La nuit, les phalampes la prennent pour une lampe.",
+    lamp: 'Une bonne lumière, blanche et tranquille.',
+    use: "Fatigue à peine la terre.",
+  },
+  pissenlit: {
+    name: 'Dent-de-scie', seed: 'pissenlit', grow: 40, light: 0.1, soil: -0.05, when: 'jour',
+    habitat: "Un petit soleil jaune sur des feuilles en lame de scie. Ça ne coupe pas, j'ai essayé. Quand elle a fini, elle devient une boule de poussière, et elle part.",
+    wild: "Ne pousse qu'autour du géant de l'ouest. Un souffle, et elle va s'installer plus loin. Les coccibilles et les abobines l'aiment bien.",
+    lamp: 'Une petite lumière.',
+    use: "Pousse vite, mais seulement le jour.",
+  },
   edelvis: {
     name: 'Édelvis', male: true, seed: 'edelvis', grow: 70, light: 0.22, soil: 0.05, when: 'nuit',
     habitat: "Une étoile de feutre gris, vissée au ras du sol. On ne la déviderait pas. Elle attend la nuit pour s'ouvrir.",
@@ -137,15 +158,22 @@ export const SPECIES = {
   myrtivet: {
     name: 'Myrtivetier', male: true, seed: 'myrtivet', grow: 80, light: 0, soil: 0, juice: '#43529f',
     habitat: "Bas et rond, plein de têtes de rivet bleues. Personne ne les a posées. J'ai la langue bleue, paraît-il.",
-    wild: "Seulement à l'ombre d'un arbre. Les mésancles viennent de loin pour ses baies. Trois buissons serrés coupent le vent.",
+    wild: "Dans l'ouest, à l'ombre d'un arbre. Les mésancles raffolent de ses baies. Trois buissons serrés coupent le vent.",
     lamp: 'Rien. Mais son jus fait un bleu de soir.',
     use: "Trop grand. Une baie se plante en pleine terre.",
   },
   soudemure: {
-    name: 'Soudemûrier', male: true, seed: 'soudemure', grow: 80, light: 0, soil: 0, juice: '#5d2350',
+    name: 'Soudemûrier', male: true, seed: 'soudemure', grow: 80, light: 0, soil: 0, juice: '#5d2350', thorns: true,
     habitat: "Des petites gouttes noires, soudées ensemble. Du travail propre. Le vent, il s'en moque.",
-    wild: "Tient dans une terre presque sèche : idéal pour une haie contre le vent. Les pinsondes aiment ses baies.",
+    wild: "Dans la forêt de l'est, même en terre presque sèche : idéal pour une haie contre le vent. Les pinsondes aiment ses baies. Pique, sauf vers midi ou avec une pince.",
     lamp: 'Rien. Mais son jus est sombre comme de l\'encre.',
+    use: 'Trop grand. Une baie se plante en pleine terre.',
+  },
+  argousier: {
+    name: 'Arcousier', male: true, seed: 'argousier', grow: 80, light: 0, soil: 0, juice: '#d9772b', thorns: true,
+    habitat: "Un buisson gris argent, plein de baies orange serrées comme des billes. Il a des pointes partout, et une étincelle au bout de chacune. Je crois.",
+    wild: "Ne pousse qu'autour du géant de l'ouest, même en terre presque sèche. Trois buissons serrés, et le vent sec ne passe plus. Les mésancles se posent entre ses pointes. Pique, sauf vers midi ou avec une pince.",
+    lamp: 'Rien. Mais son jus fait un bel orange.',
     use: 'Trop grand. Une baie se plante en pleine terre.',
   },
   olivis: {
@@ -184,7 +212,7 @@ export const infoOf = (species: Species): SpeciesInfo => SPECIES[species];
 export const speciesOfSeed = (item: Item | undefined): Species | null => SPECIES_NAMES.find((s) => SPECIES[s].seed === item) ?? null;
 
 /** Les buissons à baies : on cueille sans les arracher, et ils repartent. */
-export const BUSHES = ['framboulon', 'myrtivet', 'soudemure', 'olivis'] as const satisfies readonly Species[];
+export const BUSHES = ['framboulon', 'myrtivet', 'soudemure', 'argousier', 'olivis'] as const satisfies readonly Species[];
 export type Bush = (typeof BUSHES)[number];
 export const isBush = (kind: string): kind is Bush => BUSHES.includes(kind as Bush);
 
@@ -192,5 +220,7 @@ export const isBush = (kind: string): kind is Bush => BUSHES.includes(kind as Bu
 export const MUSHROOMS = ['aimanite', 'roulemelle', 'chantournelle'] as const satisfies readonly Species[];
 export type Mushroom = (typeof MUSHROOMS)[number];
 export const isMushroom = (kind: string): kind is Mushroom => MUSHROOMS.includes(kind as Mushroom);
+/** En réserve : elles ne poussent plus nulle part, et l'herbier ne les attend plus. Qui les a déjà dessinées les garde (choix de Barbatronic). */
+export const RETIRED: readonly Species[] = ['edelvis'];
 /** Se cultive-t-elle sur une butte ? */
 export const fitsBed = (kind: string) => !isBush(kind) && !isMushroom(kind);

@@ -5,7 +5,7 @@ import { SHEETS, isAnimal, nameOf, isMale } from './gameplay/intro';
 import { PAGES, canTear } from './gameplay/album';
 import { momentOf } from './gameplay/field-notes';
 import type { NotebookView, Section } from './gameplay/gameplay';
-import { SPECIES, SPECIES_NAMES, Species, isBush, isMushroom } from './gameplay/species';
+import { RETIRED, SPECIES, SPECIES_NAMES, Species, isBush, isMushroom } from './gameplay/species';
 import { told, toldOf } from './gameplay/told';
 import { TREES, TREE_NAMES, Tree, isTree } from './gameplay/trees';
 import { pictures } from './settings';
@@ -21,6 +21,8 @@ const SECTIONS: { id: Section; label: string }[] = [
 
 /** L'herbier range les plantes, puis les arbres. */
 const HERBARIUM: readonly (Species | Tree)[] = [...SPECIES_NAMES, ...TREE_NAMES];
+/** Celles qu'on peut encore rencontrer, ou qu'il a déjà dessinées. */
+const herbarium = (herbier: Record<Species, number>) => HERBARIUM.filter((s) => isTree(s) || !RETIRED.includes(s) || herbier[s]);
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SVG = 'http://www.w3.org/2000/svg';
@@ -141,7 +143,7 @@ export class Notebook {
       } else if (this.section === 'croquis') {
         const { croquis } = this.game.gameplay.progress;
         if (croquis.length) this.lookAt(turn(croquis.map((c) => c.id), this.sketch, x));
-      } else if (this.section === 'herbier') this.show({ section: 'herbier', ...pageOf(turn(HERBARIUM, this.species, x)) });
+      } else if (this.section === 'herbier') this.show({ section: 'herbier', ...pageOf(turn(herbarium(this.game.gameplay.progress.herbier), this.species, x)) });
       else if (this.section === 'bestiaire') this.show({ section: 'bestiaire', animal: turn(ANIMALS, this.animal, x) });
     }
   }
@@ -350,13 +352,14 @@ export class Notebook {
 
   private herbariumThumbs() {
     const { herbier, arbres } = this.game.gameplay.progress;
-    this.thumbs(HERBARIUM, this.species, (s) => {
+    const list = herbarium(herbier);
+    this.thumbs(list, this.species, (s) => {
       if (isTree(s)) return arbres.includes(s) ? { label: TREES[s].name, image: this.own[s] ?? this.game.drawPlant(s).color } : null;
       return herbier[s] ? { label: SPECIES[s].name, image: this.own[s] ?? this.game.drawPlant(s).color } : null;
     }, (s) => this.show({ section: 'herbier', ...pageOf(s) }));
     // Les arbres sur leur propre ligne.
     const gap = document.createElement('i');
-    this.pages.insertBefore(gap, this.pages.children[SPECIES_NAMES.length]);
+    this.pages.insertBefore(gap, this.pages.children[list.length - TREE_NAMES.length]);
   }
 
   // --- Bestiaire : pour l'instant, seulement des silhouettes ---

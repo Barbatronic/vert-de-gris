@@ -29,7 +29,7 @@ import { Shavings } from './shavings';
 import { Recipe, craft, hasRoom, rushOf } from './crafting';
 import { ForestLife, Wood } from './forest-life';
 import { Birds, Creature, Flower, Hedgehog, Home, Insects, Perch, Threat } from './fauna';
-import { Animal, FAUNA, FOREST } from './bestiary';
+import { Animal, FAUNA, FOREST, animalInfo } from './bestiary';
 import { PondLife } from './pond-life';
 import { pictures } from '../settings';
 import { keepPage, nextPage, tearPage } from './album';
@@ -2328,7 +2328,7 @@ export class Gameplay {
     this.stung -= dt;
     if (this.stung > 0 || this.thornsSafe || !player.grounded) return;
     const near = (at: THREE.Vector3) => Math.hypot(at.x - p.x, at.z - p.z) < 0.8;
-    const wild = progress.eco.plants.find((w) => w.kind === 'ronce' && w.g > 0.6 && Math.hypot(w.x - p.x, w.z - p.z) < 0.8);
+    const wild = progress.eco.plants.find((w) => w.g > 0.6 && !isTreeKind(w.kind) && w.kind !== 'herbe' && infoOf(w.kind).thorns && Math.hypot(w.x - p.x, w.z - p.z) < 0.8);
     const bed = this.beds.find((b, i) => progress.beds[i].species === 'ronce' && (progress.beds[i].growth ?? 0) > 0.6 && near(b.at));
     if (wild) this.sting(this.spotOf(wild));
     else if (bed) this.sting(bed.at);
@@ -2871,17 +2871,26 @@ export class Gameplay {
       const seen = progress.bestiaire[c.kind] === 2;
       offer(c.key, c.position, () => this.observeAnimal(c.kind, c, false), { handsFree: true, unknown: !seen, grab: 0.75, lift: 0.1, extra: c.kind === 'grenouille' ? 1.4 : 3.6, label: seen ? FAUNA[c.kind].name : "L'observer du bord, sans courir" });
     }
-    // Dans la forêt : de la patience, et pas d'outil. Le cervo se regarde de loin.
+    // Les plus craintives : à la longue-vue seulement (réglage de Barbatronic).
+    const spy = (c: Creature, lift: number) => {
+      const seen = progress.bestiaire[c.kind] === 2;
+      if (tool === 'longuevue' && c.position.distanceTo(here) < 32) offer(c.key, c.position, () => this.observeAnimal(c.kind, c, true), { handsFree: true, far: true, ready: () => false, unknown: !seen, grab: 1.1, lift, label: 'Observer à la longue-vue' });
+      else offer(c.key, c.position, () => {}, { ready: () => false, unknown: !seen, grab: 0.8, lift, cursor: 'oeil', label: seen ? FAUNA[c.kind].name : "L'observer de loin. Il faudrait une longue-vue" });
+    };
+    // Dans la forêt, le hiboulon et le rouenard se laissent approcher, avec de la patience.
     for (const c of this.forestLife.creatures) {
-      const seen = progress.bestiaire[c.kind] === 2, far = { ecureuil: 2.4, hibou: 3.4, renard: 2.4, cerf: 13 }[c.kind as string]!;
-      offer(c.key, c.position, () => this.observeAnimal(c.kind, c, false), { handsFree: true, unknown: !seen, grab: c.kind === 'cerf' ? 1.5 : 0.95, lift: c.kind === 'cerf' ? 1.3 : 0.3, extra: far, label: seen ? FAUNA[c.kind].name : c.kind === 'cerf' ? "L'observer de loin, sans bouger" : "L'observer sans l'effrayer" });
+      if (animalInfo(c.kind).tool === 'longuevue') {
+        spy(c, c.kind === 'cerf' ? 1.3 : 0.3);
+        continue;
+      }
+      const seen = progress.bestiaire[c.kind] === 2, far = { hibou: 3.4, renard: 2.4 }[c.kind as string]!;
+      offer(c.key, c.position, () => this.observeAnimal(c.kind, c, false), { handsFree: true, unknown: !seen, grab: 0.95, lift: 0.3, extra: far, label: seen ? FAUNA[c.kind].name : "L'observer sans l'effrayer" });
     }
-    // Le hérivis ne demande aucun outil, seulement de la patience.
     const pig = this.hedgehog;
     if (pig.present) {
       const unknown = progress.bestiaire.herisson !== 2;
       if (pig.curled > 0) offer(pig.key, pig.position, () => {}, { ready: () => false, unknown, grab: 0.8, lift: 0.15, cursor: 'oeil', label: "Il s'est mis en boule. Marche doucement, ou assieds-toi" });
-      else offer(pig.key, pig.position, () => this.observeAnimal('herisson', pig, false), { handsFree: true, unknown, grab: 0.9, lift: 0.15, extra: 1.2, label: "L'observer sans l'effrayer" });
+      else spy(pig, 0.15);
     }
     return list;
   }
@@ -2914,12 +2923,12 @@ export class Gameplay {
         else offer(key, at, () => this.observe(kind, kind === 'olivis' ? at.clone().setY(at.y + 1.1) : at), { extra: infoOf(kind).thorns ? 0.85 : 0, lift: 0.35, handsFree: true, unknown: true, label: "S'asseoir et dessiner cette plante" });
       } else if (isBush(kind)) {
         const { name } = SPECIES[kind], berry = ITEMS[SPECIES[kind].seed].name.toLowerCase();
-        if (ripe(w) && (w.fruit ?? 0) >= 1) offer(key, at, () => this.pickBush(w), { lift: kind === 'olivis' ? 1.6 : 0.55, extra: 0.4, grab: 1.2, takes: true, label: `cueillir des baies (${berry} × ${BERRIES})` });
+        if (ripe(w) && (w.fruit ?? 0) >= 1) offer(key, at, () => (infoOf(kind).thorns && !this.thornsSafe ? this.sting(at) : this.pickBush(w)), { lift: kind === 'olivis' ? 1.6 : 0.55, extra: 0.4, grab: 1.2, takes: true, label: `cueillir des baies (${berry} × ${BERRIES})${infoOf(kind).thorns && !this.thornsSafe ? ' (il pique !)' : ''}` });
         else offer(key, at, () => {}, { ready: () => false, cursor: 'oeil', lift: kind === 'olivis' ? 0.3 + 1.3 * w.g : 0.55, grab: 0.8, label: `${ripe(w) ? name : `Jeune ${name.toLowerCase()}`} : ${(w.fruit ?? 0) > 0.6 ? 'ses baies sont presque mûres' : ripe(w) ? 'ses baies poussent' : 'il grandit encore'}` });
       } else if (ripe(w)) {
         // La toute dernière : la malle l'arrête, et il décide.
         const name = SPECIES[kind].name.toLowerCase(), alone = !isMushroom(kind) && this.wildLeft(kind) === 1;
-        const hurts = kind === 'ronce' && !this.thornsSafe;
+        const hurts = infoOf(kind).thorns && !this.thornsSafe;
         const gather = () => (hurts ? this.sting(at) : this.pick(w));
         offer(key, at, alone ? () => this.lastOne(w, at, name, gather) : gather, { lift: 0.35, handsFree: alone, takes: true, label: isMushroom(kind) ? `cueillir : ${name}` : `cueillir ${alone ? 'la dernière : ' : ''}${name} (${progress.rules.seedsPicked > 1 ? `${progress.rules.seedsPicked} graines` : '1 graine'})${hurts ? ' (elle pique !)' : ''}${thirstOf(progress.eco, w) > 0.25 ? '. Sa terre sèche' : ''}` });
       }

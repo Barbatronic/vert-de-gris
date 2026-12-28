@@ -8,7 +8,7 @@ type Known = Pick<Progress, 'bestiaire' | 'herbier' | 'arbres'>;
 const word = (...forms: string[]) => new RegExp(`(^|[^\\p{L}])(${forms.join('|')})[sx]?(?![\\p{L}])`, 'iu');
 const NAMED = ANIMALS.map((animal) => ({ animal, name: word(animalInfo(animal).name) }));
 /** Le fruit d'un buisson trahit le buisson : « framboulon » compte comme « framboulonnier ». */
-const BERRIES: Partial<Record<Species, string>> = { framboulon: 'framboulon', myrtivet: 'myrtivet', soudemure: 'soudemûre', olivis: 'olivis' };
+const BERRIES: Partial<Record<Species, string>> = { framboulon: 'framboulon', myrtivet: 'myrtivet', soudemure: 'soudemûre', argousier: 'arcouse', olivis: 'olivis' };
 const GROWN = ([...Object.entries(SPECIES), ...Object.entries(TREES)] as [Species | Tree, { name: string }][])
   .map(([kind, { name }]) => ({ kind, name: word(name, ...(BERRIES[kind as Species] ? [BERRIES[kind as Species]!] : [])) }));
 
@@ -33,7 +33,7 @@ export const VAGUE: Partial<Record<Animal, string>> = {
   scarabee: "Elle vit au ras du sol, là où c'est sombre et touffu. Elle retourne la terre en passant.",
   cigale: "Il vit dans le sud, sur de grandes fleurs que je n'ai pas encore dessinées. Quand il se tait, c'est qu'un nuage arrive.",
   coccinelle: "Elle vit dans l'ouest, sur des fleurs rouges comme elle. Elle en fait le tour, puis elle passe à la suivante. Très consciencieuse.",
-  phalene: "Il vit dans l'est, et ne sort que la nuit. Il va vers quelque chose de pâle, au ras du sol.",
+  phalene: "Il ne sort que la nuit. Il va vers tout ce qui luit un peu, et je n'ai pas encore vu quoi.",
   oiseau: "Il vit toujours près des mêmes arbres et mange leurs fruits. Il en laisse tomber en vol. Des arbres arrivent comme ça.",
   pinson: "Il vit dans des arbres couleur de cuivre et boit leurs fruits. Là où il chante, il y a du sucre.",
   mesange: "Elle vit dans des arbres tout pâles et ouvre leurs fruits d'un coup de bec.",

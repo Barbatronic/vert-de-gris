@@ -142,7 +142,7 @@ describe('plantes sauvages', () => {
     expect(p.eco.plants).not.toContain(songe);
   });
 
-  it('une touffe coupée donne de la filasse, puis repousse sur place en un jour environ', () => {
+  it('une touffe coupée donne de la filasse, puis repousse sur place en deux jours environ', () => {
     const p = newProgress(), tuft = plant(p, 'herbe');
     expect(pullTuft(p, tuft)).toBe(true);
     expect(countOf(p.bag, 'fibre')).toBe(1);
@@ -151,8 +151,8 @@ describe('plantes sauvages', () => {
     let days = 0;
     while (tuft.g < 1 && days < 5) stepEco(p.eco, 0.05, { ...defaultRules(), seeds: 0, wind: 0 }, () => 1), (days += 0.05);
     expect(p.eco.plants).toContain(tuft);
-    expect(days).toBeGreaterThan(0.6);
-    expect(days).toBeLessThan(1.6);
+    expect(days).toBeGreaterThan(1);
+    expect(days).toBeLessThan(2.4);
   });
 });
 

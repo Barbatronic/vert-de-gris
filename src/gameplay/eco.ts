@@ -6,7 +6,7 @@
  * Le jeu et le labo de réglage font tourner exactement ce même code.
  */
 import { type Way, wayOf } from './wind';
-import { MUSHROOMS, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
+import { MUSHROOMS, RETIRED, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
 import { TREE_NAMES, Tree } from './trees';
 import { createRng } from '@shared/rng';
 import { GIANTS, PONDS, PYLONS, biomeAt, giantAt, homeland, toRoad } from '../world/clearing';
@@ -69,25 +69,25 @@ export interface RuleInfo { group: string; label: string; hint: string; min: num
 
 /** Chaque règle est un curseur du labo. Changer `value` change le jeu de tout le monde. */
 export const RULES = {
-  speed: { group: 'Temps', label: 'Vitesse de la nature', hint: 'À 2, tout vit deux fois plus vite. Un jour dure 12 minutes.', min: 0.25, max: 6, step: 0.25, value: 1 },
-  tip: { group: 'Équilibre', label: 'Point de bascule', hint: "Équilibre à partir duquel la prairie se met à s'étendre seule. En dessous, elle a besoin de toi.", min: 0.1, max: 0.84, step: 0.01, value: 0.6 },
-  soilUp: { group: 'Sol', label: 'Le sol revit', hint: 'Vitesse à laquelle une terre entourée de plantes reprend.', min: 0.2, max: 6, step: 0.1, value: 2 },
-  soilDown: { group: 'Sol', label: 'Le sol meurt', hint: 'Vitesse à laquelle une terre nue redevient stérile.', min: 0.05, max: 3, step: 0.05, value: 0.6 },
-  radiate: { group: 'Équilibre', label: 'Rayonnement', hint: "Jusqu'où une zone équilibrée déborde sur la terre sèche.", min: 0.4, max: 0.98, step: 0.01, value: 0.88 },
-  growth: { group: 'Plantes', label: 'Croissance', hint: 'Vitesse à laquelle tout pousse.', min: 0.25, max: 4, step: 0.05, value: 1 },
-  seeds: { group: 'Plantes', label: 'Graines semées', hint: 'Combien de jeunes pousses chaque plante essaie de faire.', min: 0.1, max: 4, step: 0.05, value: 1 },
-  reborn: { group: 'Plantes', label: 'Retour des fleurs', hint: "Chance qu'une fleur morte de vieillesse repousse au même endroit, si la terre est bonne.", min: 0, max: 1, step: 0.05, value: 0.9 },
-  reach: { group: 'Plantes', label: 'Distance des graines', hint: 'À quelle distance une plante peut se ressemer.', min: 0.4, max: 3, step: 0.05, value: 1 },
-  crowd: { group: 'Plantes', label: 'Densité', hint: 'Nombre de plantes que 4 m² de bonne terre supportent.', min: 0.5, max: 5, step: 0.25, value: 1.75 },
-  wind: { group: 'Plantes', label: 'Graines du vent', hint: "Arrivées par jour, d'on ne sait où. Évite qu'une prairie meure pour toujours.", min: 0, max: 3, step: 0.1, value: 0.6 },
-  arrive: { group: 'Arrivées', label: 'Nouvelles espèces', hint: "Combien d'essais par jour fait une espèce que la prairie peut enfin accueillir.", min: 0.5, max: 30, step: 0.5, value: 10 },
-  pause: { group: 'Arrivées', label: 'Temps entre deux espèces', hint: "Jours d'attente, au moins, avant qu'une autre espèce puisse venir.", min: 0, max: 6, step: 0.25, value: 1.25 },
-  picky: { group: 'Arrivées', label: 'Exigence des espèces', hint: "À 2, il faut deux fois plus d'insectes et d'oiseaux avant qu'une nouvelle espèce s'installe.", min: 0.25, max: 3, step: 0.05, value: 1 },
+  speed: { group: 'Temps', label: 'Vitesse de la nature', hint: 'À 2, tout vit deux fois plus vite. Un jour dure 12 minutes.', min: 0.25, max: 6, step: 0.25, value: 0.75 },
+  tip: { group: 'Équilibre', label: 'Point de bascule', hint: "Équilibre à partir duquel la prairie se met à s'étendre seule. En dessous, elle a besoin de toi.", min: 0.1, max: 0.84, step: 0.01, value: 0.7 },
+  soilUp: { group: 'Sol', label: 'Le sol revit', hint: 'Vitesse à laquelle une terre entourée de plantes reprend.', min: 0.2, max: 6, step: 0.1, value: 1.5 },
+  soilDown: { group: 'Sol', label: 'Le sol meurt', hint: 'Vitesse à laquelle une terre nue redevient stérile.', min: 0.05, max: 3, step: 0.05, value: 1 },
+  radiate: { group: 'Équilibre', label: 'Rayonnement', hint: "Jusqu'où une zone équilibrée déborde sur la terre sèche.", min: 0.4, max: 0.98, step: 0.01, value: 0.6 },
+  growth: { group: 'Plantes', label: 'Croissance', hint: 'Vitesse à laquelle tout pousse.', min: 0.25, max: 4, step: 0.05, value: 0.5 },
+  seeds: { group: 'Plantes', label: 'Graines semées', hint: 'Combien de jeunes pousses chaque plante essaie de faire.', min: 0.1, max: 4, step: 0.05, value: 0.5 },
+  reborn: { group: 'Plantes', label: 'Retour des fleurs', hint: "Chance qu'une fleur morte de vieillesse repousse au même endroit, si la terre est bonne.", min: 0, max: 1, step: 0.05, value: 0.8 },
+  reach: { group: 'Plantes', label: 'Distance des graines', hint: 'À quelle distance une plante peut se ressemer.', min: 0.4, max: 3, step: 0.05, value: 0.8 },
+  crowd: { group: 'Plantes', label: 'Densité', hint: 'Nombre de plantes que 4 m² de bonne terre supportent.', min: 0.5, max: 5, step: 0.25, value: 1.25 },
+  wind: { group: 'Plantes', label: 'Graines du vent', hint: "Arrivées par jour, d'on ne sait où. Évite qu'une prairie meure pour toujours.", min: 0, max: 3, step: 0.1, value: 0.5 },
+  arrive: { group: 'Arrivées', label: 'Nouvelles espèces', hint: "Combien d'essais par jour fait une espèce que la prairie peut enfin accueillir.", min: 0.5, max: 30, step: 0.5, value: 4 },
+  pause: { group: 'Arrivées', label: 'Temps entre deux espèces', hint: "Jours d'attente, au moins, avant qu'une autre espèce puisse venir.", min: 0, max: 6, step: 0.25, value: 2 },
+  picky: { group: 'Arrivées', label: 'Exigence des espèces', hint: "À 2, il faut deux fois plus d'insectes et d'oiseaux avant qu'une nouvelle espèce s'installe.", min: 0.25, max: 3, step: 0.05, value: 2 },
   insectsPerFlower: { group: 'Animaux', label: 'Insectes par fleur', hint: 'Combien d\'insectes une fleur ouverte peut nourrir.', min: 0.1, max: 1.5, step: 0.05, value: 0.5 },
-  insectsCome: { group: 'Animaux', label: 'Retour des insectes', hint: 'Vitesse à laquelle ils reviennent.', min: 0.1, max: 20, step: 0.5, value: 8 },
+  insectsCome: { group: 'Animaux', label: 'Retour des insectes', hint: 'Vitesse à laquelle ils reviennent.', min: 0.1, max: 20, step: 0.5, value: 4 },
   insectsLeave: { group: 'Animaux', label: 'Départ des insectes', hint: 'Vitesse à laquelle ils partent quand les fleurs manquent.', min: 0.1, max: 20, step: 0.5, value: 4 },
   birdsPerTree: { group: 'Animaux', label: 'Oiseaux par arbre', hint: "Combien d'oiseaux un grand arbre peut loger.", min: 0.1, max: 2, step: 0.05, value: 0.6 },
-  birdsCome: { group: 'Animaux', label: 'Retour des oiseaux', hint: 'Vitesse à laquelle ils reviennent.', min: 0.05, max: 15, step: 0.25, value: 5 },
+  birdsCome: { group: 'Animaux', label: 'Retour des oiseaux', hint: 'Vitesse à laquelle ils reviennent.', min: 0.05, max: 15, step: 0.25, value: 3 },
   birdsLeave: { group: 'Animaux', label: 'Départ des oiseaux', hint: "Vitesse à laquelle ils partent quand l'abri ou les insectes manquent.", min: 0.05, max: 15, step: 0.25, value: 2.5 },
   seedsPicked: { group: 'Joueur', label: 'Graines par cueillette', hint: "Ce que rend une plante de pleine terre. Une butte, elle, en rend jusqu'à trois.", min: 1, max: 4, step: 1, value: 1 },
   branches: { group: 'Joueur', label: 'Branches par arbre', hint: "Nombre de branches qu'on peut casser avant qu'il soit nu.", min: 1, max: 10, step: 1, value: 5 },
@@ -132,7 +132,7 @@ export const HABITS: Record<Kind, Habit> = {
   herbe: { radius: 2.6, power: 0.3, soil: 0.14, grow: 0.15, span: 5, seeds: 0.75, fling: 2.8, by: 'vent', nectar: 0 },
   lueur: { radius: 2.8, power: 0.34, soil: 0.26, grow: 0.3, span: 10, seeds: 0.2, fling: 4, by: 'insectes', nectar: 1 },
   // Elle enrichit la terre plus que les autres.
-  candeline: { radius: 3.4, power: 0.6, soil: 0.2, grow: 0.25, span: 8, seeds: 0.35, fling: 3, by: 'insectes', nectar: 1, after: { insects: 2.2 } },
+  candeline: { radius: 3.4, power: 0.6, soil: 0.11, grow: 0.25, span: 8, seeds: 0.35, fling: 3, by: 'insectes', nectar: 1, after: { insects: 2.2 } },
   braisette: { radius: 2.8, power: 0.34, soil: 0.32, grow: 0.22, span: 8, seeds: 0.4, fling: 3.5, by: 'insectes', nectar: 1.4, after: { insects: 4 } },
   songe: { radius: 2.8, power: 0.38, soil: 0.42, grow: 0.3, span: 10, seeds: 0.32, fling: 3.5, by: 'insectes', nectar: 1.1, after: { insects: 6 } },
   quenouille: { radius: 3.2, power: 0.5, soil: 0.25, grow: 0.35, span: 12, seeds: 0.42, fling: 4, by: 'vent', nectar: 0.2, needs: 'eau', after: { insects: 3.2 } },
@@ -146,11 +146,16 @@ export const HABITS: Record<Kind, Habit> = {
   lavrille: { radius: 3, power: 0.42, soil: 0.2, grow: 0.36, span: 14, seeds: 0.3, fling: 3, by: 'insectes', nectar: 2.6 },
   romarteau: { radius: 3.1, power: 0.5, soil: 0.12, grow: 0.4, span: 18, seeds: 0.24, fling: 3, by: 'insectes', nectar: 1.2 },
   coqueliclic: { radius: 2.9, power: 0.36, soil: 0.16, grow: 0.18, span: 6, seeds: 0.6, fling: 6, by: 'vent', nectar: 1 },
+  // La lande de l'ouest : une pionnière qui remplace la barbelonce, deux graines du vent, et de quoi faire une haie.
+  bruyere: { radius: 3.5, power: 0.7, soil: 0.08, grow: 0.4, span: 18, seeds: 0.3, fling: 5, by: 'insectes', nectar: 1.2 },
+  aigrette: { radius: 2.8, power: 0.36, soil: 0.2, grow: 0.3, span: 9, seeds: 0.5, fling: 9, by: 'vent', nectar: 0.4 },
+  pissenlit: { radius: 2.8, power: 0.4, soil: 0.14, grow: 0.2, span: 6, seeds: 0.55, fling: 8, by: 'vent', nectar: 1.2 },
   edelvis: { radius: 3.4, power: 0.62, soil: 0.12, grow: 0.4, span: 16, seeds: 0.3, fling: 5, by: 'insectes', nectar: 0.8 },
   // Les buissons : longs à venir, mais ils restent, et serrés ils coupent le vent.
   framboulon: { radius: 3.4, power: 0.55, soil: 0.24, grow: 0.32, span: 80, seeds: 0.1, fling: 6, by: 'oiseaux', nectar: 0.9, after: { birds: 1 } },
   myrtivet: { radius: 3.2, power: 0.5, soil: 0.38, grow: 0.32, span: 80, seeds: 0.1, fling: 5, by: 'oiseaux', nectar: 0.7, needs: 'ombre', after: { birds: 1.4 } },
   soudemure: { radius: 3.6, power: 0.65, soil: 0.1, grow: 0.36, span: 80, seeds: 0.09, fling: 8, by: 'oiseaux', nectar: 0.9, after: { birds: 1.8 } },
+  argousier: { radius: 3.6, power: 0.62, soil: 0.11, grow: 0.36, span: 80, seeds: 0.09, fling: 8, by: 'oiseaux', nectar: 0.8 },
   olivis: { radius: 3.5, power: 0.6, soil: 0.12, grow: 0.36, span: 80, seeds: 0.09, fling: 7, by: 'oiseaux', nectar: 0.8 },
   // Les champignons n'attendent rien de la terre : ils vivent du bois.
   aimanite: { ...SPORE },
@@ -167,22 +172,22 @@ export const HABITS: Record<Kind, Habit> = {
  * distance la plus proche et la plus lointaine, en mètres. Près de lui, seulement l'herbe et les diodelles.
  */
 export const BANDS: readonly [Kind, number, number][] = [
-  ['candeline', 13, 19], ['quenouille', 15, 24], ['braisette', 17, 23], ['ronce', 20, 26],
-  ['crosse', 24, 31], ['songe', 26, 32],
+  ['candeline', 13, 19], ['quenouille', 15, 24], ['braisette', 17, 23], ['songe', 20, 32],
 ];
 /** Les buissons viennent à part, chacun à la suite d'une fleur : ils n'en font attendre aucune. */
-const BUSH_BANDS: readonly [Kind, number, number, Kind][] = [['framboulon', 14, 25, 'quenouille'], ['myrtivet', 13, 31, 'braisette'], ['soudemure', 22, 35, 'ronce']];
+const BUSH_BANDS: readonly [Kind, number, number, Kind][] = [['framboulon', 14, 25, 'quenouille']];
 /** Au-delà, on a quitté la clairière. */
 const FAR = 42;
 /** Espèces d'un seul biome, et le géant qui veille dessus. */
 const homeOf = new Map<Kind, string>(GIANTS.flatMap((g) => [[g.tree, g.id], ...(g.flower ? [[g.flower, g.id]] : []), ...(g.more ?? []).map((kind) => [kind, g.id])] as [Kind, string][]));
 for (const kind of MUSHROOMS) homeOf.set(kind, 'est');
+for (const kind of RETIRED) homeOf.set(kind, 'nulle part');
 /** Pied du géant : le centre des bandes. */
 const CENTRE = { x: -5, z: -7 };
 const bandOf = new Map(([...BANDS, ...BUSH_BANDS] as const).map(([kind, near, far]) => [kind, { near, far }]));
 
-/** Les voyageuses : elles prennent partout, pour tenir la terre, nourrir la lanterne et couper le vent. Les autres restent dans leur biome. */
-export const TRAVELLERS: ReadonlySet<Kind> = new Set<Kind>(['herbe', 'lueur', 'ronce', 'soudemure']);
+/** Les voyageuses : elles prennent partout, pour tenir la terre, nourrir la lanterne et border l'eau. Les autres restent dans leur biome (choix de Barbatronic). */
+export const TRAVELLERS: ReadonlySet<Kind> = new Set<Kind>(['herbe', 'lueur', 'quenouille']);
 /** La lisière entre la maison et un biome lointain, en force de ce biome : une bande de huit mètres où les deux se mêlent. */
 const EDGE = [0.1, 0.6] as const;
 /** Une plante est-elle à sa place ici ? 1 chez elle, 0 dans un biome qui n'est pas le sien ; entre les deux, à la lisière (demande de Barbatronic). */
@@ -271,11 +276,11 @@ export const lifeAt = (eco: Eco, x: number, z: number) => eco.life[cellOf(x, z)]
 /** Le refuge, autour du géant et du premier champ : sa terre garde toujours un peu de vie. */
 export const HAVEN = { x: -2.6, z: 1.6, r: 7.5, life: 0.32 };
 /** Rayon du refuge autour d'un géant lointain réveillé. */
-export const AWAY_HAVEN = 9.5;
+export const AWAY_HAVEN = 7.5;
 /** Jours pour que les fruits d'un arbre mûrissent. */
-const FRUIT_DAYS = 1.4;
+const FRUIT_DAYS = 3;
 /** Jours pour que les baies d'un buisson reviennent. */
-const BERRY_DAYS = 0.4;
+const BERRY_DAYS = 2;
 /** Jusqu'où une haie abrite, en mètres, et combien de buissons il lui faut. */
 const HEDGE_REACH = 5, HEDGE = 3;
 
@@ -426,7 +431,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   // Insectes et oiseaux vont vers ce que la prairie peut nourrir.
   const insectRoom = nectar > 0 ? nectar * rules.insectsPerFlower + around.gites * 2.5 : 0;
   // Chacun mange l'autre : plus il y a d'insectes, plus il vient de bêtes pour les manger, et l'équilibre se trouve.
-  const ponds = around.ponds ?? 1, hungry = 1 + 0.035 * eco.birds + 0.05 * (eco.frogs ?? 0) + 0.03 * (eco.fish ?? 0);
+  const ponds = around.ponds ?? 1, hungry = 1 + 0.2 * eco.birds + 0.05 * (eco.frogs ?? 0) + 0.03 * (eco.fish ?? 0);
   const insectGoal = insectRoom / hungry;
   eco.insects += (insectGoal - eco.insects) * Math.min(1, (insectGoal > eco.insects ? rules.insectsCome : rules.insectsLeave) * dt);
   const birdRoom = Math.min(roost * rules.birdsPerTree, eco.insects * 0.5) + around.feeders * 1.5;

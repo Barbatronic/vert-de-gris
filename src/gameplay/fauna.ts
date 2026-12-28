@@ -374,7 +374,7 @@ export class Birds {
 
       // Au sol : petits bonds, coups de bec.
       const empty = bird.perch !== null && !perches.some((p) => p.index === bird.perch);
-      const scare = threat.calm ? 0 : (threat.speed > 4 ? 8.5 : threat.scented ? 2.4 : 6) * (bird.perch === null ? 1 : threat.speed > 4 ? 0.4 : threat.speed > 2.5 ? 0.25 : 0);
+      const scare = threat.calm ? 0 : (threat.speed > 4 ? 8.5 : threat.scented ? 1.4 : 6) * (bird.perch === null ? 1 : threat.speed > 4 ? 0.4 : threat.speed > 2.5 ? 0.25 : 0);
       if (range < scare || bird.timer <= 0 || !weather || empty) {
         if (range < scare) this.onFlee();
         bird.state = 'fuite';
@@ -507,7 +507,7 @@ export class Hedgehog implements Creature {
       return;
     }
     // Courir vers lui le ferme ; marcher doucement, à peine.
-    if (!threat.calm && range < (threat.speed > 3.6 ? 5.5 : threat.speed > 1 ? 1.5 : 0)) this.curled = 4.5;
+    if (!threat.calm && range < (threat.speed > 3.6 ? 10 : threat.speed > 1 ? 6.5 : 0)) this.curled = 4.5;
     this.curled = Math.max(0, this.curled - dt);
     const gap = Math.hypot(this.target.x - position.x, this.target.z - position.z);
     const ball = this.curled > 0, moving = !ball && gap > 0.15;

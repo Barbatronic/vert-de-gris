@@ -56,7 +56,7 @@ describe('prairie', () => {
   it('les espèces nouvelles viennent une par une, dans leur bande', () => {
     const arrivals: { kind: string; day: number }[] = [];
     let day = 0, eco;
-    for (const run of simulate(defaultRules(), 'jardinier', 14)) {
+    for (const run of simulate(defaultRules(), 'jardinier', 24)) {
       day++;
       eco = run.eco;
       for (const [kind] of BANDS) if (eco.met!.includes(kind) && !arrivals.some((a) => a.kind === kind)) arrivals.push({ kind, day });

@@ -269,7 +269,7 @@ const harshness = (p: Progress) => LEVELS[p.level ?? 'aventure'].harsh;
 
 /** La pluie rouille, l'abri et le temps sec dérouillent. */
 export function weather(p: Progress, dt: number, rain: number, sheltered: boolean) {
-  if (rain > 0.15 && !sheltered) p.rust = clamp(p.rust + (dt / 95) * rain * harshness(p));
+  if (rain > 0.15 && !sheltered) p.rust = clamp(p.rust + (dt / 60) * rain * harshness(p));
   else p.rust = clamp(p.rust - dt / (sheltered ? 60 : 130));
 }
 
@@ -411,8 +411,8 @@ export function wake(p: Progress, giant: Giant) {
 /** Ce que chaque géant gardait dans son ventre. Leurs quatre coffres n'en font qu'un. */
 export const HOARDS: Record<string, readonly [Item, number][]> = {
   sud: [['huilette', 4], ['tournevisol', 4], ['epissure', 6], ['lentille', 1]],
-  ouest: [['boitelle', 4], ['coqueliclic', 6], ['cable', 2]],
-  est: [['ecaillon', 4], ['edelvis', 4], ['fusible', 2]],
+  ouest: [['boitelle', 4], ['coqueliclic', 6], ['bruyere', 4], ['cable', 2]],
+  est: [['ecaillon', 4], ['ronce', 4], ['fusible', 2]],
 };
 
 /** Dégage le coffre d'un géant. Renvoie ce qui n'y tenait plus. */

@@ -163,7 +163,7 @@ it('le sud a ses plantes à lui, qui viennent une à une', () => {
 });
 
 it('chaque plante reste dans son biome, sauf à la lisière et sauf les voyageuses', () => {
-  const p = newProgress(), sud = GIANTS.find((g) => g.id === 'sud')!, ouest = GIANTS.find((g) => g.id === 'ouest')!;
+  const p = newProgress(), sud = GIANTS.find((g) => g.id === 'sud')!, ouest = GIANTS.find((g) => g.id === 'ouest')!, est = GIANTS.find((g) => g.id === 'est')!;
   p.eco.life.fill(1);
   // Entre la maison et le géant du sud : 40 m de lui, c'est la lisière.
   const edge = { x: sud.x, z: sud.z - 39 };
@@ -177,7 +177,25 @@ it('chaque plante reste dans son biome, sauf à la lisière et sauf les voyageus
     expect(suits(kind, sud.x + 6, sud.z - 6), kind).toBe(1);
     expect(suits(kind, edge.x, edge.z), kind).toBeGreaterThan(0);
   }
-  for (const kind of ['herbe', 'lueur', 'ronce', 'soudemure'] as const) for (const g of GIANTS) expect(suits(kind, g.x + 8, g.z + 8), kind).toBeGreaterThan(0);
+  for (const kind of ['herbe', 'lueur', 'quenouille'] as const) for (const g of GIANTS) expect(suits(kind, g.x + 8, g.z + 8), kind).toBeGreaterThan(0);
+  // Le placement choisi par Barbatronic : une haie par biome, et l'édelvis en réserve.
+  for (const kind of ['ronce', 'soudemure', 'crosse'] as const) expect([suits(kind, est.x - 6, est.z + 6), suits(kind, 0, 6)], kind).toEqual([1, 0]);
+  for (const kind of ['bruyere', 'aigrette', 'pissenlit', 'argousier', 'myrtivet'] as const) expect([suits(kind, ouest.x + 6, ouest.z + 6), suits(kind, 0, 6)], kind).toEqual([1, 0]);
+  for (const g of [{ x: 0, z: 0 }, ...GIANTS]) expect(suits('edelvis', g.x + 8, g.z + 8)).toBe(0);
+});
+
+it("l'ouest se repeuple avec ses propres plantes", () => {
+  const p = newProgress(), ouest = GIANTS.find((g) => g.id === 'ouest')!;
+  wake(p, ouest);
+  p.eco.met = ['herbe', 'lueur'];
+  const seen: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const next = expected(p.eco, ouest);
+    if (!next) break;
+    seen.push(next);
+    p.eco.met!.push(next);
+  }
+  expect(seen).toEqual(['coqueliclic', 'blancfut', 'bruyere', 'pissenlit', 'aigrette', 'argousier', 'myrtivet']);
 });
 
 it('le ciel file avec le temps quand on se repose', () => {
@@ -233,7 +251,7 @@ it('une olivis pressée en main enlève la rouille, et une seule suffit', () => 
 it('un arbre secoué perd ses fruits mûrs, et ils se plantent', () => {
   const p = newProgress(), tree = p.eco.plants.find((w) => w.kind === 'tolier' && !w.dead)!;
   expect(shakeFruit(tree)).toBeNull();
-  for (let i = 0; i < 40; i++) stepEco(p.eco, 0.05, p.rules, () => 0.99);
+  for (let i = 0; i < 90; i++) stepEco(p.eco, 0.05, p.rules, () => 0.99);
   expect(tree.fruit).toBe(1);
   expect(shakeFruit(tree)).toBe('billotte');
   expect(shakeFruit(tree)).toBeNull();

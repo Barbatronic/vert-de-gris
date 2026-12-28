@@ -57,7 +57,7 @@ Les anciens ont épuisé la terre pour nourrir leurs machines, puis ont disparu.
 - Camp : une natte près du géant, « S'installer ». De là : dessiner, bricoler, ou se reposer jusqu'au soir ou au matin, une journée, deux jours. Une journée passe en neuf secondes ; la nature continue pour de bon, la lanterne est en veille, et sans voile la pluie rouille.
 - Butte ou pleine terre : sur une butte, une fleur pousse vite et rend jusqu'à trois graines, mais ne s'étend pas. En pleine terre, elle n'en rend qu'une, mais fait avancer le vert et se ressème seule. On multiplie sur les buttes, on étend dehors. Quelques vieilles buttes au départ, puis une houe pour en creuser. Une butte vide s'aplatit dès le deuxième jour et disparaît au bout de trois.
 - Graine, houe ou objet en main : un lavis d'aquarelle au sol montre jusqu'où la plante nourrira la terre ; ce qui gêne se teinte de rouille. La plante qu'on va cueillir est cernée d'un trait blanc, plus franc pendant l'appui. Le curseur change de forme selon ce qui est possible.
-- Ordre des arrivées : les diodelles font revenir des insectes ; assez d'insectes, et rondeline, équevouille, bougiette, barbelonce, ressougère et arquebleue arrivent, une par une. Seuils dans `HABITS` (`after`), bandes dans `BANDS`.
+- Ordre des arrivées : les diodelles font revenir des insectes ; assez d'insectes, et rondeline, équevouille, bougiette, barbelonce, ressougère et arquebleue arrivent, une par une (depuis, la barbelonce et la ressougère sont dans l'est). Seuils dans `HABITS` (`after`), bandes dans `BANDS`.
 - Machines : les trois pièces de l'arroseur n'apparaissent que lorsque les oiseaux sont revenus et que la prairie dépasse 500 m². Le coffre le signale. Réparé, il arrose les buttes, puis les fleurs assoiffées à moins de 12 m du jardin. Récolter et ressemer seront le métier d'un autre robot, plus tard (décidé).
 - Tout ce qui pousse est réel et se prélève : fleurs, touffes, branches. Tout prendre laisse un désert, et ça se voit, jusque sur la mousse du géant.
 - Équilibre : les plantes nourrissent le sol, la variété, les insectes et les arbres font monter l'équilibre. Passé le point de bascule, la prairie déborde seule sur la terre sèche ; en dessous, il faut semer au bord du vert.
@@ -170,8 +170,8 @@ Le monde fait 100 m de rayon. Au bord, le vent repousse. Quatre géants, et auto
 |---|---|---|---|---|
 | La maison | Tôlier, billotte | celles du début | luciotte, voltillon, abobine, libellame, scarabielle | gorge-rouille |
 | Sud | Laitonnier, huilette | tournevisol, épissure, lavrille, romarteau, olivisier | cigalvano | pinsonde |
-| Ouest | Chromeau, boîtelle | coqueliclic | coccibille | mésancle |
-| Est | Paratonnier, écaillon | édelvis | phalampe | pivolt |
+| Ouest | Chromeau, boîtelle | coqueliclic, bruyécrou, dent-de-scie, filaigrette, arcousier, myrtivetier | coccibille | mésancle |
+| Est | Paratonnier, écaillon | barbelonce, ressougère, soudemûrier | phalampe | pivolt |
 
 Le sud était pauvre à côté de la maison : des plantes de plus, choisies par Barbatronic (un cactus a été écarté). Elles viennent l'une après l'autre une fois le géant du sud réveillé (`Giant.more` dans `clearing.ts`).
 
@@ -184,7 +184,16 @@ Les arbres se reconnaissent à leur silhouette, pas seulement à leur couleur (d
 
 On parle à un géant en pointant n'importe quelle partie de son corps, sauf son coffre (demande de Barbatronic). La visée suit sa vraie forme (`giantAt` dans `mouse-play.ts`).
 
-Chaque plante reste dans son biome (idée de Barbatronic), fleurs, arbres et buissons, même semée à la main : la malle dit qu'elle n'a pas l'air adaptée, et la graine n'est pas perdue. À la lisière, une bande de huit mètres environ, les deux biomes se mêlent un peu. Quatre voyageuses prennent partout : la filasse, la diodelle (la lanterne en a besoin), la barbelonce (elle prépare la terre) et la soudemûre (pour les haies) ; loin de la maison, elles se ressèment moins que les plantes du pays. Une butte, elle, accepte toutes les fleurs, et un champignon se replante au pied de n'importe quel arbre. Les plantes déjà installées ailleurs dans une vieille partie restent, mais ne s'étendent plus. Tout est dans `suits` (`eco.ts`).
+Chaque plante reste dans son biome (idée de Barbatronic), fleurs, arbres et buissons, même semée à la main : la malle dit qu'elle n'a pas l'air adaptée, et la graine n'est pas perdue. À la lisière, une bande de huit mètres environ, les deux biomes se mêlent un peu. Trois voyageuses prennent partout, au choix de Barbatronic : la filasse, la diodelle (la lanterne en a besoin) et l'équevouille, au bord de l'eau. L'édelvis est en réserve (`RETIRED`) : elle ne pousse plus nulle part, et l'herbier ne la montre qu'à qui l'a déjà dessinée.
+
+L'ouest a ses plantes à lui, pour sa lande pâle et ventée (demande de Barbatronic) :
+
+- Le bruyécrou : la pionnière de l'ouest, un coussin mauve qui prépare la terre. Les abobines y passent la journée.
+- La dent-de-scie : vite poussée, vite partie. Sa boule s'envole au vent. Pour les coccibilles.
+- La filaigrette : des houppes blanches, bonne lumière de lanterne. La nuit, les phalampes tournent autour.
+- L'arcousier : un buisson piquant, la haie de l'ouest contre le vent sec. Ses baies donnent un jus orange, et plaisent aux mésancles et au hérivis.
+
+L'équilibre a été réglé par Barbatronic dans un outil à part : la prairie reverdit environ trois fois moins vite, la terre laissée seule meurt un peu plus vite, chaque oiseau mange plus d'insectes, les fruits mûrissent en trois jours et les baies en deux, le vent et l'orage soufflent plus fort, la pluie rouille plus vite. L'écroureuil, le hérivis et le cervo ne se dessinent qu'à la longue-vue ; le hiboulon et le rouenard se laissent approcher de plus près.
 
 ## La route
 
@@ -198,9 +207,9 @@ Quand la clairière tient toute seule, le géant de la maison raconte les autres
 
 ## Qui mange qui
 
-Chaque fleur a ses insectes, chaque arbre son oiseau (`bestiary.ts`). Les insectes sont de vrais insectes, sans rien de mécanique (`actors/insect.ts`) : ils se posent sur leur fleur, en font le tour, frottent leurs antennes, ouvrent leur dos avant de voler, et dorment sur le gîte. Ils sont dessinés pour être vus de tout près, à la loupe. Les fruits mûrissent en un jour et demi. Trop hauts pour lui, ils tombent quand il secoue l'arbre (idée de Barbatronic) : un clic suffit, où qu'on vise. Maintenir casse une branche. L'étiquette dit les deux, ou si les fruits sont encore verts. On les ramasse au sol : on les plante, ou on les met dans une mangeoire pour appeler l'oiseau de cet arbre.
+Chaque fleur a ses insectes, chaque arbre son oiseau (`bestiary.ts`). Les insectes sont de vrais insectes, sans rien de mécanique (`actors/insect.ts`) : ils se posent sur leur fleur, en font le tour, frottent leurs antennes, ouvrent leur dos avant de voler, et dorment sur le gîte. Ils sont dessinés pour être vus de tout près, à la loupe. Les fruits mûrissent en trois jours. Trop hauts pour lui, ils tombent quand il secoue l'arbre (idée de Barbatronic) : un clic suffit, où qu'on vise. Maintenir casse une branche. L'étiquette dit les deux, ou si les fruits sont encore verts. On les ramasse au sol : on les plante, ou on les met dans une mangeoire pour appeler l'oiseau de cet arbre.
 
-Trois buissons à baies, à sa hauteur : framboulonnier, myrtivetier (à l'ombre d'un arbre) et soudemûrier (au bord du vert). On cueille trois baies sans arracher le buisson, et elles reviennent en moins d'un jour. Trois usages, choisis par Barbatronic : leur jus remplit un nouveau godet de la boîte de couleurs (il faut en avoir cueilli : `jus` dans la partie), elles attirent des oiseaux et le hérivis, et trois buissons serrés font une haie qui coupe le vent sec et garde la terre vivante. Trop grands pour une butte.
+Des buissons à baies, à sa hauteur : framboulonnier, myrtivetier (à l'ombre d'un arbre) et soudemûrier (dans l'est). On cueille trois baies sans arracher le buisson, et elles reviennent en deux jours. Trois usages, choisis par Barbatronic : leur jus remplit un nouveau godet de la boîte de couleurs (il faut en avoir cueilli : `jus` dans la partie), elles attirent des oiseaux et le hérivis, et trois buissons serrés font une haie qui coupe le vent sec et garde la terre vivante. Trop grands pour une butte.
 
 La pluie se mérite (idée de Barbatronic). Autour d'un géant lointain, il ne pleut pas : les nuages passent et gardent leur eau. Quand le géant est réveillé et que 40 % du terrain autour de lui a reverdi (`RAIN_FROM`), la pluie revient, une seule fois et seulement si le joueur est sur place avec la malle éveillée. Elle dit que le temps change, le vent se lève, il pleut, le creux se remplit, puis la brume monte. Ensuite le biome a le même temps que la maison, un air plus humide, et tout s'y ressème mieux (30 % de plus). Dans la forêt de l'est, les champignons attendent cette première pluie.
 
