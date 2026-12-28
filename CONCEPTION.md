@@ -275,11 +275,19 @@ Pour la suite, décidé par Barbatronic : une seule malle pour les deux. Quand l
 
 Idée de Barbatronic : si le curseur reste un moment sur une tôle, une éolienne ou un panneau solaire, la malle en raconte un bout. Une phrase à chaque fois qu'on y revient, dans l'ordre, puis au hasard. Textes : `tole`, `eolienne` et `panneau` dans `field-notes.ts`.
 
-## À décider : un but pour les éoliennes et les panneaux
+## Le Nord enneigé, la fin du jeu (à construire)
 
-Barbatronic y réfléchit. Gardé : d'autres petits robots à rénover ou à relancer autour des géants, comme l'arroseur. Ouvert : à quoi servent les éoliennes, pourquoi elles ont été cassées (il s'est passé quelque chose), et comment on les restaure. Pas avec des câbles et des fusibles : ce serait refaire les poteaux. L'idée qu'elles nourrissent les géants plaît, mais il faut trouver ce que ça apporte.
+Idée de Barbatronic. Un cinquième biome, des forêts et des montagnes enneigées, qu'on n'ouvre qu'à la fin.
 
-Pistes de Barbatronic, pas encore décidées : fabriquer des choses avec les fruits, dont une batterie pour activer les panneaux. Il manque à quoi servirait la batterie. Sinon, tout cela reste du décor.
+- L'entrée est un passage étroit entre deux rochers enneigés. Tant que le Nord n'est pas alimenté, un vent violent en sort et repousse le joueur.
+- Au-delà, les poteaux ont une lampe et un chauffage : la neige fond autour, et le personnage s'y réchauffe. Ailleurs il fait trop froid. On avance dans le blizzard en suivant le chemin des câbles.
+- Pour allumer lampes et chauffages, il faut toute l'énergie du monde : les quatre géants, les panneaux solaires du sud, les éoliennes de l'ouest, et le barrage de la cascade, dans la forêt de l'est (nouveau). Les trois derniers sont à réparer.
+- Rien n'y pousse, sauf l'édelvis, sur les montagnes. On ne la trouve que là.
+- Tout en haut, le dernier géant.
+
+C'est donc à cela que servent les éoliennes et les panneaux. Gardé d'avant : de petits robots à rénover près des géants, comme l'arroseur ; pas de réparation au câble et au fusible, ce serait refaire les poteaux ; et la piste de fabriquer des choses avec les fruits.
+
+Ouvert : ce qui se passe quand on atteint le dernier géant, et comment se répare chacune des trois énergies.
 
 ## Bricoler, ça se voit
 
