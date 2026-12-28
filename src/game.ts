@@ -329,6 +329,7 @@ export class Game {
       if (giant === this.world.sleeper || giant.face.distanceToSquared(player.position) < 3600) giant.update(this.time, dt, nearTo(giant.face), player.position);
     }
     this.weather.drought = this.gameplay.drought;
+    this.weather.wind.gale = this.gameplay.gale;
     this.weather.update(dt, this.gameplay.pace);
     this.gameplay.update(dt, this.time, this.hour);
     // E gardé appuyé : démonter ce qu'on a posé, jamais par mégarde.
@@ -419,7 +420,7 @@ export class Game {
       this.listening = 1;
       this.audio.chorus = chorusOf(this.gameplay.progress.eco, player.position);
     }
-    this.audio.update(dt, this.time, mood.night, this.world.sleeper.attention, { rain: this.weather.now.rain, wind: this.weather.now.wind + atmosphere.uDust.value * 1.9 });
+    this.audio.update(dt, this.time, mood.night, this.world.sleeper.attention, { rain: this.weather.now.rain, wind: this.weather.now.wind + atmosphere.uDust.value * 1.9 + atmosphere.uSnow.value * 2.4 });
   }
 
   /** Brouille à l'écran la plante inconnue qu'on regarde ; dessiner lève le voile peu à peu. */

@@ -9,6 +9,7 @@ import { type Way, wayOf } from './wind';
 import { MUSHROOMS, RETIRED, SPECIES_NAMES, Species, isBush, isMushroom } from './species';
 import { TREE_NAMES, Tree } from './trees';
 import { createRng } from '@shared/rng';
+import { OUTER, northness } from '../world/north';
 import { GIANTS, PONDS, PYLONS, biomeAt, giantAt, homeland, toRoad } from '../world/clearing';
 
 /** Côté d'une case de sol, en mètres, et nombre de cases par côté. */
@@ -193,6 +194,8 @@ const EDGE = [0.1, 0.6] as const;
 /** Une plante est-elle à sa place ici ? 1 chez elle, 0 dans un biome qui n'est pas le sien ; entre les deux, à la lisière (demande de Barbatronic). */
 export function suits(kind: Kind, x: number, z: number): number {
   const home = homeOf.get(kind) ?? 'maison', { id, share } = biomeAt(x, z);
+  // Rien ne pousse dans la neige.
+  if (id === 'nord' && share > 0.02) return 0;
   // Une voyageuse prend partout, mais loin de la maison elle laisse la place aux plantes du pays.
   if (TRAVELLERS.has(kind)) return kind === 'herbe' || share < EDGE[0] ? 1 : 0.4;
   if (share >= EDGE[0] && share < EDGE[1]) return home === 'maison' || home === id ? 0.3 : 0;
@@ -350,6 +353,7 @@ export const NATURE: Record<string, { grow: number; fling: number; dry: number; 
   sud: { grow: 1.35, fling: 1, dry: 1, apart: 4.6 },
   ouest: { grow: 1, fling: 1.7, dry: 1.15, apart: 5.2 },
   est: { grow: 1, fling: 0.7, dry: 0.55, apart: 3.1 },
+  nord: { grow: 0.4, fling: 1, dry: 1, apart: 3.1 },
 };
 /** Vitesse à laquelle chaque case sèche. Les biomes ne bougent pas : calculé une fois. */
 let drying: Float32Array | null = null;
@@ -689,6 +693,7 @@ export function newEco(rng: () => number): Eco {
     const x = Math.cos(a) * r, z = Math.sin(a) * r, fit = KINDS.filter((k) => !isMushroom(k) && inBand(k, x, z)), kind = fit[Math.floor(rng() * fit.length)];
     if (!isTreeKind(kind) || rng() < 0.45) eco.bank.push({ kind, x, z });
   }
+  meltAway(eco);
   // Le sol part déjà en accord avec ses plantes.
   const rules = defaultRules();
   for (let n = 0; n < 30; n++) settle(eco, rules);
@@ -731,6 +736,13 @@ export function widen(eco: Eco, rng: () => number) {
   eco.life.forEach((l, k) => (life[(Math.floor(k / old) + gap) * SIZE + (k % old) + gap] = l));
   eco.life = life;
   deadwood(eco, rng, 48, 88, 54);
+}
+
+/** Le Nord est sous la neige : ce qui poussait là avant n'y est plus. */
+export function meltAway(eco: Eco) {
+  const buried = (p: { x: number; z: number }) => northness(p.x, p.z) < OUTER + 0.04;
+  if (eco.plants.some(buried)) eco.plants = eco.plants.filter((p) => !buried(p));
+  if (eco.bank.some(buried)) eco.bank = eco.bank.filter((p) => !buried(p));
 }
 
 function settle(eco: Eco, rules: Rules) {

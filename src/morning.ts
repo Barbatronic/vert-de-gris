@@ -26,7 +26,7 @@ export class Mornings {
 
 /** Ce que dit l'étiquette en entrant dans un biome (idée de Barbatronic). */
 export const PLACE_NAMES: Record<string, string> = {
-  maison: 'Maison - La clairière', sud: 'Sud - Les vieux champs', ouest: 'Ouest - La plaine venteuse', est: 'Est - La forêt',
+  maison: 'Maison - La clairière', sud: 'Sud - Les vieux champs', ouest: 'Ouest - La plaine venteuse', est: 'Est - La forêt', nord: 'Nord - Les montagnes enneigées',
 };
 /** On est entré quand le biome a pris le dessus. La maison, elle, commence à cette distance de son géant. */
 const INSIDE = 0.5, NEAR_HOME = 24;

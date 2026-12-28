@@ -54,7 +54,7 @@ export class Weather {
   private nextBolt = 5;
 
   constructor(public choice: SkyChoice, drops: number) {
-    this.group.add(createRain(drops), createLeaves(70), createDust(Math.round(drops * 0.35)));
+    this.group.add(createRain(drops), createLeaves(70), createDust(Math.round(drops * 0.35)), createSnow(Math.round(drops * 0.8)));
     if (choice !== 'auto') {
       this.sky = choice;
       const { wind, rain, fog, cover, storm } = SKIES[choice];
@@ -194,7 +194,7 @@ function createDust(count: number) {
         vec3 p = vec3(aSeed.x * 30.0 + uDrift.x * speed, 0.0, aSeed.z * 30.0 + uDrift.y * speed);
         p.xz += floor((uFocus.xz - p.xz) / 30.0 + 0.5) * 30.0;
         p.y = uPlayer.y + 0.1 + pow(aSeed.y, 1.8) * 2.4 + sin(t * 0.35 + aSeed.x * 40.0) * 0.16;
-        vFade = uDust * (1.0 - smoothstep(9.0, 14.5, distance(p.xz, uFocus.xz))) * (1.0 - smoothstep(0.06, 0.2, soilLife(p.xz)));
+        vFade = uDust * (1.0 - smoothstep(9.0, 14.5, distance(p.xz, uFocus.xz))) * (1.0 - smoothstep(0.06, 0.2, soilLife(p.xz))) * (1.0 - snowAt(p.xz));
         vFade *= 0.35 + 0.65 * smoothstep(0.35, 0.6, texture2D(uNoise, p.xz * 0.012 - uDrift.xy * 0.054).r);
         vec3 side = normalize(cross(dir, uCam - p));
         p += side * position.x * (0.012 + aSeed.w * 0.016) - dir * position.y * (0.7 + aSeed.y * 1.5);
@@ -209,6 +209,43 @@ function createDust(count: number) {
         float a = vFade * sin(vAlong * 3.1416) * 0.62;
         if (a < 0.01) discard;
         gl_FragColor = vec4(applyAir(vec3(0.62, 0.45, 0.27) * (uSunColor * 0.3 + uFogColor * 1.1), vW), a);
+      }
+    `,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 3;
+  return mesh;
+}
+
+/** La neige que le vent du Nord emporte : elle file vers le sud, presque à plat. */
+function createSnow(count: number) {
+  const mesh = new THREE.Mesh(quads(count, 64), new THREE.ShaderMaterial({
+    uniforms: atmosphere,
+    vertexShader: /* glsl */ `
+      ${ATMOSPHERE_GLSL}
+      attribute vec4 aSeed; varying float vFade; varying vec2 vQ;
+      uniform float uSnow;
+      void main() {
+        float speed = 6.0 + aSeed.w * 7.0;
+        vec3 p = vec3(aSeed.x * 32.0 + sin(uTime * (0.7 + aSeed.w) + aSeed.y * 40.0) * 0.8, 0.0, aSeed.z * 32.0 + uTime * speed);
+        p.xz += floor((uFocus.xz - p.xz) / 32.0 + 0.5) * 32.0;
+        p.y = uPlayer.y + 7.0 * fract(aSeed.y - uTime * (0.10 + aSeed.w * 0.08)) - 0.2;
+        // Dehors, elle ne sort que par le passage.
+        float jet = smoothstep(-34.0, -48.0, p.z) * (1.0 - smoothstep(3.0, 6.0, abs(p.x - 1.5) - max(0.0, p.z + 50.0) * 0.4));
+        vFade = step(aSeed.w * 0.9, uSnow) * smoothstep(0.02, 0.3, uSnow) * max(snowAt(p.xz), jet) * (1.0 - smoothstep(11.0, 16.0, distance(p.xz, uFocus.xz))) * smoothstep(1.0, 3.0, distance(p, uCam));
+        vec3 dir = normalize(vec3(sin(uTime * 0.6 + aSeed.x * 9.0) * 0.12, -0.14, 1.0)), side = normalize(cross(dir, uCam - p));
+        vQ = position.xy;
+        p += side * position.x * (0.022 + aSeed.y * 0.03) - dir * position.y * (0.10 + speed * 0.05 * uSnow);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${ATMOSPHERE_GLSL}
+      varying float vFade; varying vec2 vQ;
+      void main() {
+        if (vFade < 0.01) discard;
+        gl_FragColor = vec4(vec3(0.9, 0.95, 1.0) * (uFogColor * 1.5 + uSunColor * 0.3), vFade * 0.8);
       }
     `,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,

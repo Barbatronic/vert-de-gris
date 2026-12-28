@@ -215,6 +215,7 @@ export const ADVICE = {
   souche: ["Au pied d'un arbre, tout contre. Même mort, ça lui ira."],
   route: ["Ici, ça tient tout seul, maintenant. Tu as vu ?", "Si on suivait les pylônes ? Le géant dit qu'il n'était pas le seul.", "Il y a trois routes. Au bout de chacune, j'ai cru voir une grande forme assise."],
   bord: ["Ce vent-là, je ne le connais pas. Il nous repousse.", "On n'ira pas plus loin par ici. Pas aujourd'hui."],
+  nord: ["Brr ! Il souffle depuis ces montagnes. On n'arrivera pas à passer.", "Il y a des poteaux, derrière. J'en vois un, entre les deux rochers. Tout est éteint, là-haut.", "Ce vent-là n'est pas comme les autres. Il est glacé."],
   tombe: ["Oh. Il ne tenait plus qu'à cette branche.", "Laissons-le couché là. Quelqu'un saura bien quoi en faire."],
   nid: ["Tu entends ? Ça gratte, dans le tronc.", "Ils mangent le bois. Ils ne touchent pas à l'écorce."],
   creux: ["Plus un bruit. Ils ont fini, et ils sont partis.", "Toc, toc. Il sonne creux. Avec un couvercle, on y rangerait bien des choses.", "Encore un tronc vide. Si on ne s'en sert pas, la terre le reprendra."],

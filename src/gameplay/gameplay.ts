@@ -20,6 +20,7 @@ import { landingOn } from '../world/landing';
 import { Beacons, PLACES, Place, isKnown } from '../world/beacons';
 import { Camp } from '../world/camp';
 import { World } from '../world/world';
+import { OUTER, galeAt, northness } from '../world/north';
 import { WALK_RADIUS } from '../world/terrain';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
@@ -1669,16 +1670,31 @@ export class Gameplay {
     this.murmur('cache');
   }
 
+  /** Vent qui sort du Nord, à l'endroit du joueur : 0 à 1. */
+  gale = 0;
+  /** Toute l'énergie du monde est-elle réunie ? */
+  get northOpen(): boolean {
+    return false;
+  }
+
   /** Le vent sec : il file sur la terre morte, grippe les rouages, et tombe dès qu'on revient au vert. */
   private blow(dt: number, dry: number) {
     const { progress, player } = this, { uDust } = atmosphere, before = progress.grit;
     // Au bord du monde, le vent devient un mur : il repousse au lieu d'arrêter net.
-    const p = player.position, out = Math.hypot(p.x, p.z), edge = clamp((out - (WALK_RADIUS - 6)) / 5.5);
+    const p = player.position, out = Math.hypot(p.x, p.z), edge = northness(p.x, p.z) < OUTER ? 0 : clamp((out - (WALK_RADIUS - 6)) / 5.5);
     if (edge > 0) {
       p.x -= (p.x / out) * edge * edge * 6.4 * dt;
       p.z -= (p.z / out) * edge * edge * 6.4 * dt;
       if (edge > 0.3) this.advise('bord');
     }
+    // Le vent du Nord garde le passage : plus on approche, plus il pousse (idée de Barbatronic).
+    const gale = this.northOpen ? 0 : galeAt(p.x, p.z);
+    if (gale > 0) {
+      p.z += gale * gale * 7.6 * dt;
+      if (gale > 0.35) this.advise('nord');
+    }
+    this.gale = damp(this.gale, gale, 2, dt);
+    atmosphere.uSnow.value = this.gale;
     // Derrière une haie, le vent sec ne passe presque plus.
     const force = Math.max(edge, dry * (1 - 0.9 * (this.site.walls && this.site.way && inLee(this.site.walls, this.site.way, p.x, p.z) ? 1 : hedgeAt(progress.eco, p.x, p.z))) * (1 - atmosphere.uRain.value * 0.5));
     uDust.value = damp(uDust.value, force, 1.6, dt);

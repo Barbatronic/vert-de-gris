@@ -15,6 +15,8 @@ export class Wind {
   /** Toujours le même objet : ceux qui le gardent suivent le vent. */
   readonly way: Way = wayOf(PREVAILING);
   turn = PREVAILING;
+  /** Force d'un vent plus fort que lui, celui qui sort du Nord : 0 à 1. Il souffle droit vers le sud. */
+  gale = 0;
   private aim = PREVAILING;
   private left = 40;
 
@@ -26,7 +28,7 @@ export class Wind {
       this.left = 60 + rng() * 110;
       this.aim = rng() < 0.25 ? rng() * Math.PI * 2 : PREVAILING + (rng() + rng() - 1) * 1.3;
     }
-    this.turn = dampAngle(this.turn, this.aim, 0.07, dt);
+    this.turn = this.gale > 0.05 ? dampAngle(this.turn, 0, this.gale * 1.6, dt) : dampAngle(this.turn, this.aim, 0.07, dt);
     Object.assign(this.way, wayOf(this.turn));
   }
 }

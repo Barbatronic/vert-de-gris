@@ -1,3 +1,5 @@
+import { northShare } from './north';
+
 /** Lieu dessiné à la main : la clairière du géant endormi. */
 export const CLEARING = {
   start: { x: 0.8, z: 3.4 },
@@ -94,6 +96,8 @@ export const giantAt = (x: number, z: number): Giant =>
 
 /** Force du caractère d'un biome lointain : 0 à la maison et sur la route, 1 autour de son géant. */
 export function biomeAt(x: number, z: number): { id: string; share: number } {
+  const snow = northShare(x, z);
+  if (snow > 0) return { id: 'nord', share: snow };
   const g = giantAt(x, z), d = Math.hypot(g.x - x, g.z - z);
   if (g.id === 'maison') return { id: g.id, share: 0 };
   const t = Math.min(1, Math.max(0, (46 - d) / 18));

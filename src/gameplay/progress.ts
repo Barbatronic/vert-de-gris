@@ -2,12 +2,13 @@
  * Règles du jeu, sans aucun affichage : ce qu'on possède, ce qui pousse, ce qui s'épuise,
  * ce qui disparaît. Tout tient dans `Progress`, enregistré tel quel dans la sauvegarde.
  */
+import { outOfNorth } from '../world/north';
 import type { Croquis, Intro } from './intro';
 import { clamp } from '@shared/math';
 import type { Log } from './logs';
 import { Bag, CHEST_SLOTS, FEEDER_SLOTS, HAND, Item, Placeable, Stack, add, countOf, enlarge, gather, newBag, palm, shift, split, stash, useOne } from './inventory';
 import { createRng } from '@shared/rng';
-import { AWAY_HAVEN, HABITS, HAVEN, oldForest, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
+import { AWAY_HAVEN, HABITS, HAVEN, oldForest, meltAway, widen, cellOf, thirstOf, Eco, Soil, Plant, Rules, defaultRules, isTreeKind, lifeAt, livingArea, newEco, OLD_TREE, ripe, uproot } from './eco';
 import { LEVELS, Level } from './level';
 import { ANIMALS, type Animal } from './bestiary';
 import type { Link, Survey, Topic } from './field-notes';
@@ -615,5 +616,8 @@ export function upgradeProgress(old: unknown): Progress {
 /** Filet de sécurité : tout champ absent prend sa valeur de départ, même si la version n'a pas changé. */
 export function completeProgress(p: Progress): Progress {
   const fresh = newProgress();
+  // Le Nord s'est couvert de neige : ce qu'on y avait laissé attend devant la crête.
+  if (p.eco?.plants) meltAway(p.eco);
+  for (const o of [...(p.dropped ?? []), ...(p.placed ?? []), ...(p.beds ?? []), ...(p.logs ?? [])]) outOfNorth(o);
   return { ...fresh, ...p, herbier: { ...fresh.herbier, ...p.herbier }, bestiaire: { ...fresh.bestiaire, ...p.bestiaire } };
 }

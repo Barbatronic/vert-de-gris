@@ -3,6 +3,7 @@ import { clamp, lerp, smoothstep } from '@shared/math';
 import { createNoise, fbm } from '@shared/rng';
 import { styledMaterial } from '../render/atmosphere';
 import { ORDER } from '../render/draw-order';
+import { northHeight } from './north';
 import { CLEARING, GIANTS, biomeAt, pondAt, toRoad } from './clearing';
 
 export const WORLD_SIZE = 300;
@@ -48,6 +49,7 @@ export class Terrain {
       else if (land === 'ouest') h += share * (Math.sin(x * 0.1 + z * 0.045) + Math.sin(x * 0.05 - z * 0.08 + 2)) * 1.05;
       else if (land === 'est') h += share * smoothstep(0.8, 4, road) * ((noise(x * 0.3 + 7, z * 0.3) - 0.5) * 2.4 + 0.25);
       const away = GIANTS.map((g) => Math.hypot(x - g.x, z - g.z)), sleeper = Math.min(...away);
+      h = northHeight(x, z, h, rough);
       h = lerp(h, 0.75, (1 - smoothstep(4, 14, sleeper)) * 0.9);
       const garden = Math.hypot(x - CLEARING.garden.x, (z - CLEARING.garden.z) * 1.25);
       h = lerp(h, 0.1, 1 - smoothstep(3, 7, garden));
@@ -63,11 +65,11 @@ export class Terrain {
       const path = 1 - smoothstep(0.5, 1.7, trail);
       const wet = smoothstep(CLEARING.waterY + 0.75, CLEARING.waterY + 0.05, h);
       // Hauteur de l'herbe : hauts blés au sud, lande rase à l'ouest, sous-bois clairsemé à l'est.
-      const wildPatch = fbm(noise, x * 0.11 + 300, z * 0.11, 3), lawn = { maison: wildPatch, sud: 0.62 + wildPatch * 0.4, ouest: 0.2 + wildPatch * 0.35, est: 0.16 + wildPatch * 0.45 }[land]!;
+      const wildPatch = fbm(noise, x * 0.11 + 300, z * 0.11, 3), lawn = { maison: wildPatch, sud: 0.62 + wildPatch * 0.4, ouest: 0.2 + wildPatch * 0.35, est: 0.16 + wildPatch * 0.45, nord: 0 }[land]!;
       const patch = lerp(wildPatch, lawn, share);
       const crate = Math.min(...CLEARING.crates.map(([cx, cz]) => Math.hypot(x - cx, z - cz)));
       const bare = Math.max(path, wet, 1 - smoothstep(2.6, 5.2, sleeper), 1 - smoothstep(1.3, 2.6, crate), 1 - smoothstep(1.7, 2.9, Math.hypot(x - CLEARING.tent.x, z - CLEARING.tent.z)));
-      const thick = lerp(1, { maison: 1, sud: 1.15, ouest: 1.5, est: 0.85 }[land]!, share);
+      const thick = lerp(1, { maison: 1, sud: 1.15, ouest: 1.5, est: 0.85, nord: 0 }[land]!, share);
       const density = clamp((0.45 + smoothstep(0.3, 0.62, patch) * 0.75) * thick * (1 - bare));
       this.grass[k] = density;
 

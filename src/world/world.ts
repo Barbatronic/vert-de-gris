@@ -11,6 +11,8 @@ import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
 import { PowerLine, Sleeper, createRuins } from './relics';
 import { Relic, Scenery, Snag } from './scenery';
+import { NorthLand } from './north-land';
+import { INNER, inCorridor, keepOut, northness, onRidge } from './north';
 import { createSky } from './sky';
 import { Threads } from './threads';
 import { WaterWheel } from './wheel';
@@ -30,6 +32,9 @@ export class World {
   readonly motes: THREE.Points;
   readonly flora: Flora;
   private scenery: Scenery;
+  private north: NorthLand;
+  /** Le Nord est-il ouvert ? Fermé, le vent en barre l'entrée. */
+  private northOpen = false;
   private threads: Threads;
   readonly wheel: WaterWheel;
   readonly grass: Grass;
@@ -58,10 +63,11 @@ export class World {
     const ruins = createRuins(this.terrain);
     this.scenery = new Scenery(this.terrain);
     this.site.walls = this.scenery.walls;
+    this.north = new NorthLand(this.terrain);
     this.threads = new Threads(this.terrain);
     this.wheel = new WaterWheel(this.terrain);
-    this.group.add(this.scenery.group, this.threads.mesh, this.wheel.group);
-    this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
+    this.group.add(this.scenery.group, this.north.group, this.threads.mesh, this.wheel.group);
+    this.obstacles = this.fixed = [...rocks.obstacles, ...this.scenery.obstacles, ...this.north.obstacles, ...ruins.obstacles, ...this.giants.flatMap((g) => g.obstacles)];
     this.group.add(
       createSky(), createVapour(quality.vapour), this.terrain.mesh, (this.grass = new Grass(this.terrain, PIXEL ? Math.round(quality.grass * 1.25) : quality.grass, (x, z, side) => this.lifeMap.living(x, z, side))).group, rocks.group, this.flora.group, ruins.mesh,
       ...this.giants.map((g) => g.group), this.power.group, ...(this.water = createWater(this.terrain)), createShafts(PIXEL ? 0 : quality.shafts), this.motes,
@@ -81,6 +87,14 @@ export class World {
   /** Ce qui bouge dans le décor. */
   animate(dt: number, at: { x: number; z: number }) {
     this.scenery.update(dt, at);
+    this.north.update(at);
+  }
+
+  /** Le Nord s'ouvre, ou se referme. */
+  openNorth(open: boolean) {
+    if (open === this.northOpen) return;
+    this.northOpen = open;
+    this.grid = this.ground = null;
   }
 
   /** Part des brins d'herbe à dessiner, de 0 à 1. */
@@ -96,7 +110,7 @@ export class World {
   get paths(): PathGrid {
     if (!this.grid) {
       // Le relief ne change jamais : on ne le mesure qu'une fois.
-      if (!this.ground) (this.ground = new PathGrid(WALK_RADIUS)).fill((x, z) => (Math.hypot(x, z) > WALK_RADIUS - 0.5 || this.groundAt(x, z) < CLEARING.waterY - 0.4 ? WALL : FREE));
+      if (!this.ground) (this.ground = new PathGrid(REACH)).fill((x, z) => (beyond(x, z, 0.5) || onRidge(x, z) || (!this.northOpen && northness(x, z) < 1) || this.groundAt(x, z) < CLEARING.waterY - 0.4 ? WALL : FREE));
       this.grid = this.ground.copy();
       for (const o of this.obstacles) {
         // Un rebord bas se franchit sans sauter.
@@ -162,7 +176,7 @@ export class World {
   /** Où une plante peut-elle prendre racine ? */
   readonly site: Site = {
     free: (x, z, tree) => {
-      if (Math.hypot(x, z) > WALK_RADIUS - 2 || this.groundAt(x, z) < CLEARING.waterY + (tree ? 0.7 : -0.1)) return false;
+      if (Math.hypot(x, z) > WALK_RADIUS - 2 || northness(x, z) < 1.14 || this.groundAt(x, z) < CLEARING.waterY + (tree ? 0.7 : -0.1)) return false;
       if (underTrough(x, z)) return false;
       if (toRill(x, z) < (tree ? 1.8 : 0.5)) return false;
       const t = CLEARING.tent;
@@ -201,12 +215,16 @@ export class World {
         p.z += (dz / d) * 0.05;
       }
     }
+    keepOut(p, this.northOpen);
     const r = Math.hypot(p.x, p.z);
-    if (r > WALK_RADIUS) {
+    if (r > WALK_RADIUS && northness(p.x, p.z) > INNER + 0.01) {
       p.x *= WALK_RADIUS / r;
       p.z *= WALK_RADIUS / r;
     }
   }
 }
 
+/** Demi-côté de la carte des passages : le Nord dépasse du cercle où l'on marche. */
+const REACH = 145;
+const beyond = (x: number, z: number, room: number) => Math.hypot(x, z) > WALK_RADIUS - room && northness(x, z) > INNER && !inCorridor(x, z);
 const beside = (pond: Pond, x: number, z: number) => Math.hypot(x - pond.x, z - pond.z) < pond.r + 8;

@@ -29,6 +29,8 @@ export const atmosphere = {
   /** Vent sec autour du personnage, de 0 à 1. */
   uDust: { value: 0 },
   uCover: { value: 0 },
+  /** Neige soufflée autour du personnage, de 0 à 1. */
+  uSnow: { value: 0 },
   /** Teinte de la poussière, selon le biome. */
   uAir: { value: new THREE.Vector3(1, 1, 1) },
   uSkyTop: { value: new THREE.Color() },
@@ -69,9 +71,15 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
     vec2 inside = step(vec2(0.0), uv) * step(uv, vec2(1.0));
     return texture2D(uLife, uv).r * inside.x * inside.y;
   }
+  // Le Nord sous la neige : la même ellipse que dans north.ts.
+  float snowAt(vec2 p) {
+    if (p.y > -40.0 || abs(p.x) > 50.0) return 0.0;
+    float d = length((p - vec2(1.5, -96.0)) / vec2(40.0, 46.0));
+    return 1.0 - smoothstep(1.09, 1.22, d + (texture2D(uNoise, p * 0.06).r - 0.5) * 0.16);
+  }
   // Poussière au-dessus de la terre sèche : elle cache le lointain, et s'ouvre quand on y marche.
   float vapour(vec3 w) {
-    float dry = 1.0 - smoothstep(0.08, 0.45, soilLife(w.xz));
+    float dry = (1.0 - smoothstep(0.08, 0.45, soilLife(w.xz))) * (1.0 - snowAt(w.xz));
     return dry * smoothstep(8.0, 21.0, distance(w.xz, uPlayer.xz));
   }
   // La lanterne creuse une poche plus claire autour du joueur.
@@ -207,6 +215,7 @@ export function styledMaterial(options: StyleOptions = {}): THREE.MeshLambertMat
         float speck = hash31(floor(vL * 9.0 + 0.013)) * 0.6 + hash31(floor(vL * 3.7 + 0.017)) * 0.4;
         diffuseColor.rgb *= 1.0 + (speck - 0.5) * ${(painted ? grain * 0.5 : grain * 2).toFixed(3)};
         ${moss > 0 ? mossCode(moss) : ''}
+        ${options.silhouette ? '' : SNOW(!!options.ground, foliage)}
         ${options.wither ? 'diffuseColor.rgb = mix(dot(diffuseColor.rgb, vec3(0.5)) * vec3(1.25, 0.86, 0.42) + vec3(0.03, 0.02, 0.008), diffuseColor.rgb, smoothstep(0.08, 0.5, soilLife(vW.xz)));' : ''}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         ${foliage ? 'normal = normalize(vNormal);' : ''}`)
@@ -399,6 +408,23 @@ const mossCode = (amount: number) => /* glsl */ `
     // Sur la terre morte, il ne reste de la mousse qu'une croûte brune.
     tone = mix(vec3(0.125, 0.088, 0.045) + tone * 0.22, tone, smoothstep(0.08, 0.5, soilLife(vW.xz)));
     diffuseColor.rgb = mix(diffuseColor.rgb, tone * (0.8 + speck * 0.5), cover);
+  }
+`;
+
+/** La neige tient sur ce qui regarde le ciel ; les parois raides restent nues. */
+const SNOW = (ground: boolean, foliage: boolean) => /* glsl */ `
+  {
+    float fallen = snowAt(vW.xz);
+    if (fallen > 0.01) {
+      vec3 up = normalize(cross(dFdx(vW), dFdy(vW)));
+      float grain = texture2D(uNoise, floor(vW.xz * 9.0) / 9.0 * 0.23).g;
+      float lies = ${foliage ? 'smoothstep(0.2, 0.75, normalize(cross(dFdx(vW), dFdy(vW))).y * 0.5 + grain * 0.75)' : `smoothstep(${ground ? '0.42, 0.66' : '0.3, 0.52'}, abs(up.y) + (grain - 0.5) * 0.35)`};
+      // Des rides creusées par le vent, en travers de sa course.
+      float ripple = sin(vW.z * 2.6 + texture2D(uNoise, vW.xz * 0.05).g * 14.0) * 0.5 + 0.5, broad = texture2D(uNoise, vW.xz * 0.035).r;
+      vec3 white = mix(vec3(0.17, 0.225, 0.32), vec3(0.37, 0.41, 0.46), smoothstep(0.2, 0.9, broad * 0.75 + grain * 0.3 + ripple * 0.16));
+      ${ground ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.21, 0.24) * (0.8 + grain * 0.4), fallen);' : ''}
+      diffuseColor.rgb = mix(diffuseColor.rgb, white, lies * fallen);
+    }
   }
 `;
 
