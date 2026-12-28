@@ -213,7 +213,7 @@ Idée de Barbatronic : des lieux très marqués. Chacun a son relief, son herbe,
 
 - **La maison** : la clairière, douce, sans excès.
 - **Le sud** : une plaine de blés hauts, dorée et chaude. Pas de bottes de paille : depuis le temps, elles auraient pourri (remarque de Barbatronic). Il en reste les cercles de fer, vides, sur une bosse de terre, du blé redevenu sauvage, et deux carcasses de la presse qui les roulait. Entre les blés, des rangées de vieux panneaux solaires, fendus et arrêtés, tournés vers le même point du ciel (idée de Barbatronic). Ils ne suivront le soleil qu'une fois activés. Tout y pousse plus vite.
-- **L'ouest** : une lande rase, pâle, tachée de bruyère, avec des tôles dressées et des éoliennes qui tournent pour personne, face au vent (remarque de Barbatronic). Le vent sème plus loin, et le vent sec y grippe plus vite : les haies y servent vraiment. Les tôles coupent le vent : juste derrière, la terre sèche moins vite et on ne grippe presque plus (`inLee` dans `eco.ts`).
+- **L'ouest** : une lande rase, pâle, tachée de bruyère, avec des tôles dressées et des éoliennes qui tournent pour personne, face au vent (remarque de Barbatronic). Le vent sème plus loin, et le vent sec y grippe plus vite : les haies y servent vraiment. Les tôles coupent le vent : juste derrière, la terre sèche moins vite et on ne grippe presque plus (`inLee` dans `eco.ts`). Le vent tourne (demande de Barbatronic, `wind.ts`) : le plus souvent autour du vent dominant, de temps en temps de n'importe où. L'abri des tôles tourne avec lui, du côté où il ne souffle pas.
 - **L'est** : la forêt. Grands fûts morts serrés, souches, troncs couchés, brume basse. La terre y sèche lentement.
 
 ## La forêt : champignons et animaux

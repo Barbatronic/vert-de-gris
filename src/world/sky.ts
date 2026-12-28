@@ -27,7 +27,7 @@ export function createSky(): THREE.Group {
         c += uSunColor * (pow(s, 5.0) * 0.16 + pow(s, 60.0) * 0.35) * (1.0 - uCover * 0.9);
         // Disque du soleil, ou de la lune.
         c += uSunColor * smoothstep(0.9987, 0.9992, s) * mix(3.0, 2.2, uNight) * (1.0 - uCover);
-        vec2 uv = d.xz / (h + 0.16) * 0.085 + uTime * vec2(0.0011, 0.0006) * (0.6 + uWind);
+        vec2 uv = d.xz / (h + 0.16) * 0.085 - (uDrift.xy * 0.6 + uDrift.zw) * 0.00125;
         float n = texture2D(uNoise, uv).r * 0.62 + texture2D(uNoise, uv * 2.6 + 0.3).g * 0.38;
         float edge = 0.55 - uCover * 0.4;
         float cloud = smoothstep(edge, edge + 0.16, n) * smoothstep(0.015, 0.2, h);

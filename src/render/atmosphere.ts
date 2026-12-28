@@ -20,6 +20,10 @@ export const atmosphere = {
   uShaft: { value: 0 },
   uNight: { value: 0 },
   uWind: { value: 1 },
+  /** Sens où souffle le vent, dans le plan x, z. */
+  uWay: { value: new THREE.Vector2(0.9, 0.44) },
+  /** Chemin fait par le vent, en secondes : xy à allure constante, zw selon sa force. Ce qui dérive le suit sans saut quand il tourne. */
+  uDrift: { value: new THREE.Vector4() },
   uRain: { value: 0 },
   uWet: { value: 0 },
   /** Vent sec autour du personnage, de 0 à 1. */
@@ -43,7 +47,8 @@ export const atmosphere = {
 
 /** Fonctions GLSL communes : bruit, brume, ombres de nuages. */
 export const ATMOSPHERE_GLSL = /* glsl */ `
-  uniform vec4 uShake;
+  uniform vec4 uShake, uDrift;
+  uniform vec2 uWay;
   uniform float uTime, uFogFar, uMist, uNight, uWind, uRain, uWet, uCover, uRest;
   uniform vec3 uFocus, uPlayer, uCompanion, uCam, uSunDir, uSunColor, uFogColor, uBlight, uSkyTop, uAir;
   uniform sampler2D uNoise, uLife;
@@ -54,7 +59,7 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
     return fract((p.x + p.y) * p.z);
   }
   float cloudShade(vec3 w) {
-    vec2 uv = (w.xz + w.y * 0.6) * 0.0055 + uTime * vec2(0.0016, 0.0009);
+    vec2 uv = (w.xz + w.y * 0.6) * 0.0055 - uDrift.xy * 0.0018;
     float n = texture2D(uNoise, uv).r * 0.7 + texture2D(uNoise, uv * 2.7).g * 0.3;
     return mix(mix(0.42, 1.0, smoothstep(0.36, 0.56, n)), 1.0, uCover);
   }
@@ -91,13 +96,13 @@ export const ATMOSPHERE_GLSL = /* glsl */ `
     // Rien de brumeux entre la caméra et le personnage : la brume s'épaissit vers le fond.
     float d = length(off) - max(0.0, dot(off, normalize(uCam.xz - uFocus.xz))) * 0.9;
     float far = smoothstep(0.22, 1.0, d / uFogFar);
-    float drift = texture2D(uNoise, w.xz * 0.012 + uTime * vec2(0.004, 0.0015)).b;
+    float drift = texture2D(uNoise, w.xz * 0.012 - uDrift.xy * 0.0043).b;
     float low = uMist * smoothstep(3.2, -1.2, w.y) * smoothstep(0.28, 0.75, drift + d * 0.008);
     float thick = clamp(max(far, low), 0.0, 1.0);
     vec4 sum = vec4(air * thick, 1.0 - thick);
     float v = vapour(w);
     if (v > 0.002) {
-      float roll = texture2D(uNoise, w.xz * 0.03 + vec2(uTime * 0.007, w.y * 0.05)).g;
+      float roll = texture2D(uNoise, w.xz * 0.03 - uDrift.xy * 0.007 + vec2(0.0, w.y * 0.05)).g;
       float high = smoothstep(9.0, 1.0, w.y + roll * 4.0 - 2.0);
       float veil = clamp(v * (0.35 + roll * 0.75) * high * 1.05, 0.0, 0.94) * pocket(w);
       sum = vec4(mix(sum.rgb, vapourColor() * (0.86 + roll * 0.35), veil), sum.a * (1.0 - veil));
@@ -233,7 +238,7 @@ export function swayingShadow(cards = false): THREE.MeshDepthMaterial {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, atmosphere);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind; uniform sampler2D uNoise; uniform vec4 uShake;' + (cards ? 'attribute vec2 aCard; varying vec2 vCard;' : ''))
+      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind; uniform vec2 uWay; uniform sampler2D uNoise; uniform vec4 uShake, uDrift;' + (cards ? 'attribute vec2 aCard; varying vec2 vCard;' : ''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}${cards ? 'vCard = aCard;' : ''}`);
     if (cards) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCard; uniform sampler2D uLeafPx;').replace('#include <logdepthbuf_fragment>', 'if (texture2D(uLeafPx, vCard).a < 0.5) discard;\n#include <logdepthbuf_fragment>');
   };
@@ -280,7 +285,7 @@ const SWAY = /* glsl */ `
   #ifdef USE_INSTANCING
     vec3 root = instanceMatrix[3].xyz;
     // Le vent a une direction dans le monde : on la ramène dans le repère de chaque plante.
-    vec3 blow = normalize((vec4(0.88, 0.0, 0.47, 0.0) * instanceMatrix).xyz);
+    vec3 blow = normalize((vec4(uWay.x, 0.0, uWay.y, 0.0) * instanceMatrix).xyz);
     float gale = smoothstep(1.15, 2.4, uWind);
   #else
     vec3 root = vec3(0.0);
@@ -288,7 +293,7 @@ const SWAY = /* glsl */ `
     float gale = 0.0;
   #endif
   // Des rafales traversent la clairière : les arbres plient les uns après les autres.
-  float gust = texture2D(uNoise, root.xz * 0.012 - uTime * vec2(0.03, 0.02) * (1.0 + gale)).r;
+  float gust = texture2D(uNoise, root.xz * 0.012 - (uDrift.xy * 0.7 + uDrift.zw * 0.5) * 0.036).r;
   float surge = smoothstep(0.3, 0.75, gust);
   float reach = max(position.y, 0.0);
   float bend = reach * 0.012 * uWind * (gust * 2.0 + sin(uTime * 1.3 + root.x) * 0.6);

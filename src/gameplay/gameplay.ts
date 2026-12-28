@@ -1658,7 +1658,7 @@ export class Gameplay {
       if (edge > 0.3) this.advise('bord');
     }
     // Derrière une haie, le vent sec ne passe presque plus.
-    const force = Math.max(edge, dry * (1 - 0.9 * (inLee(this.world.site.walls ?? [], p.x, p.z) ? 1 : hedgeAt(progress.eco, p.x, p.z))) * (1 - atmosphere.uRain.value * 0.5));
+    const force = Math.max(edge, dry * (1 - 0.9 * (this.site.walls && this.site.way && inLee(this.site.walls, this.site.way, p.x, p.z) ? 1 : hedgeAt(progress.eco, p.x, p.z))) * (1 - atmosphere.uRain.value * 0.5));
     uDust.value = damp(uDust.value, force, 1.6, dt);
     if (this.pace > 1) progress.grit = 0;
     else gritty(progress, dt, force, homeland(p.x, p.z) === 'ouest' ? 1.7 : 1);

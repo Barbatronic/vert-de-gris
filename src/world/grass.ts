@@ -148,10 +148,10 @@ function grassMaterial(terrain: Terrain, count: number) {
       p *= vec3(max(tall, 0.45), tall, max(tall, 0.45));
 
       // Vagues de vent qui traversent la clairière.
-      float wave = texture2D(uNoise, spot * 0.022 - uTime * vec2(0.055, 0.03)).r;
+      float wave = texture2D(uNoise, spot * 0.022 - uDrift.xy * 0.063).r;
       float gust = smoothstep(0.35, 0.75, wave) * uWind;
       float flutter = sin(uTime * 3.1 + aDice.w * 6.28 + spot.x) * 0.05;
-      p.xz += vec2(0.85, 0.42) * (gust * 0.6 + flutter * uWind) * up * up * tall;
+      p.xz += uWay * 0.95 * (gust * 0.6 + flutter * uWind) * up * up * tall;
       p.y -= gust * up * up * 0.16 * tall;
 
       // L'herbe s'écarte sous les pas.

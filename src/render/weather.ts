@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { damp } from '@shared/math';
 import { between, createRng } from '@shared/rng';
+import { Wind } from '../gameplay/wind';
 import { ATMOSPHERE_GLSL, atmosphere } from './atmosphere';
 
 export interface Sky {
@@ -31,6 +32,7 @@ export type SkyChoice = SkyName | 'auto';
 export class Weather {
   readonly group = new THREE.Group();
   readonly now = { wind: 0.8, rain: 0, fog: 0, cover: 0, storm: 0 };
+  readonly wind = new Wind();
   /** 0 à 1, bref éclat pendant un éclair. */
   flash = 0;
   onThunder: (distance: number) => void = () => {};
@@ -78,6 +80,10 @@ export class Weather {
     }
 
     atmosphere.uWind.value = this.now.wind;
+    this.wind.update(dt);
+    const { x, z } = this.wind.way, { uDrift, uWay } = atmosphere, far = this.now.wind * dt;
+    uWay.value.set(x, z);
+    uDrift.value.set(uDrift.value.x + x * dt, uDrift.value.y + z * dt, uDrift.value.z + x * far, uDrift.value.w + z * far);
     atmosphere.uRain.value = this.now.rain;
     atmosphere.uWet.value = this.wet;
     atmosphere.uCover.value = this.now.cover;
@@ -108,9 +114,9 @@ function createRain(count: number) {
     uniforms: atmosphere,
     vertexShader: /* glsl */ `
       attribute vec4 aSeed; varying float vFade;
-      uniform float uTime, uRain, uWind; uniform vec3 uFocus, uCam; uniform vec3 uSail[3]; uniform float uSailUp;
+      uniform float uTime, uRain, uWind; uniform vec2 uWay; uniform vec3 uFocus, uCam; uniform vec3 uSail[3]; uniform float uSailUp;
       void main() {
-        vec3 fall = normalize(vec3(uWind * 0.13, -1.0, uWind * 0.06));
+        vec3 fall = normalize(vec3(uWay.x * uWind * 0.143, -1.0, uWay.y * uWind * 0.143));
         float drop = fract(aSeed.y + uTime * (1.15 + aSeed.w * 0.35));
         vec3 p = vec3(aSeed.x * 34.0, 0.0, aSeed.z * 34.0);
         p.xz += floor((uFocus.xz - p.xz) / 34.0 + 0.5) * 34.0;
@@ -156,13 +162,13 @@ function createDust(count: number) {
       attribute vec4 aSeed; varying float vFade; varying float vAlong; varying vec3 vW;
       uniform float uDust;
       void main() {
-        vec3 dir = normalize(vec3(0.9, 0.0, 0.42));
-        float t = uTime * (9.0 + aSeed.w * 7.0);
-        vec3 p = vec3(aSeed.x * 30.0, 0.0, aSeed.z * 30.0) + dir * t;
+        vec3 dir = vec3(uWay.x, 0.0, uWay.y);
+        float speed = 9.0 + aSeed.w * 7.0, t = uTime * speed;
+        vec3 p = vec3(aSeed.x * 30.0 + uDrift.x * speed, 0.0, aSeed.z * 30.0 + uDrift.y * speed);
         p.xz += floor((uFocus.xz - p.xz) / 30.0 + 0.5) * 30.0;
         p.y = uPlayer.y + 0.1 + pow(aSeed.y, 1.8) * 2.4 + sin(t * 0.35 + aSeed.x * 40.0) * 0.16;
         vFade = uDust * (1.0 - smoothstep(9.0, 14.5, distance(p.xz, uFocus.xz))) * (1.0 - smoothstep(0.06, 0.2, soilLife(p.xz)));
-        vFade *= 0.35 + 0.65 * smoothstep(0.35, 0.6, texture2D(uNoise, p.xz * 0.012 - uTime * vec2(0.05, 0.02)).r);
+        vFade *= 0.35 + 0.65 * smoothstep(0.35, 0.6, texture2D(uNoise, p.xz * 0.012 - uDrift.xy * 0.054).r);
         vec3 side = normalize(cross(dir, uCam - p));
         p += side * position.x * (0.012 + aSeed.w * 0.016) - dir * position.y * (0.7 + aSeed.y * 1.5);
         vAlong = position.y; vW = p;
@@ -191,10 +197,10 @@ function createLeaves(count: number) {
     uniforms: atmosphere,
     vertexShader: /* glsl */ `
       attribute vec4 aSeed; varying vec3 vTone; varying vec3 vW;
-      uniform float uTime, uWind; uniform vec3 uFocus;
+      uniform float uTime, uWind; uniform vec4 uDrift; uniform vec3 uFocus;
       void main() {
-        float t = uTime * (0.8 + aSeed.w * 0.6);
-        vec3 p = vec3(aSeed.x * 36.0 + t * 7.5, 0.4 + aSeed.y * 5.5 + sin(t * 1.9 + aSeed.x * 30.0) * 0.8, aSeed.z * 36.0 + t * 3.2);
+        float speed = 0.8 + aSeed.w * 0.6, t = uTime * speed;
+        vec3 p = vec3(aSeed.x * 36.0 + uDrift.x * speed * 8.15, 0.4 + aSeed.y * 5.5 + sin(t * 1.9 + aSeed.x * 30.0) * 0.8, aSeed.z * 36.0 + uDrift.y * speed * 8.15);
         p.xz += floor((uFocus.xz - p.xz) / 36.0 + 0.5) * 36.0;
         p.y += uFocus.y - 0.6;
         float a = t * 6.0 + aSeed.x * 40.0, b = t * 4.3 + aSeed.z * 40.0;

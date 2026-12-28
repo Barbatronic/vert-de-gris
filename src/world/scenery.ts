@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { DOWNWIND, type Wall } from '../gameplay/eco';
+import type { Wall } from '../gameplay/eco';
+import { PREVAILING } from '../gameplay/wind';
 import type { Topic } from '../gameplay/field-notes';
 import { damp, dampAngle } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
@@ -12,7 +13,6 @@ import type { Terrain } from './terrain';
 const IRON = '#4b4a48', RUST = '#8a4b2c', BARK = '#4d4238', PALE = '#c8cdc8', STRAW = '#c79a45', STRAW_DARK = '#a67c33', EARTH = '#8f7350', PRESS = '#7f5943', CELL = '#22405e', CELL_DULL = '#3a5266';
 /** Où était le soleil, le jour où les panneaux se sont arrêtés. */
 const LAST_SUN = 0.7;
-const UPWIND = Math.atan2(-DOWNWIND.x, -DOWNWIND.z);
 
 /** Au-delà, la brume et l'horizon cachent tout. */
 const SIGHT = 24;
@@ -214,7 +214,7 @@ export class Scenery {
     // Tôles dressées par le vent, plantées de travers comme des pierres levées.
     const slab = new MeshBuilder().box(0.95, 2.5, 0.16, PALE, { at: [0, 1, 0], rot: [0.1, 0, 0.12] }).box(0.8, 0.5, 0.19, RUST, { at: [0.02, 0.35, 0], rot: [0.1, 0, 0.12] });
     for (let i = 0; i < 4; i++) slab.cylinder(0.04, 0.04, 0.24, 5, IRON, { at: [-0.32 + (i % 2) * 0.62 - 0.12, 0.8 + Math.floor(i / 2) * 1.05, 0.05], rot: [Math.PI / 2, 0, 0] });
-    const list = spots(rng, 'ouest', 30, 1.6).map((s) => ({ ...s, turn: UPWIND + between(rng, -0.5, 0.5), size: between(rng, 0.55, 1.35) }));
+    const list = spots(rng, 'ouest', 30, 1.6).map((s) => ({ ...s, turn: PREVAILING + Math.PI + between(rng, -0.5, 0.5), size: between(rng, 0.55, 1.35) }));
     this.put(slab.build(), list, 0.25, 0.1);
     for (const { x, z, size } of list) {
       this.obstacles.push({ x, z, r: 0.42 * size });
@@ -242,7 +242,7 @@ export class Scenery {
       one.add(body, head);
       one.position.set(x, terrain.heightAt(x, z) - 0.05, z);
       one.rotation.y = between(rng, -0.25, 0.25);
-      head.rotation.y = UPWIND - one.rotation.y;
+      head.rotation.y = PREVAILING + Math.PI - one.rotation.y;
       one.scale.setScalar(size);
       this.land.add(one);
       this.rotors.push({ mesh: wheel, head, base: one.rotation.y, seed: x * 0.37 + z * 0.21, speed: between(rng, 0.7, 1.25), spin: 0 });
@@ -261,11 +261,11 @@ export class Scenery {
 
   /** Les éoliennes : la dérive tourne la tête face au vent, et la roue suit sa force. */
   private turnToWind(dt: number) {
-    const wind = Math.min(3.4, atmosphere.uWind.value), time = atmosphere.uTime.value;
+    const wind = Math.min(3.4, atmosphere.uWind.value), time = atmosphere.uTime.value, way = atmosphere.uWay.value, upwind = Math.atan2(-way.x, -way.y);
     for (const r of this.rotors) {
       // Les rafales passent d'une éolienne à l'autre. La tête les cherche, la roue les suit avec son poids.
       const gust = Math.sin(time * 0.31 - r.seed) * 0.6 + Math.sin(time * 0.83 - r.seed * 2.3) * 0.4, veer = Math.sin(time * 0.17 - r.seed) * 0.24 + Math.sin(time * 0.47 - r.seed * 1.7) * 0.1;
-      r.head.rotation.y = dampAngle(r.head.rotation.y, UPWIND - r.base + veer, 0.25 + wind * 0.5, dt);
+      r.head.rotation.y = dampAngle(r.head.rotation.y, upwind - r.base + veer, 0.25 + wind * 0.5, dt);
       r.spin = damp(r.spin, r.speed * wind * (0.85 + gust * 0.3), 0.7, dt);
       r.mesh.rotation.z -= dt * r.spin;
     }

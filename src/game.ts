@@ -132,6 +132,7 @@ export class Game {
     this.weather = new Weather(data.settings.sky, quality.drops);
     this.weather.onThunder = (distance) => this.audio.thunder(distance);
     this.scene.add(this.weather.group);
+    this.gameplay.site.way = this.weather.wind.way;
 
     this.hour = data.hour;
     this.player.place(data.player.x, data.player.z);

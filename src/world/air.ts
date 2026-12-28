@@ -104,10 +104,11 @@ export function createMotes(count: number): THREE.Points {
     uniforms: { ...atmosphere, uPixel: { value: 1 } },
     vertexShader: /* glsl */ `
       attribute float aSeed; varying float vPower; varying float vFly; varying vec3 vW;
-      uniform float uTime, uNight, uPixel; uniform vec3 uFocus;
+      uniform float uTime, uNight, uPixel; uniform vec4 uDrift; uniform vec3 uFocus;
       void main() {
         float t = uTime * (0.25 + aSeed * 0.3) + aSeed * 90.0;
-        vec3 p = position + vec3(sin(t) * 1.3 + uTime * 0.18 * (1.0 - uNight), sin(t * 1.7) * 0.4, cos(t * 0.8) * 1.3);
+        vec3 p = position + vec3(sin(t) * 1.3, sin(t * 1.7) * 0.4, cos(t * 0.8) * 1.3);
+        p.xz += uDrift.xy * 0.18 * (1.0 - uNight);
         p.xz += floor((uFocus.xz - p.xz) / ${box.toFixed(1)} + 0.5) * ${box.toFixed(1)};
         vFly = step(aSeed, 0.32) * uNight;
         p.y = mix(p.y + 0.2, 0.5 + position.y * 0.35, vFly);

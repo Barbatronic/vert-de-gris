@@ -5,7 +5,8 @@ import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
-import { cellOf, DOWNWIND, checkSow, hedgeAt, inLee } from '../src/gameplay/eco';
+import { PREVAILING, Wind, wayOf } from '../src/gameplay/wind';
+import { cellOf, checkSow, hedgeAt, inLee } from '../src/gameplay/eco';
 import { isMushroom } from '../src/gameplay/species';
 import { completeProgress, repairWheel, tick, openHoard, pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
@@ -206,18 +207,37 @@ it('un buisson donne ses baies sans disparaître, et pas sur une butte', () => {
 });
 
 it('derrière une tôle, la terre sèche moins vite ; devant, non', () => {
-  const wall = { x: 47, z: 43, size: 1.2 }, walls = [wall];
+  const wall = { x: 47, z: 43, size: 1.2 }, walls = [wall], way = wayOf(PREVAILING), other = wayOf(PREVAILING + Math.PI);
   const left = (side: number) => {
-    const p = newProgress(), { eco } = p, k = cellOf(wall.x + DOWNWIND.x * 2.4 * side, wall.z + DOWNWIND.z * 2.4 * side);
+    const p = newProgress(), { eco } = p, k = cellOf(wall.x + way.x * 2.4 * side, wall.z + way.z * 2.4 * side);
     eco.plants = [];
     eco.bank = [];
     eco.life[k] = 1;
-    for (let i = 0; i < 20; i++) stepEco(eco, 0.02, { ...p.rules, seeds: 0, wind: 0, arrive: 0 }, () => 1, { free: () => true, shore: () => false, walls });
+    for (let i = 0; i < 20; i++) stepEco(eco, 0.02, { ...p.rules, seeds: 0, wind: 0, arrive: 0 }, () => 1, { free: () => true, shore: () => false, walls, way });
     return eco.life[k];
   };
-  expect(inLee(walls, wall.x + DOWNWIND.x * 2, wall.z + DOWNWIND.z * 2)).toBe(true);
-  expect(inLee(walls, wall.x - DOWNWIND.x * 2, wall.z - DOWNWIND.z * 2)).toBe(false);
+  expect(inLee(walls, way, wall.x + way.x * 2, wall.z + way.z * 2)).toBe(true);
+  expect(inLee(walls, way, wall.x - way.x * 2, wall.z - way.z * 2)).toBe(false);
+  // Le vent se retourne : l'abri passe de l'autre côté.
+  expect(inLee(walls, other, wall.x - way.x * 2, wall.z - way.z * 2)).toBe(true);
   expect(left(1)).toBeGreaterThan(left(-1) + 0.05);
+});
+
+it('le vent tourne pour de bon, sans à-coup, et revient surtout du même côté', () => {
+  let s = 7;
+  const wind = new Wind(() => (s = (s * 16807) % 2147483647) / 2147483647), sides = new Set<number>();
+  let jump = 0, usual = 0, last = wind.turn;
+  const steps = 2 * 3600 * 10;
+  for (let i = 0; i < steps; i++) {
+    wind.update(0.1);
+    jump = Math.max(jump, Math.abs(Math.atan2(Math.sin(wind.turn - last), Math.cos(wind.turn - last))));
+    last = wind.turn;
+    sides.add(Math.floor((Math.atan2(wind.way.x, wind.way.z) + Math.PI) / (Math.PI / 2)));
+    if (wind.way.x * Math.sin(PREVAILING) + wind.way.z * Math.cos(PREVAILING) > 0.5) usual++;
+  }
+  expect(sides.size).toBeGreaterThanOrEqual(4);
+  expect(jump).toBeLessThan(0.03);
+  expect(usual / steps).toBeGreaterThan(0.6);
 });
 
 it('trois buissons serrés font une haie, et la terre derrière tient mieux', () => {

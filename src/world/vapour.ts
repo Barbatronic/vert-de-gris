@@ -19,7 +19,7 @@ export function createVapour(count: number): THREE.Mesh {
         float a = aSeed.x * 6.2831 + uTime * 0.006 * (aSeed.y - 0.5);
         float r = 13.0 + aSeed.y * 17.0;
         // Ancrés dans le monde, mais toujours autour du joueur ; le vent les pousse.
-        vec2 home = vec2(cos(a), sin(a)) * r + uTime * vec2(0.5, 0.27) * uWind * 0.4;
+        vec2 home = vec2(cos(a), sin(a)) * r + uDrift.zw * 0.23;
         vec2 spot = mod(home - uPlayer.xz + 32.0, 64.0) - 32.0 + uPlayer.xz;
         vec3 at = vec3(spot.x, 0.7 + aSeed.z * 2.6 + sin(uTime * 0.21 + aSeed.x * 50.0) * 0.4, spot.y);
         vPower = vapour(at) * smoothstep(0.02, 0.4, vapour(at));
