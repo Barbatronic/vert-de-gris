@@ -426,6 +426,7 @@ export class Player {
     this.squashSpeed -= 2;
     this.stagger = 0.45;
     this.acting = 0;
+    this.drawing = false;
     this.actDone = null;
   }
 
@@ -473,6 +474,8 @@ export class Player {
     if (this.acting > 0) {
       const before = this.acting;
       this.acting = Math.max(0, this.acting - dt);
+      // Le croquis est fini : assis ensuite, ses mains sont libres pour le carnet.
+      if (!this.acting) this.drawing = false;
       if (before > this.actContact && this.acting <= this.actContact) {
         this.actDone?.();
         this.actDone = null;
