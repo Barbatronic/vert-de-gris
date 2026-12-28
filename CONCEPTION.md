@@ -212,7 +212,7 @@ Seules les plantes visibles sont dessinées, les arbres lointains sont allégés
 Idée de Barbatronic : des lieux très marqués. Chacun a son relief, son herbe, sa lumière (`climate.ts`), son décor (`scenery.ts`) et sa règle (`NATURE` dans `eco.ts`).
 
 - **La maison** : la clairière, douce, sans excès.
-- **Le sud** : une plaine de blés hauts, dorée et chaude. Pas de bottes de paille : depuis le temps, elles auraient pourri (remarque de Barbatronic). Il en reste les cercles de fer, vides, sur une bosse de terre, du blé redevenu sauvage, et deux carcasses de la presse qui les roulait. Entre les blés, des rangées de vieux panneaux solaires, fendus : certains suivent encore le soleil (idée de Barbatronic). Tout y pousse plus vite.
+- **Le sud** : une plaine de blés hauts, dorée et chaude. Pas de bottes de paille : depuis le temps, elles auraient pourri (remarque de Barbatronic). Il en reste les cercles de fer, vides, sur une bosse de terre, du blé redevenu sauvage, et deux carcasses de la presse qui les roulait. Entre les blés, des rangées de vieux panneaux solaires, fendus et arrêtés, tournés vers le même point du ciel (idée de Barbatronic). Ils ne suivront le soleil qu'une fois activés. Tout y pousse plus vite.
 - **L'ouest** : une lande rase, pâle, tachée de bruyère, avec des tôles dressées et des éoliennes qui tournent pour personne, face au vent (remarque de Barbatronic). Le vent sème plus loin, et le vent sec y grippe plus vite : les haies y servent vraiment. Les tôles coupent le vent : juste derrière, la terre sèche moins vite et on ne grippe presque plus (`inLee` dans `eco.ts`).
 - **L'est** : la forêt. Grands fûts morts serrés, souches, troncs couchés, brume basse. La terre y sèche lentement.
 
@@ -255,6 +255,8 @@ Idée de Barbatronic : si le curseur reste un moment sur une tôle, une éolienn
 ## À décider : un but pour les éoliennes et les panneaux
 
 Barbatronic y réfléchit. Gardé : d'autres petits robots à rénover ou à relancer autour des géants, comme l'arroseur. Ouvert : à quoi servent les éoliennes, pourquoi elles ont été cassées (il s'est passé quelque chose), et comment on les restaure. Pas avec des câbles et des fusibles : ce serait refaire les poteaux. L'idée qu'elles nourrissent les géants plaît, mais il faut trouver ce que ça apporte.
+
+Pistes de Barbatronic, pas encore décidées : fabriquer des choses avec les fruits, dont une batterie pour activer les panneaux. Il manque à quoi servirait la batterie. Sinon, tout cela reste du décor.
 
 ## Bricoler, ça se voit
 

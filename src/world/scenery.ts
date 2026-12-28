@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DOWNWIND, type Wall } from '../gameplay/eco';
 import type { Topic } from '../gameplay/field-notes';
-import { clamp, damp, dampAngle } from '@shared/math';
+import { damp, dampAngle } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { Rng, between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
@@ -10,6 +10,8 @@ import { scatter } from './plants';
 import type { Terrain } from './terrain';
 
 const IRON = '#4b4a48', RUST = '#8a4b2c', BARK = '#4d4238', PALE = '#c8cdc8', STRAW = '#c79a45', STRAW_DARK = '#a67c33', EARTH = '#8f7350', PRESS = '#7f5943', CELL = '#22405e', CELL_DULL = '#3a5266';
+/** Où était le soleil, le jour où les panneaux se sont arrêtés. */
+const LAST_SUN = 0.7;
 const UPWIND = Math.atan2(-DOWNWIND.x, -DOWNWIND.z);
 
 /** Au-delà, la brume et l'horizon cachent tout. */
@@ -36,8 +38,6 @@ export class Scenery {
   private lands = new Map<string, THREE.Group>();
   /** `base` : de combien l'éolienne est déjà tournée sur son pied. `spin` : vitesse de la roue. */
   private rotors: { mesh: THREE.Object3D; head: THREE.Object3D; base: number; seed: number; speed: number; spin: number }[] = [];
-  /** Panneaux solaires qui cherchent encore le soleil. `off` : de combien chacun se trompe. */
-  private panels: { head: THREE.Object3D; off: number }[] = [];
 
   private land = new THREE.Group();
 
@@ -165,10 +165,10 @@ export class Scenery {
     for (const { x, z, turn } of wrecks) for (const [lx, lz, r] of [[-0.45, -0.3, 0.75], [0.45, -0.3, 0.75], [-0.4, 0.6, 0.7], [0.4, 0.6, 0.7], [0, 2, 0.3]]) {
       this.obstacles.push({ x: x + Math.cos(turn) * lx + Math.sin(turn) * lz, z: z - Math.sin(turn) * lx + Math.cos(turn) * lz, r });
     }
-    this.solar(spots(rng, 'sud', 4, 4.4, 12, 40), rng);
+    this.solar(spots(rng, 'sud', 3, 4.4, 12, 40), rng);
   }
 
-  /** Panneaux solaires, par rangées de trois : deux suivent encore le soleil, le troisième est tombé (idée de Barbatronic). */
+  /** Panneaux solaires, par rangées de trois : deux regardent là où était le soleil quand tout s'est arrêté, le troisième est tombé (idée de Barbatronic). */
   private solar(centres: { x: number; z: number }[], rng: Rng) {
     const { terrain } = this;
     const post = new MeshBuilder().cylinder(0.42, 0.52, 0.3, 8, '#8d8674', { at: [0, 0.06, 0] }).cylinder(0.08, 0.11, 1.9, 7, IRON, { at: [0, 0.95, 0] }).box(0.24, 0.34, 0.16, RUST, { at: [0, 0.85, 0.12] });
@@ -201,8 +201,7 @@ export class Scenery {
           for (const k of [-0.9, -0.3, 0.3, 0.9]) this.obstacles.push({ x: x + fx * 0.8 + fz * k, z: z + fz * 0.8 - fx * k, r: 0.38 });
         } else {
           head.position.set(x, y + 1.98, z);
-          head.rotation.z = between(rng, -0.07, 0.07);
-          this.panels.push({ head, off: between(rng, -0.22, 0.22) });
+          head.rotation.set(-between(rng, 0.6, 0.85), LAST_SUN + between(rng, -0.16, 0.16), between(rng, -0.07, 0.07));
         }
         this.land.add(head);
       }
@@ -257,17 +256,7 @@ export class Scenery {
       const land = this.lands.get(g.id);
       if (land) land.visible = Math.hypot(g.x - at.x, g.z - at.z) < 42 + SIGHT;
     }
-    if (this.lands.get('sud')!.visible) this.seekSun(dt);
     if (this.lands.get('ouest')!.visible) this.turnToWind(dt);
-  }
-
-  /** Les moteurs sont vieux : ils arrivent en retard, et la nuit ils se couchent à plat. */
-  private seekSun(dt: number) {
-    const sun = atmosphere.uSunDir.value, night = atmosphere.uNight.value > 0.5;
-    for (const { head, off } of this.panels) {
-      if (!night) head.rotation.y = dampAngle(head.rotation.y, Math.atan2(sun.x, sun.z) + off, 0.35, dt);
-      head.rotation.x = damp(head.rotation.x, night ? -1.35 : -clamp(Math.asin(clamp(sun.y, -1, 1)), 0.35, 1.2), 0.35, dt);
-    }
   }
 
   /** Les éoliennes : la dérive tourne la tête face au vent, et la roue suit sa force. */
