@@ -1773,7 +1773,9 @@ export class Gameplay {
       return;
     }
     const { heater, warmth } = heaterAt(p.x, p.z), inside = northShare(p.x, p.z) > 0.5;
-    this.cold = chill(this.cold, dt, p.x, p.z);
+    // Assis contre la malle, à dessiner ou à lire, le froid attend : rien ne l'interrompt.
+    const held = player.sitting || !!this.reading || !!this.study;
+    this.cold = held ? Math.min(this.cold, chill(this.cold, dt, p.x, p.z)) : chill(this.cold, dt, p.x, p.z);
     if (inside && warmth > 0.3) {
       this.hearth = heater;
       this.advise('poele');
