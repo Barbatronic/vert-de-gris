@@ -3,7 +3,8 @@ import { damp } from '@shared/math';
 import { MeshBuilder } from '@shared/mesh-builder';
 import { between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
-import { GIANTS, Giant, Obstacle, PYLONS, TROUGH, byWheel } from './clearing';
+import { GIANTS, Giant, Obstacle, PYLONS, Pylon, TROUGH, byWheel } from './clearing';
+import { buildPole, heading, insulatorOf } from './poles';
 import { LeafCloud } from './leaf-cloud';
 import { Terrain } from './terrain';
 
@@ -248,28 +249,21 @@ export class Sleeper {
   }
 }
 
+/** Côté du vieux câble rompu : celui qui regarde dehors. */
+const BROKEN = -1;
+
 /** Pylônes tombés et câbles : traces de ceux d'avant. */
 export function createRuins(terrain: Terrain): { mesh: THREE.Mesh; obstacles: Obstacle[] } {
   const b = new MeshBuilder();
   const obstacles: Obstacle[] = [];
-  const tops: [number, number, number][] = [];
-  PYLONS.forEach(({ x, z, turn, lean, h }) => {
-    const y = terrain.heightAt(x, z);
-    b.group({ at: [x, y - 0.3, z], rot: [lean * 0.4, turn, lean] }, () => {
-      b.cylinder(0.75, 0.95, 0.7, 8, '#8d8674', { at: [0, 0.3, 0] });
-      b.cylinder(0.2, 0.32, h, 6, IRON, { at: [0, h / 2 + 0.4, 0] });
-      b.box(2.4, 0.2, 0.24, RUST, { at: [0, h * 0.86, 0], rot: [0, 0, 0.08] });
-      b.box(1.5, 0.16, 0.2, IRON, { at: [0, h * 0.66, 0], rot: [0, 0, -0.06] });
-      for (const s of [-1, 1]) b.cylinder(0.13, 0.17, 0.34, 6, CREAM, { at: [s * 1.05, h * 0.86 + 0.26, 0] });
-      b.box(0.6, 0.75, 0.42, OCHRE, { at: [0, 1.55, 0.26] });
-    });
-    tops.push([x - Math.sin(lean) * h * 0.86, y + h * 0.86, z]);
-    obstacles.push({ x, z, r: 0.95 });
-  });
-  // Câble rompu : il pend du premier pylône et disparaît dans l'herbe.
-  const [cx, cy, cz] = tops[0];
-  const gx = cx - 5.4, gz = cz - 1.6;
-  b.tube([[cx - 1, cy + 0.2, cz], [cx - 2.4, cy - 2.3, cz - 0.5], [gx + 1, terrain.heightAt(gx + 1, gz) + 0.4, gz], [gx, terrain.heightAt(gx, gz) - 0.1, gz]], 0.05, DARK, 20, 4);
+  for (const p of PYLONS) {
+    buildPole(b, p, terrain.heightAt(p.x, p.z));
+    obstacles.push({ x: p.x, z: p.z, r: 0.95 });
+  }
+  // Câble rompu : il pend d'un isolateur du premier pylône et disparaît dans l'herbe.
+  const { x: cx, y: cy, z: cz } = insulatorOf(PYLONS[0], terrain.heightAt(PYLONS[0].x, PYLONS[0].z), BROKEN);
+  const gx = cx - 4.4, gz = cz - 1.6;
+  b.tube([[cx, cy, cz], [cx - 1.4, cy - 2.3, cz - 0.5], [gx + 1, terrain.heightAt(gx + 1, gz) + 0.4, gz], [gx, terrain.heightAt(gx, gz) - 0.1, gz]], 0.05, DARK, 20, 4);
 
   // La roue à eau a son propre modèle ; ici, seulement la place qu'elle prend.
   for (let d = -1; d < TROUGH; d += 0.5) obstacles.push({ ...byWheel(d), r: d < 1.6 ? 0.6 : 0.32 });
@@ -285,14 +279,18 @@ export class PowerLine {
   private spans: { id: string; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }[];
 
   constructor(terrain: Terrain, home: THREE.Vector3) {
-    const top = new Map(PYLONS.map(({ id, x, z, turn, lean, h }) => {
-      const arm = new THREE.Vector3(0, h * 0.86, 0).applyEuler(new THREE.Euler(lean * 0.4, turn, lean));
-      return [id, new THREE.Vector3(x + arm.x, terrain.heightAt(x, z) + arm.y + 0.1, z + arm.z)];
-    }));
-    this.spans = PYLONS.map(({ id, prev }) => {
-      const a = prev ? top.get(prev)! : home, b = top.get(id)!, middle = a.clone().lerp(b, 0.5);
-      middle.y -= 0.5 + a.distanceTo(b) * 0.045;
-      const curve = new THREE.QuadraticBezierCurve3(a, middle, b), geometry = new THREE.TubeGeometry(curve, 14, 0.035, 4);
+    const ground = (p: Pylon) => terrain.heightAt(p.x, p.z);
+    this.spans = PYLONS.map((p) => {
+      const { id } = p, from = PYLONS.find((q) => q.id === p.prev), wires = new MeshBuilder();
+      // Deux câbles côte à côte, chacun sur son isolateur. Chez le géant, ils sortent presque du même endroit.
+      const way = heading(p);
+      for (const side of [-1, 1]) {
+        const a = from ? insulatorOf(from, ground(from), side) : home.clone().add(new THREE.Vector3(Math.cos(way), 0, -Math.sin(way)).multiplyScalar(side * 0.16));
+        const b = insulatorOf(p, ground(p), side), middle = a.clone().lerp(b, 0.5);
+        middle.y -= 0.5 + a.distanceTo(b) * 0.045;
+        wires.add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, middle, b), 14, 0.028, 4), '#ffffff');
+      }
+      const geometry = wires.build();
       const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false }));
       mesh.visible = false;
       this.group.add(mesh);

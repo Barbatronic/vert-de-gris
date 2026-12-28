@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { atmosphere } from '../render/atmosphere';
 import { CLEARING, PYLONS, byWheel } from './clearing';
+import { lampOf } from './poles';
 import type { World } from './world';
 
 export type PlaceKind = 'pylone' | 'roue' | 'caisse' | 'tete';
@@ -15,7 +16,7 @@ export const PLACES: readonly Place[] = [
   { id: 'caisse-potager', kind: 'caisse', x: garden[0], z: garden[1], y: 0.9 },
   { id: 'caisse-etang', kind: 'caisse', x: pond[0], z: pond[1], y: 0.9 },
   { id: 'tete-ouest', kind: 'tete', x: CLEARING.farHead.x, z: CLEARING.farHead.z, y: 1.9 },
-  ...PYLONS.map(({ id, x, z, h, prev }) => ({ id, kind: 'pylone' as const, x, z, y: h * 0.86 + 0.4, prev })),
+  ...PYLONS.map(({ id, x, z, h, prev }) => ({ id, kind: 'pylone' as const, x, z, y: h + 0.4, prev })),
 ];
 
 /** On ne voit que ce qui a un sens : un pylône n'apparaît que lorsque le courant peut l'atteindre. La route se découvre pas à pas. */
@@ -40,7 +41,8 @@ export class Beacons {
   constructor(world: World) {
     const map = haloTexture(), ball = new THREE.IcosahedronGeometry(0.17, 0);
     this.views = PLACES.map((place) => {
-      const at = new THREE.Vector3(place.x, world.groundAt(place.x, place.z) + place.y, place.z);
+      const pole = PYLONS.find((p) => p.id === place.id);
+      const at = pole ? lampOf(pole, world.terrain.heightAt(pole.x, pole.z)) : new THREE.Vector3(place.x, world.groundAt(place.x, place.z) + place.y, place.z);
       const core = new THREE.Mesh(ball, new THREE.MeshBasicMaterial({ fog: false }));
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       core.position.copy(at);

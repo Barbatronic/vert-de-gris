@@ -40,6 +40,7 @@ Chaque envoi sur `main` lance les tests, construit le site et le met en ligne. �
 | Les arbres de l'herbier | `src/gameplay/trees.ts` |
 | Les recettes de l'atelier | `src/gameplay/crafting.ts` |
 | L'équilibre de la prairie (toutes les vitesses) | `src/gameplay/eco.ts`, table `RULES` |
+| Les poteaux, leurs lampes et où tiennent les câbles | `src/world/poles.ts` |
 | Les lieux endormis et leurs lumières | `src/world/beacons.ts` |
 | Les géants, les biomes, la route des pylônes, les mares | `src/world/clearing.ts` |
 | Les bêtes, ce qu'elles aiment et leurs textes | `src/gameplay/bestiary.ts` |
