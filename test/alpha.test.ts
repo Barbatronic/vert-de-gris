@@ -5,7 +5,7 @@ import { HAND, add, countOf, move } from '../src/gameplay/inventory';
 import { createRng } from '@shared/rng';
 import { Steady } from '../src/render/steady';
 import { GIANTS, PYLONS, homeland } from '../src/world/clearing';
-import { cellOf, checkSow, hedgeAt } from '../src/gameplay/eco';
+import { cellOf, DOWNWIND, checkSow, hedgeAt, inLee } from '../src/gameplay/eco';
 import { isMushroom } from '../src/gameplay/species';
 import { completeProgress, repairWheel, tick, openHoard, pickBerries, sow } from '../src/gameplay/progress';
 import { dryness, kindInHand, shakeFruit, pylonState, repairPylon, wake, wokenBy, gritty, needsWater, newProgress, parchedNear, soak, upgradeProgress } from '../src/gameplay/progress';
@@ -203,6 +203,21 @@ it('un buisson donne ses baies sans disparaître, et pas sur une butte', () => {
   p.bag[HAND] = { item: 'framboulon', count: 1 };
   expect(kindInHand(p)).toBe('framboulon');
   expect(sow(p, 0)).toBe(false);
+});
+
+it('derrière une tôle, la terre sèche moins vite ; devant, non', () => {
+  const wall = { x: 47, z: 43, size: 1.2 }, walls = [wall];
+  const left = (side: number) => {
+    const p = newProgress(), { eco } = p, k = cellOf(wall.x + DOWNWIND.x * 2.4 * side, wall.z + DOWNWIND.z * 2.4 * side);
+    eco.plants = [];
+    eco.bank = [];
+    eco.life[k] = 1;
+    for (let i = 0; i < 20; i++) stepEco(eco, 0.02, { ...p.rules, seeds: 0, wind: 0, arrive: 0 }, () => 1, { free: () => true, shore: () => false, walls });
+    return eco.life[k];
+  };
+  expect(inLee(walls, wall.x + DOWNWIND.x * 2, wall.z + DOWNWIND.z * 2)).toBe(true);
+  expect(inLee(walls, wall.x - DOWNWIND.x * 2, wall.z - DOWNWIND.z * 2)).toBe(false);
+  expect(left(1)).toBeGreaterThan(left(-1) + 0.05);
 });
 
 it('trois buissons serrés font une haie, et la terre derrière tient mieux', () => {

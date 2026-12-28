@@ -39,6 +39,7 @@ Chaque envoi sur `main` lance les tests, construit le site et le met en ligne. �
 | Les plantes (effets, textes) | `src/gameplay/species.ts`, formes dans `src/world/species-models.ts` |
 | Les arbres de l'herbier | `src/gameplay/trees.ts` |
 | Les recettes de l'atelier | `src/gameplay/crafting.ts` |
+| Ses gestes quand il bricole, et les copeaux | `src/actors/handwork.ts`, `src/gameplay/shavings.ts` |
 | L'équilibre de la prairie (toutes les vitesses) | `src/gameplay/eco.ts`, table `RULES` |
 | Les poteaux, leurs lampes et où tiennent les câbles | `src/world/poles.ts` |
 | Les lieux endormis et leurs lumières | `src/world/beacons.ts` |

@@ -226,7 +226,23 @@ export function thirstOf(eco: Eco, p: Plant): number {
 }
 
 /** Le monde répond : peut-on pousser là ? L'eau est-elle proche ? */
-export interface Site { free: (x: number, z: number, tree: boolean) => boolean; shore: (x: number, z: number) => boolean }
+export interface Site { free: (x: number, z: number, tree: boolean) => boolean; shore: (x: number, z: number) => boolean; /** Tôles dressées, qui coupent le vent. */ walls?: readonly Wall[] }
+export interface Wall { x: number; z: number; size: number }
+/** Sens où souffle le vent, celui qui couche les herbes. */
+export const DOWNWIND = { x: 0.8966, z: 0.443 };
+
+/** Est-on à l'abri d'une tôle ? Juste derrière elle, jusqu'à quelques mètres sous le vent (idée de Barbatronic). */
+export const inLee = (walls: readonly Wall[], x: number, z: number) => walls.some((w) => {
+  const dx = x - w.x, dz = z - w.z, along = dx * DOWNWIND.x + dz * DOWNWIND.z, across = Math.abs(dx * DOWNWIND.z - dz * DOWNWIND.x);
+  return along > -0.8 && along < 5 * w.size && across < 1.3 * w.size + 0.3;
+});
+const lees = new WeakMap<readonly Wall[], number[]>();
+/** Les cases abritées : les tôles ne bougent pas, on ne les cherche qu'une fois. */
+function leeCells(walls: readonly Wall[]): number[] {
+  let cells = lees.get(walls);
+  if (!cells) lees.set(walls, (cells = Array.from({ length: SIZE * SIZE }, (_, k) => k).filter((k) => inLee(walls, ((k % SIZE) + 0.5) * CELL - HALF, (Math.floor(k / SIZE) + 0.5) * CELL - HALF))));
+  return cells;
+}
 export const OPEN_SITE: Site = { free: (x, z) => Math.hypot(x, z) < 90, shore: (x, z) => Math.abs(Math.hypot(x - 13, z + 4) - 7.5) < 2 };
 
 export const cellOf = (x: number, z: number) => {
@@ -341,6 +357,7 @@ export function stepEco(eco: Eco, days: number, rules: Rules, rng: () => number,
   crowdHere.fill(0);
   shaded.fill(0);
   hedged.fill(0);
+  if (site.walls) for (const k of leeCells(site.walls)) hedged[k] = HEDGE;
   // Un champ en fleur, serré, attire deux fois mieux qu'un pied isolé.
   let nectar = around.beds * 2, roost = 0, trees = 0;
   const nourish = (x: number, z: number, radius: number, force: number, tree: boolean) => {

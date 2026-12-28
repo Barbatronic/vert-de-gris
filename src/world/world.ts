@@ -10,7 +10,7 @@ import { NearObstacles } from './near-obstacles';
 import { Flora, LifeMap } from './flora';
 import { createRocks } from './plants';
 import { PowerLine, Sleeper, createRuins } from './relics';
-import { Scenery, Snag } from './scenery';
+import { Relic, Scenery, Snag } from './scenery';
 import { createSky } from './sky';
 import { Threads } from './threads';
 import { WaterWheel } from './wheel';
@@ -57,6 +57,7 @@ export class World {
     this.flora = new Flora(this.terrain, quality.leaves);
     const ruins = createRuins(this.terrain);
     this.scenery = new Scenery(this.terrain);
+    this.site.walls = this.scenery.walls;
     this.threads = new Threads(this.terrain);
     this.wheel = new WaterWheel(this.terrain);
     this.group.add(this.scenery.group, this.threads.mesh, this.wheel.group);
@@ -70,6 +71,11 @@ export class World {
   /** Troncs cassés de la forêt : la chouette s'y pose. */
   get snags(): readonly Snag[] {
     return this.scenery.snags;
+  }
+
+  /** Vestiges dont la malle a quelque chose à dire. */
+  get relics(): readonly Relic[] {
+    return this.scenery.relics;
   }
 
   /** Ce qui bouge dans le décor. */

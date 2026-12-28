@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { clamp } from '@shared/math';
 import { Input } from '@shared/input';
 import { Point } from '@shared/path-grid';
 import { Companion } from '../actors/companion';
 import { Player } from '../actors/player';
 import { World } from '../world/world';
+import type { Relic } from '../world/scenery';
 import { ITEMS } from './inventory';
 import type { Pointer } from '../cursors';
 import type { Soil } from './eco';
@@ -13,6 +15,8 @@ import { Gameplay, REACH, Target } from './gameplay';
 /** Distance à l'écran, en fraction de la hauteur, pour attraper un objet à la souris. */
 const GRAB = 0.055, GRAB_COMPANION = 0.05;
 const RUN_FROM = 7;
+/** Secondes à rester sur un vestige avant que la malle en parle. */
+const LINGER = 1.4;
 const REFUSED: Record<Exclude<Soil, 'ok'>, string> = {
   souche: "Au pied d'un arbre seulement",
   sec: 'Terre trop sèche : plus près du vert',
@@ -51,6 +55,11 @@ export class MousePlay {
   private ray = new THREE.Raycaster();
   private probe = new THREE.Vector3();
 
+  /** Vestige sous le curseur, et depuis combien de temps. */
+  private relic: Relic | null = null;
+  private lingered = 0;
+  private told = false;
+
   constructor(private world: World, private player: Player, private companion: Companion, private gameplay: Gameplay, private camera: THREE.PerspectiveCamera) {}
 
   /** Objet vers lequel il marche. */
@@ -88,6 +97,7 @@ export class MousePlay {
     this.hover = pointer.over && !pointer.turning ? (seated ? this.page(pointer.x, pointer.y) : this.find(pointer.x, pointer.y)) : null;
 
     this.reach = input.usingTouch ? 1.45 : 1;
+    this.linger(dt, pointer.over && !pointer.turning && !this.hover && !input.usingTouch ? this.relicAt(pointer.x, pointer.y) : null);
     // Au doigt, le pointeur a déjà quitté la scène quand l'appui est lu.
     if (input.take('click')) {
       this.hover = seated ? this.page(pointer.x, pointer.y) : this.find(pointer.x, pointer.y);
@@ -109,6 +119,35 @@ export class MousePlay {
     this.gameplay.byMouse = input.usingMouse;
     this.survey(pointer.x, pointer.y);
     this.follow(dt);
+  }
+
+  /** Le curseur reste un moment sur un vestige : la malle raconte (idée de Barbatronic). Une phrase à chaque fois qu'on y revient. */
+  private linger(dt: number, relic: Relic | null) {
+    if (relic !== this.relic) {
+      this.lingered = 0;
+      this.told = false;
+    }
+    this.relic = relic;
+    if (!relic || this.told || (this.lingered += dt) < LINGER) return;
+    this.told = this.gameplay.recall(relic.topic);
+  }
+
+  /** Le vestige le plus proche sous le curseur, là où on le voit encore bien. */
+  private relicAt(x: number, y: number): Relic | null {
+    const { position, aspect, fov } = this.camera, tall = 2 * Math.tan((fov * Math.PI) / 360);
+    let best: Relic | null = null, near = 30;
+    for (const r of this.world.relics) {
+      const far = Math.hypot(r.x - position.x, r.z - position.z);
+      if (far >= near) continue;
+      const foot = this.probe.set(r.x, r.y, r.z).project(this.camera);
+      if (foot.z > 1) continue;
+      const fx = (foot.x * 0.5 + 0.5) * aspect, fy = 0.5 - foot.y * 0.5, top = this.probe.set(r.x, r.y + r.h, r.z).project(this.camera);
+      const dx = (top.x * 0.5 + 0.5) * aspect - fx, dy = 0.5 - top.y * 0.5 - fy, k = clamp(((x * aspect - fx) * dx + (y - fy) * dy) / (dx * dx + dy * dy));
+      if (Math.hypot(x * aspect - fx - dx * k, y - fy - dy * k) > r.r / far / tall) continue;
+      best = r;
+      near = far;
+    }
+    return best;
   }
 
   /** Sa page, sur ses genoux : on y prend le crayon. */

@@ -333,7 +333,6 @@ export class Audio {
     if (this.enabled && this.tune > 0) this.music?.begin();
   }
 
-  /** Bois taillé et noué. */
   /** Articulation qui manque d'huile. */
   creak(strength: number) {
     const low = 230 + Math.random() * 160;
@@ -354,6 +353,29 @@ export class Audio {
     this.step(0.35);
   }
 
+  /** Lame qui lève une lanière d'écorce : un raclement qui monte, et le petit clac de la fin. */
+  whittle() {
+    const length = 0.2 + Math.random() * 0.08;
+    this.brush(0, length, 'bandpass', 900 + Math.random() * 300, 0.2, 3);
+    this.brush(0.03, length * 0.8, 'highpass', 3600, 0.045, 1.3);
+    this.note(520 + Math.random() * 160, length, 0.03, 0.022, 0.7, 'triangle');
+  }
+
+  /** Coup de maillet franc : le bois sonne, et chaque pièce a sa note. */
+  knock() {
+    const low = 165 + Math.random() * 70;
+    this.note(low, 0, 0.06, 0.11, 0.62, 'triangle');
+    this.note(low * 3.1, 0, 0.025, 0.035, 0.8, 'sine');
+    this.brush(0, 0.04, 'bandpass', 1300, 0.16, 0.5);
+  }
+
+  /** Filasse qu'on serre : ça frotte, puis ça grince un peu. */
+  cinch() {
+    this.brush(0, 0.3, 'bandpass', 700 + Math.random() * 200, 0.13, 1.9);
+    for (let i = 0; i < 4; i++) this.note(300 + i * 28 + Math.random() * 20, 0.1 + i * 0.05, 0.02, 0.012, 1.1, 'sawtooth');
+  }
+
+  /** Bois taillé et noué. */
   craft() {
     for (let i = 0; i < 5; i++) setTimeout(() => {
       this.note(190 + Math.random() * 90, 0, 0.05, 0.07, 0.6, 'triangle');

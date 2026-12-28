@@ -212,8 +212,8 @@ Seules les plantes visibles sont dessinées, les arbres lointains sont allégés
 Idée de Barbatronic : des lieux très marqués. Chacun a son relief, son herbe, sa lumière (`climate.ts`), son décor (`scenery.ts`) et sa règle (`NATURE` dans `eco.ts`).
 
 - **La maison** : la clairière, douce, sans excès.
-- **Le sud** : une plaine de blés hauts, dorée et chaude. Pas de bottes de paille : depuis le temps, elles auraient pourri (remarque de Barbatronic). Il en reste les cercles de fer, vides, sur une bosse de terre, du blé redevenu sauvage, et deux carcasses de la presse qui les roulait. Tout y pousse plus vite.
-- **L'ouest** : une lande rase, pâle, tachée de bruyère, avec des tôles dressées et des éoliennes qui tournent pour personne. Le vent sème plus loin, et le vent sec y grippe plus vite : les haies y servent vraiment.
+- **Le sud** : une plaine de blés hauts, dorée et chaude. Pas de bottes de paille : depuis le temps, elles auraient pourri (remarque de Barbatronic). Il en reste les cercles de fer, vides, sur une bosse de terre, du blé redevenu sauvage, et deux carcasses de la presse qui les roulait. Entre les blés, des rangées de vieux panneaux solaires, fendus : certains suivent encore le soleil (idée de Barbatronic). Tout y pousse plus vite.
+- **L'ouest** : une lande rase, pâle, tachée de bruyère, avec des tôles dressées et des éoliennes qui tournent pour personne, face au vent (remarque de Barbatronic). Le vent sème plus loin, et le vent sec y grippe plus vite : les haies y servent vraiment. Les tôles coupent le vent : juste derrière, la terre sèche moins vite et on ne grippe presque plus (`inLee` dans `eco.ts`).
 - **L'est** : la forêt. Grands fûts morts serrés, souches, troncs couchés, brume basse. La terre y sèche lentement.
 
 ## La forêt : champignons et animaux
@@ -247,6 +247,18 @@ L'hôte seul fait vivre la clairière (`src/duo/stroll.ts`). Il envoie quinze fo
 Les deux navigateurs se parlent directement (PeerJS, chargé seulement quand on invite ou qu'on rejoint). Un service gratuit extérieur sert à se trouver. Le code marche tant que le jeu de l'hôte reste ouvert, pour un seul invité à la fois.
 
 Pour la suite, décidé par Barbatronic : une seule malle pour les deux. Quand l'invité pourra cueillir, il ne pourra ni détruire un arbre, ni prendre la dernière fleur d'une espèce.
+
+## Ce que la malle se rappelle
+
+Idée de Barbatronic : si le curseur reste un moment sur une tôle, une éolienne ou un panneau solaire, la malle en raconte un bout. Une phrase à chaque fois qu'on y revient, dans l'ordre, puis au hasard. Textes : `tole`, `eolienne` et `panneau` dans `field-notes.ts`.
+
+## À décider : un but pour les éoliennes et les panneaux
+
+Barbatronic y réfléchit. Gardé : d'autres petits robots à rénover ou à relancer autour des géants, comme l'arroseur. Ouvert : à quoi servent les éoliennes, pourquoi elles ont été cassées (il s'est passé quelque chose), et comment on les restaure. Pas avec des câbles et des fusibles : ce serait refaire les poteaux. L'idée qu'elles nourrissent les géants plaît, mais il faut trouver ce que ça apporte.
+
+## Bricoler, ça se voit
+
+Demandé par Barbatronic : quand il bricole, il regarde ce qu'il fait. Il taille l'écorce au couteau, tape au maillet, puis noue la filasse. À chaque geste, son bruit, et ce qui s'envole : lanières d'écorce, éclats de bois, brins de filasse, qui restent un moment par terre.
 
 ## Statistiques
 

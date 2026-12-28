@@ -5,6 +5,7 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { World } from '../world/world';
 import { COLORS, Drape, Outfit, Robe } from './robe';
+import { Hands, Handwork, handsAt } from './handwork';
 import { Fidget, RISING, Support, peerAt, raise, stretchAt } from './postures';
 import { Track } from './track';
 
@@ -147,6 +148,10 @@ export class Player {
   /** Objet en cours de fabrication, posé sur ses genoux. */
   private piece: THREE.Mesh | null = null;
   private busyHands = 0;
+  /** Le geste en cours, et les mains qui le suivent. */
+  private handwork: Handwork | null = null;
+  private hands: Hands = { work: new THREE.Vector3(-0.17, 0.68, 0.32), hold: new THREE.Vector3(0.13, 0.52, 0.46), aim: new THREE.Vector3(0, 0.66, 0.5) };
+  private tools = { taille: new THREE.Group(), frappe: new THREE.Group(), noue: new THREE.Group() };
   /** Freine la marche : loupe en main, ou vapeur. */
   hindrance = 0;
   /** Rouille, de 0 à 1 : des raideurs, jamais un blocage. */
@@ -225,6 +230,21 @@ export class Player {
       .cylinder(0.016, 0.004, 0.06, 5, '#2b2622', { at: [0, 0, 0.03], rot: [-Math.PI / 2, 0, 0] }), this.brush);
     this.group.add(this.brush);
 
+    // Ses outils de bricolage : ils partent de la main, vers +z. La corde est longue de 1, tendue ensuite d'une main à l'autre.
+    mesh(new MeshBuilder()
+      .cylinder(0.017, 0.02, 0.13, 6, '#8a5a34', { at: [0, 0, 0.01], rot: [Math.PI / 2, 0, 0] })
+      .box(0.008, 0.042, 0.15, '#aeb4b2', { at: [0, 0, 0.145] })
+      .box(0.03, 0.05, 0.014, '#b0703c', { at: [0, 0, 0.075] }), this.tools.taille);
+    mesh(new MeshBuilder()
+      .cylinder(0.014, 0.017, 0.28, 6, '#8a5a34', { at: [0, 0, 0.08], rot: [Math.PI / 2, 0, 0] })
+      .cylinder(0.046, 0.046, 0.14, 8, '#b98d58', { at: [0, 0, 0.21] })
+      .cylinder(0.05, 0.05, 0.02, 8, '#6b6964', { at: [0, -0.045, 0.21] })
+      .cylinder(0.05, 0.05, 0.02, 8, '#6b6964', { at: [0, 0.045, 0.21] }), this.tools.frappe);
+    mesh(new MeshBuilder().cylinder(0.011, 0.011, 1, 5, '#cbb06a', { at: [0, 0, 0.5], rot: [Math.PI / 2, 0, 0] }), this.tools.noue);
+    for (const tool of Object.values(this.tools)) {
+      tool.visible = false;
+      this.group.add(tool);
+    }
   }
 
   get position() {
@@ -280,9 +300,10 @@ export class Player {
     return this.page.getWorldPosition(out);
   }
 
-  startWork(piece: THREE.Mesh | null) {
+  startWork(piece: THREE.Mesh | null, handwork: Handwork | null = null) {
     this.piece?.removeFromParent();
     this.piece = piece;
+    if (handwork) this.handwork = handwork;
     if (!piece) return;
     piece.scale.setScalar(1.25);
     this.group.add(piece);
@@ -297,7 +318,7 @@ export class Player {
   }
 
   workAt() {
-    return this.group.localToWorld(new THREE.Vector3(0, 0.55, 0.42));
+    return this.group.localToWorld(new THREE.Vector3(-0.01, 0.62, 0.5));
   }
 
   handPosition() {
@@ -593,11 +614,16 @@ export class Player {
     drape.fwd = act * 0.17 + kneel * 0.11 + Math.max(0, -this.squash) * 0.2;
 
     this.torso.position.set(0, drape.neck, drape.fwd);
-    this.torso.rotation.set(act * 0.55 + kneel * 0.34 + seat * 0.06 - this.squash * 0.8 + breath * 0.012, 0, 0, 'YXZ');
+    this.torso.rotation.set(act * 0.55 + kneel * 0.34 + seat * 0.06 + this.busyHands * 0.12 - this.squash * 0.8 + breath * 0.012, 0, 0, 'YXZ');
     // La tête reste stable ; au repos elle observe les alentours.
     const gaze = (Math.sin(time * 0.37) * 0.4 + Math.sin(time * 0.83) * 0.18) * (1 - this.gait) * (1 - act) * (1 - kneel);
     this.nod = damp(this.nod, this.sitting ? this.glance : 0, 3.2, dt);
     this.head.rotation.set(-this.lean * 0.7 - act * 0.15 + kneel * (0.08 + Math.sin(time * 0.9) * 0.14) + seat * Math.max(-0.3, Math.sin(time * 0.5) * 0.35 - 0.05) + this.squash * 0.8 + (pose.nod - pose.lean * 0.7) * lounge + drowse * 0.42 - stretch * 0.16, turn * 0.3 + (gaze + this.nod) * (rising === null ? 1 - drowse : 0) + peer, this.bank * 0.4 + pose.tilt * 0.7 * lounge, 'YXZ');
+    if (this.busyHands > 0.01) {
+      // Il ne quitte pas son ouvrage des yeux, et suit un peu la main qui travaille.
+      const { rotation } = this.head, { work } = this.hands;
+      rotation.set(lerp(rotation.x, 0.5 - (work.y - 0.68) * 0.5, this.busyHands), lerp(rotation.y, work.x * 0.45, this.busyHands), lerp(rotation.z, Math.sin(time * 0.6) * 0.07, this.busyHands), 'YXZ');
+    }
 
     this.arms.forEach(({ shoulder, elbow, side }, i) => {
       // Bras tendu sur le siège : la manche s'allonge un rien.
@@ -639,7 +665,7 @@ export class Player {
     }
 
     this.notebook.scale.setScalar(Math.max(0.001, draws / SCALE));
-    this.poseSeated(time, seat);
+    this.poseSeated(dt, time, seat);
     this.poseSpyglass();
     this.notebook.visible = draws > 0.05 || this.easel > 0.05;
     if (this.held) this.held.visible = ((draws < 0.05 || this.heldItem === 'loupe') && seat < 0.05) || (this.heldItem === 'longuevue' && this.aim > 0.15);
@@ -659,7 +685,7 @@ export class Player {
   }
 
   /** Assis : mains posées, selon la pose du moment ; quand il peint, carnet dressé devant lui, une main le tient, l'autre court. */
-  private poseSeated(time: number, seat: number) {
+  private poseSeated(dt: number, time: number, seat: number) {
     const out = this.easel, resting = seat > 0.05 && !this.drawing;
     const parent = resting ? this.group : this.arms[0].elbow;
     if (this.notebook.parent !== parent) {
@@ -683,21 +709,42 @@ export class Player {
     this.notebook.localToWorld(tip);
     // Main au repos, ou au travail.
     const rest = (i: 0 | 1) => this.group.localToWorld(raise(this.fidget.now.hands[i].clone(), i, this.stretch));
-    // Bricolage : une main tient l'ouvrage et le tourne, l'autre tape dessus par petites séries.
-    const { busyHands } = this, knock = Math.max(0, Math.sin(time * 1.1)) * Math.abs(Math.sin(time * 7));
-    if (this.piece) {
-      this.piece.position.set(0, 0.56 + Math.sin(time * 0.8) * 0.012, 0.48);
-      this.piece.rotation.set(0.25, 0.5 + Math.sin(time * 0.55) * 0.6, 0.1);
+    // Bricolage : une main tient l'ouvrage, l'autre taille, tape ou noue.
+    const { busyHands, handwork, hands } = this;
+    if (handwork) {
+      const to = handsAt(handwork.task, handwork.beat, NEXT), k = 1 - Math.exp(-24 * dt);
+      for (const key of ['work', 'hold', 'aim'] as const) hands[key].lerp(to[key], k);
     }
-    const strike = this.group.localToWorld(new THREE.Vector3(-0.12, 0.66 + knock * 0.12, 0.45));
-    const grasp = this.group.localToWorld(new THREE.Vector3(0.13, 0.52, 0.46));
+    if (this.piece && handwork) {
+      // L'ouvrage tressaute sous le maillet, et se présente autrement à chaque série.
+      const jolt = handwork.task === 'frappe' ? Math.max(0, 1 - Math.abs(handwork.beat - 0.56) * 9) * 0.02 : 0;
+      this.piece.position.set(0, 0.54 - jolt, 0.48);
+      this.piece.rotation.set(0.25, dampAngle(this.piece.rotation.y, 0.5 + Math.sin(handwork.round * 2.4) * 0.8, 5, dt), 0.1);
+    }
+    const strike = this.group.localToWorld(hands.work.clone()), grasp = this.group.localToWorld(hands.hold.clone());
     this.reach(this.arms[0], rest(0).lerp(this.notebook.localToWorld(hand), out).lerp(strike, busyHands), seat);
     this.reach(this.arms[1], rest(1).lerp(this.notebook.localToWorld(new THREE.Vector3(0.18, -0.02, -0.1)), out).lerp(grasp, busyHands), seat);
+    this.poseTools();
     if (!working) return;
     this.arms[0].elbow.updateWorldMatrix(true, false);
     const grip = this.arms[0].elbow.localToWorld(new THREE.Vector3(0, -0.27, 0.03));
     this.brush.position.copy(this.group.worldToLocal(tip.clone()));
     this.brush.lookAt(grip);
+  }
+
+  /** L'outil du moment, dans la main qui travaille. */
+  private poseTools() {
+    const { handwork, tools, hands } = this, using = this.piece && this.busyHands > 0.5 ? handwork?.task : null;
+    for (const key of ['taille', 'frappe', 'noue'] as const) tools[key].visible = key === using;
+    if (!using) return;
+    const tool = tools[using], palm = ({ elbow }: Arm) => {
+      elbow.updateWorldMatrix(true, false);
+      return elbow.localToWorld(new THREE.Vector3(0, -0.27, 0.02));
+    };
+    const from = palm(this.arms[0]), to = using === 'noue' ? palm(this.arms[1]) : this.group.localToWorld(hands.aim.clone());
+    if (using === 'noue') tool.scale.z = from.distanceTo(to);
+    tool.position.copy(this.group.worldToLocal(from.clone()));
+    tool.lookAt(to);
   }
 
   /** Amène une main vers un point du monde, coude vers le bas. */
@@ -712,3 +759,4 @@ export class Player {
 }
 
 const HEAD = new THREE.Matrix4();
+const NEXT: Hands = { work: new THREE.Vector3(), hold: new THREE.Vector3(), aim: new THREE.Vector3() };

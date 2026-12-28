@@ -23,7 +23,9 @@ import { World } from '../world/world';
 import { WALK_RADIUS } from '../world/terrain';
 import { Zone, ZoneView } from '../world/zone';
 import type { Pointer } from '../cursors';
-import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, enrich, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, canGrow, thirstOf, hedgeAt, HABITS } from './eco';
+import { Site, Soil, Plant as Wild, checkSow, roomAround, balanceOf, census, branchesLeft, breakBranch, falls, enrich, uproot, isTreeKind, lifeAt, ripe, sowAt, stepEco, canGrow, thirstOf, hedgeAt, inLee, HABITS } from './eco';
+import { Handwork, Task } from '../actors/handwork';
+import { Shavings } from './shavings';
 import { Recipe, craft, hasRoom, rushOf } from './crafting';
 import { ForestLife, Wood } from './forest-life';
 import { Birds, Creature, Flower, Hedgehog, Home, Insects, Perch, Threat } from './fauna';
@@ -137,6 +139,7 @@ const PLANT_AURAS = 26;
 export class Gameplay {
   readonly group = new THREE.Group();
   readonly puffs = new Puffs();
+  private shavings = new Shavings((x, z) => this.world.groundAt(x, z));
   /** Ce que la touche d'action ferait maintenant. */
   target: Target | null = null;
   /** La malle est ouverte : le personnage s'arrête, la souris range. */
@@ -162,7 +165,7 @@ export class Gameplay {
   private nextCreak = 0;
   private drip = 0;
   private stiff = 0;
-  private work: { recipe: Recipe; done: number; beat: number } | null = null;
+  private work: { recipe: Recipe; done: number; hands: Handwork } | null = null;
   /** Page ouverte du carnet, ou null. */
   notebook: NotebookView | null = null;
   /** Conversation en cours. */
@@ -273,7 +276,7 @@ export class Gameplay {
   private splash = new THREE.Vector3();
 
   constructor(private world: World, private player: Player, private companion: Companion, private audio: Audio, readonly progress: Progress, pixel: number) {
-    this.group.add(this.puffs.mesh);
+    this.group.add(this.puffs.mesh, this.shavings.mesh);
 
     const palm = world.sleeper.palm;
     const spots: [string, Part, THREE.Vector3, number][] = [
@@ -290,6 +293,7 @@ export class Gameplay {
       this.group.add(mesh);
     }
 
+    this.site.walls = world.site.walls;
     this.birds = new Birds((x, z) => world.groundAt(x, z));
     this.hedgehog = new Hedgehog((x, z) => world.groundAt(x, z));
     this.pondLife = new PondLife((x, z) => world.groundAt(x, z));
@@ -1020,6 +1024,13 @@ export class Gameplay {
     this.quiet = this.speechLeft + 5;
   }
 
+  /** Le curseur s'attarde sur un vestige : la malle s'en souvient. Faux si elle est occupée à dire autre chose. */
+  recall(topic: Topic): boolean {
+    if (this.speech || this.cutOff || this.progress.asleep) return false;
+    this.murmur(topic);
+    return true;
+  }
+
   /** Une phrase même assis, quand l'instant s'y prête. */
   private murmur(topic: Topic) {
     if (this.speech || this.visiting) return;
@@ -1647,7 +1658,7 @@ export class Gameplay {
       if (edge > 0.3) this.advise('bord');
     }
     // Derrière une haie, le vent sec ne passe presque plus.
-    const force = Math.max(edge, dry * (1 - 0.9 * hedgeAt(progress.eco, p.x, p.z)) * (1 - atmosphere.uRain.value * 0.5));
+    const force = Math.max(edge, dry * (1 - 0.9 * (inLee(this.world.site.walls ?? [], p.x, p.z) ? 1 : hedgeAt(progress.eco, p.x, p.z))) * (1 - atmosphere.uRain.value * 0.5));
     uDust.value = damp(uDust.value, force, 1.6, dt);
     if (this.pace > 1) progress.grit = 0;
     else gritty(progress, dt, force, homeland(p.x, p.z) === 'ouest' ? 1.7 : 1);
@@ -1999,8 +2010,9 @@ export class Gameplay {
     if (this.seated === 'debout') this.sit(this.player.heading);
     if (this.seated !== 'regarde') return false;
     this.bagOpen = false;
-    this.work = { recipe, done: 0, beat: 0.8 };
-    this.player.startWork(createItem(recipe.makes));
+    const { fibre = 0, branche = 0 } = recipe.needs, hands = new Handwork(fibre / (fibre + branche), recipe.seconds);
+    this.work = { recipe, done: 0, hands };
+    this.player.startWork(createItem(recipe.makes), hands);
     return true;
   }
 
@@ -2017,11 +2029,7 @@ export class Gameplay {
     this.companion.open(0.25);
     work.done += dt / work.recipe.seconds;
     player.showWork(work.done);
-    if ((work.beat -= dt) <= 0) {
-      work.beat = 0.45 + Math.random() * 0.9;
-      this.audio.tap();
-      this.puffs.emit(player.workAt(), '#c9a878', 2, { size: 0.028, spread: 0.7, up: 0.7, gravity: 3 });
-    }
+    if (work.hands.update(dt, work.done)) this.chip(work.hands.task);
     if (work.done < 1) return;
     this.work = null;
     if (craft(this.progress.bag, work.recipe, this.supplies)) {
@@ -2029,6 +2037,22 @@ export class Gameplay {
       this.fly(createItem(work.recipe.makes), player.workAt(), () => this.companion.swallow());
     }
     player.startWork(null);
+  }
+
+  /** L'outil vient de mordre : un bruit, et ce qui s'envole. */
+  private chip(task: Task) {
+    const { player, audio, shavings } = this, at = player.workAt();
+    if (task === 'taille') {
+      audio.whittle();
+      shavings.emit(at, player.heading, 'ecorce', 4 + Math.floor(Math.random() * 3));
+    } else if (task === 'frappe') {
+      audio.knock();
+      shavings.emit(at, player.heading, 'eclat', 5);
+      this.puffs.emit(at, '#d9bd90', 4, { size: 0.03, spread: 0.6, up: 0.5, gravity: 1.5, life: 0.7 });
+    } else {
+      audio.cinch();
+      shavings.emit(at, player.heading, 'filasse', 5);
+    }
   }
 
   /** Mangeoire ou gîte tenu en main. */
@@ -2554,6 +2578,7 @@ export class Gameplay {
     companion.alarm = this.dry;
     this.patter(dt);
     this.puffs.update(dt);
+    this.shavings.update(dt);
   }
 
   update(dt: number, time: number, hour: number) {
@@ -2640,6 +2665,7 @@ export class Gameplay {
     this.zone.update(dt, this.reading || this.player.sitting ? null : this.zoneView, this.pressure);
     this.designate(dt);
     this.puffs.update(dt);
+    this.shavings.update(dt);
   }
 
   /** Tout ce qui réagit à la touche d'action a ses particules ; elles s'avivent à portée. */
