@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PYLONS } from '../src/world/clearing';
-import { insulatorOf, lampOf } from '../src/world/poles';
+import { Vector3 } from 'three';
+import { GIANTS, PYLONS } from '../src/world/clearing';
+import { insulatorOf, lampOf, shoulderOf } from '../src/world/poles';
 
 describe('poteaux', () => {
   it('le câble tient d\'un côté, la lampe pend de l\'autre', () => {
@@ -21,6 +22,16 @@ describe('poteaux', () => {
         const mast = insulatorOf(q, 0).lerp(lampOf(q, 0), 0.5);
         expect(Math.abs((mast.x - a.x) * dz - (mast.z - a.z) * dx) / long, `${from.id} vers ${p.id}`).toBeGreaterThan(0.4);
       }
+    }
+  });
+
+  it('le dernier fil va jusqu\'au géant, sur l\'épaule tournée vers le poteau', () => {
+    for (const g of GIANTS.slice(1)) {
+      const p = PYLONS.find((q) => q.id === g.pylon)!, side = shoulderOf(g);
+      const at = (s: number) => new Vector3(g.x + Math.cos(g.turn) * 2.55 * s, 0, g.z - Math.sin(g.turn) * 2.55 * s);
+      expect(at(side).distanceTo(new Vector3(p.x, 0, p.z)), g.id).toBeLessThan(at(-side).distanceTo(new Vector3(p.x, 0, p.z)));
+      const a = insulatorOf(p, 0), dx = at(side).x - a.x, dz = at(side).z - a.z, mast = insulatorOf(p, 0).lerp(lampOf(p, 0), 0.5);
+      expect(Math.abs((mast.x - a.x) * dz - (mast.z - a.z) * dx) / Math.hypot(dx, dz), g.id).toBeGreaterThan(0.4);
     }
   });
 });

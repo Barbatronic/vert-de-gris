@@ -4,7 +4,7 @@ import { MeshBuilder } from '@shared/mesh-builder';
 import { between, createRng } from '@shared/rng';
 import { atmosphere, styledMaterial } from '../render/atmosphere';
 import { GIANTS, Giant, Obstacle, PYLONS, Pylon, TROUGH, byWheel } from './clearing';
-import { buildPole, insulatorOf } from './poles';
+import { buildPole, insulatorOf, SOCKET, buildSocket, shoulderOf } from './poles';
 import { LeafCloud } from './leaf-cloud';
 import { Terrain } from './terrain';
 
@@ -14,6 +14,8 @@ const OCHRE = '#9c7a48', CREAM = '#b9aa84', IRON = '#4b4a48', DARK = '#2e2f32', 
 export class Sleeper {
   readonly group = new THREE.Group();
   readonly obstacles: Obstacle[];
+  /** Où le dernier fil s'accroche. */
+  readonly socket = new THREE.Vector3();
   /** Tout ce qui se laisse viser pour lui parler. */
   readonly body: THREE.Mesh[] = [];
   readonly face = new THREE.Vector3();
@@ -104,6 +106,9 @@ export class Sleeper {
     arms.ball(0.95, OCHRE, { at: [-2.6, 1.05, 0.2], scale: [0.85, 1, 1] });
     arms.tube([[-2.8, 0.9, 0.2], [-3.9, 0.3, 0.2], [-4.2, -1.4, 0.5]], 0.42, IRON, 8, 7);
     arms.cylinder(0.58, 0.72, 1.9, 8, OCHRE, { at: [-4.25, -2.0, 0.7], rot: [0.15, 0, 0.05] });
+    // Les géants lointains reçoivent le courant du dernier poteau : un isolateur sur l'épaule.
+    const plug: [number, number, number] = [shoulderOf(giant) * 2.55, 2.06, 0.2];
+    if (giant.pylon) arms.group({ at: plug }, () => buildSocket(arms));
     solid(arms, this.torso);
 
     const hands = new MeshBuilder();
@@ -202,6 +207,7 @@ export class Sleeper {
     this.group.position.set(x, terrain.heightAt(x, z) - 0.2, z);
     this.group.rotation.y = turn;
     this.group.updateMatrixWorld(true);
+    this.torso.localToWorld(this.socket.set(plug[0], plug[1] + SOCKET, plug[2]));
     this.head.getWorldPosition(this.face);
     this.obstacles = ([[0, 0, 2.3], [2.15, 0.7, 0.95, 1.36], [2.2, 2.0, 0.9, 1.06], [2.35, 3.3, 0.9, 1.06], [-2.15, 0.7, 0.95, 1.36], [-2.2, 2.0, 0.9, 1.06], [-2.35, 3.3, 0.9, 1.06], [3.5, 3.4, 0.7], [3.15, 5.2, 1.2, 0.6], [-4.3, 1.0, 1.15]] as [number, number, number, number?][])
       .map(([ox, oz, r, top]) => {
@@ -279,18 +285,26 @@ export class PowerLine {
   readonly group = new THREE.Group();
   private spans: { id: string; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }[];
 
-  constructor(terrain: Terrain, home: THREE.Vector3) {
+  constructor(terrain: Terrain, home: THREE.Vector3, giants: readonly Sleeper[]) {
     const ground = (p: Pylon) => terrain.heightAt(p.x, p.z);
-    this.spans = PYLONS.map((p) => {
-      const { id } = p, from = PYLONS.find((q) => q.id === p.prev);
-      const a = from ? insulatorOf(from, ground(from)) : home, b = insulatorOf(p, ground(p)), middle = a.clone().lerp(b, 0.5);
+    const stretch = (id: string, a: THREE.Vector3, b: THREE.Vector3) => {
+      const middle = a.clone().lerp(b, 0.5);
       middle.y -= 0.5 + a.distanceTo(b) * 0.045;
       const curve = new THREE.QuadraticBezierCurve3(a, middle, b), geometry = new THREE.TubeGeometry(curve, 14, 0.035, 4);
       const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: '#ffcf87', fog: false }));
       mesh.visible = false;
       this.group.add(mesh);
       return { id, mesh };
+    };
+    this.spans = PYLONS.map((p) => {
+      const from = PYLONS.find((q) => q.id === p.prev);
+      return stretch(p.id, from ? insulatorOf(from, ground(from)) : home, insulatorOf(p, ground(p)));
     });
+    // Au bout de la route, le fil finit sur l'épaule du géant qu'il réveille.
+    for (const { giant, socket } of giants) {
+      const last = PYLONS.find((p) => p.id === giant.pylon);
+      if (last) this.spans.push(stretch(last.id, insulatorOf(last, ground(last)), socket));
+    }
   }
 
   /** `levels` : lumière de chaque pylône. Le fil qui y mène luit d'autant. */

@@ -51,7 +51,7 @@ export class World {
     this.terrain = new Terrain(seed);
     this.giants = GIANTS.map((g) => new Sleeper(this.terrain, g));
     this.sleeper = this.speaker = this.giants[0];
-    this.power = new PowerLine(this.terrain, this.sleeper.group.localToWorld(new THREE.Vector3(1.1, 6.5, -1.3)));
+    this.power = new PowerLine(this.terrain, this.sleeper.group.localToWorld(new THREE.Vector3(1.1, 6.5, -1.3)), this.giants);
     this.motes = createMotes(quality.motes);
     const rocks = createRocks(this.terrain, seed);
     this.flora = new Flora(this.terrain, quality.leaves);

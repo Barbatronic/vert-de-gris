@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MeshBuilder } from '@shared/mesh-builder';
-import { CLEARING, PYLONS, Pylon } from './clearing';
+import { CLEARING, GIANTS, Giant, PYLONS, Pylon } from './clearing';
 
 const OCHRE = '#9c7a48', CREAM = '#b9aa84', IRON = '#4b4a48', DARK = '#2e2f32', RUST = '#74503a';
 /** Le câble tient d'un côté, la lampe pend de l'autre : toujours les mêmes, pour que la ligne ne traverse aucun poteau. */
@@ -18,7 +18,7 @@ const tilt = ({ lean, turn }: Pylon): Point => [lean * 0.4, turn, lean];
 const footAt = (p: Pylon, ground: number): Point => [p.x, ground - 0.3, p.z];
 /** De quel côté tourner les branches : en travers de la ligne, comme sur un vrai poteau. */
 export function heading(p: Pylon): number {
-  const from = PYLONS.find((q) => q.id === p.prev) ?? CLEARING.sleeper, to = PYLONS.find((q) => q.prev === p.id);
+  const from = PYLONS.find((q) => q.id === p.prev) ?? CLEARING.sleeper, to = PYLONS.find((q) => q.prev === p.id) ?? GIANTS.find((g) => g.pylon === p.id);
   const way = new THREE.Vector2(p.x - from.x, p.z - from.z).normalize();
   if (to) way.add(new THREE.Vector2(to.x - p.x, to.z - p.z).normalize());
   return Math.atan2(way.x, way.y);
@@ -42,6 +42,17 @@ export function buildPole(b: MeshBuilder, p: Pylon, ground: number) {
       lantern(b, h + 0.4);
     });
   });
+}
+
+/** De quelle épaule le géant prend le courant : celle qui regarde son dernier poteau. */
+export function shoulderOf({ x, z, turn, pylon }: Giant): 1 | -1 {
+  const p = PYLONS.find((q) => q.id === pylon);
+  return !p || (p.x - x) * Math.cos(turn) - (p.z - z) * Math.sin(turn) > 0 ? 1 : -1;
+}
+/** Un isolateur, pied à l'origine. Le fil se prend à `SOCKET`. */
+export const SOCKET = 0.5;
+export function buildSocket(b: MeshBuilder) {
+  b.box(0.6, 0.22, 0.6, RUST).cylinder(0.15, 0.2, 0.34, 6, CREAM, { at: [0, 0.27, 0] }).cylinder(0.09, 0.09, 0.1, 6, DARK, { at: [0, 0.49, 0] });
 }
 
 /** Le lampadaire : un bras en col de cygne, et une petite lanterne ouverte qui garde l'ampoule. `top` : haut du bois. */
