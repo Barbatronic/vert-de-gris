@@ -2866,17 +2866,21 @@ export class Gameplay {
         offer(c.key, c.position, () => {}, { ready: () => false, unknown, grab: 0.62, lift: 0.1, cursor: 'oeil', label: seen ? info.name : info.family === 'insecte' ? "S'approcher pour l'observer. Il faudrait une loupe" : "L'observer de loin. Il faudrait une longue-vue" });
       }
     }
-    // Les bêtes de la mare s'observent du bord, sans outil, en marchant doucement.
-    for (const c of this.pondLife.creatures) {
-      const seen = progress.bestiaire[c.kind] === 2;
-      offer(c.key, c.position, () => this.observeAnimal(c.kind, c, false), { handsFree: true, unknown: !seen, grab: 0.75, lift: 0.1, extra: c.kind === 'grenouille' ? 1.4 : 3.6, label: seen ? FAUNA[c.kind].name : "L'observer du bord, sans courir" });
-    }
     // Les plus craintives : à la longue-vue seulement (réglage de Barbatronic).
     const spy = (c: Creature, lift: number) => {
       const seen = progress.bestiaire[c.kind] === 2;
       if (tool === 'longuevue' && c.position.distanceTo(here) < 32) offer(c.key, c.position, () => this.observeAnimal(c.kind, c, true), { handsFree: true, far: true, ready: () => false, unknown: !seen, grab: 1.1, lift, label: 'Observer à la longue-vue' });
       else offer(c.key, c.position, () => {}, { ready: () => false, unknown: !seen, grab: 0.8, lift, cursor: 'oeil', label: seen ? FAUNA[c.kind].name : "L'observer de loin. Il faudrait une longue-vue" });
     };
+    // Les autres bêtes de la mare s'observent du bord, sans outil, en marchant doucement.
+    for (const c of this.pondLife.creatures) {
+      if (animalInfo(c.kind).tool === 'longuevue') {
+        spy(c, 0.1);
+        continue;
+      }
+      const seen = progress.bestiaire[c.kind] === 2;
+      offer(c.key, c.position, () => this.observeAnimal(c.kind, c, false), { handsFree: true, unknown: !seen, grab: 0.75, lift: 0.1, extra: 3.6, label: seen ? FAUNA[c.kind].name : "L'observer du bord, sans courir" });
+    }
     // Dans la forêt, le hiboulon et le rouenard se laissent approcher, avec de la patience.
     for (const c of this.forestLife.creatures) {
       if (animalInfo(c.kind).tool === 'longuevue') {

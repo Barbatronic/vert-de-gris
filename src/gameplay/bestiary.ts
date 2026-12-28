@@ -111,10 +111,10 @@ export const FAUNA = {
     role: "Il vit près des paratonniers. Il coince leurs écaillons dans l'écorce, et il tape.",
   },
   grenouille: {
-    family: 'bete', likes: [], female: true,
+    family: 'bete', tool: 'longuevue', likes: [], female: true,
     unknown: 'Une bête ?',
     glimpse: "Un plouf, puis des ronds dans l'eau. C'était assis au bord.",
-    want: "Il faudrait s'approcher de la mare tout doucement.",
+    want: "Elle saute dès que j'approche de la mare. Il faudrait la regarder de loin.",
     name: 'Grenrouille',
     portrait: "Une grenrouille. Verte dessus, avec des plaques orange sur les cuisses. Ce n'est pas de la rouille, ou alors elle vit très bien avec.",
     role: "Elle reste au bord de l'eau, et sa langue part toute seule. Elle mange les insectes qui passent. S'il n'en passe plus, elle s'en va.",

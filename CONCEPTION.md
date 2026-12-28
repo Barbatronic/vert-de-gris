@@ -193,7 +193,7 @@ L'ouest a ses plantes à lui, pour sa lande pâle et ventée (demande de Barbatr
 - La filaigrette : des houppes blanches, bonne lumière de lanterne. La nuit, les phalampes tournent autour.
 - L'arcousier : un buisson piquant, la haie de l'ouest contre le vent sec. Ses baies donnent un jus orange, et plaisent aux mésancles et au hérivis.
 
-L'équilibre a été réglé par Barbatronic dans un outil à part : la prairie reverdit environ trois fois moins vite, la terre laissée seule meurt un peu plus vite, chaque oiseau mange plus d'insectes, les fruits mûrissent en trois jours et les baies en deux, le vent et l'orage soufflent plus fort, la pluie rouille plus vite. L'écroureuil, le hérivis et le cervo ne se dessinent qu'à la longue-vue ; le hiboulon et le rouenard se laissent approcher de plus près.
+L'équilibre a été réglé par Barbatronic dans un outil à part : la prairie reverdit environ trois fois moins vite, la terre laissée seule meurt un peu plus vite, chaque oiseau mange plus d'insectes, les fruits mûrissent en trois jours et les baies en deux, le vent et l'orage soufflent plus fort, la pluie rouille plus vite. L'écroureuil, le hérivis, le cervo et la grenrouille ne se dessinent qu'à la longue-vue ; le hiboulon et le rouenard se laissent approcher de plus près.
 
 ## La route
 
