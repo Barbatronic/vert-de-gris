@@ -300,7 +300,7 @@ Une fois tout réuni (`north.ts`, `north-land.ts`, `cold.ts`) :
 - L'édelvis pousse à huit endroits au pied des montagnes, loin du chemin : aller la chercher, c'est risquer le froid. L'herbier n'en dit rien tant qu'on ne l'a pas dessinée. Elle revient en quelques jours.
 - Le dernier géant dort sous la neige. Son fil est noir.
 
-Ouvert : ce qui se passe quand on atteint le dernier géant (Barbatronic y réfléchit).
+La fin, idée de Barbatronic, encore en réflexion et pas codée : le dernier géant était responsable de ce biome. C'est beau, mais peu de choses y poussent. Il n'a jamais pu descendre dans la vallée voir les autres, et personne ne monte jamais, à cause du froid. On lui montre donc notre carnet rempli : toutes les plantes, tous les animaux, et un dessin de chaque biome qui prouve qu'il est sain. Satisfait, il nous apprend ce que nous sommes. Ouvert : ce qui vient ensuite.
 
 ## Bricoler, ça se voit
 
