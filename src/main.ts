@@ -4,7 +4,7 @@ import './style.css';
 import { Game } from './game';
 import { picturesOf } from './gameplay/intro';
 import { fromDataUrl } from '@shared/save';
-import { GameData, pictures, saves } from './settings';
+import { GameData, SLOT, forgetTrial, noteTrial, pictures, saves, trialNote } from './settings';
 import { journal } from './journal';
 import { paintKit } from './sketchbook';
 import { Ui } from './ui';
@@ -26,7 +26,8 @@ function gate(text: string, home: boolean) {
 async function start() {
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const params = new URLSearchParams(location.search);
-  const own = await saves.load();
+  const own = await saves.load(SLOT);
+  document.body.classList.toggle('trial', trialNote !== null);
   // Un ami nous a envoyé son lien : on ouvre sa clairière, la nôtre reste rangée.
   const code = params.get('visite');
   let visit: Visit | null = null;
@@ -50,7 +51,8 @@ async function start() {
     if (image) await pictures.put(page.id, image);
   }
   // En visite, on ne touche jamais aux dessins ni à la partie de ce navigateur.
-  if (!visit) await pictures.keepOnly(picturesOf(data.progress));
+  // En essai non plus : ceux de la vraie partie doivent rester.
+  if (!visit && trialNote === null) await pictures.keepOnly(picturesOf(data.progress));
   const game = new Game(canvas, data, !!visit);
   if (visit) {
     game.stroll = visit;
@@ -66,12 +68,23 @@ async function start() {
     restarting = true;
     if (visit) {
       // Seuls les réglages reviennent avec nous ; l'heure et le ciel étaient ceux de l'hôte.
-      const mine = await saves.load(), { sky, timeFlows } = mine.settings;
-      await saves.save({ ...mine, settings: { ...data.settings, sky, timeFlows } });
-    } else await saves.save(data);
+      const mine = await saves.load(SLOT), { sky, timeFlows } = mine.settings;
+      await saves.save({ ...mine, settings: { ...data.settings, sky, timeFlows } }, SLOT);
+    } else await saves.save(data, SLOT);
     location.reload();
   };
-  const ui = new Ui(game, (data) => void restart(data));
+  /** Ouvre une partie d'essai, ou revient à la vraie (`null`). Celle qu'on quitte est d'abord rangée à sa place. */
+  const tryOut = async (data: GameData | null, note = '') => {
+    await saves.save(game.snapshot(), SLOT);
+    if (data) {
+      await saves.save(data, 'essai');
+      if (!saves.persistent || !noteTrial(note)) return ui.say('Ce navigateur refuse de ranger ta partie à part : pas d\'essai ici.');
+    } else forgetTrial();
+    restarting = true;
+    location.reload();
+  };
+  const ui = new Ui(game, (data) => void restart(data), (data, note) => void tryOut(data, note));
+  stats.muted = trialNote !== null;
   stats.visit(!!visit);
 
   const wake = () => game.audio.start();
@@ -82,7 +95,7 @@ async function start() {
 
   const save = async () => {
     if (restarting || visit) return;
-    await saves.save(game.snapshot());
+    await saves.save(game.snapshot(), SLOT);
     if (!saves.persistent) ui.say('Ce navigateur bloque la sauvegarde : pense à copier ta partie.');
   };
   setInterval(save, 5000);

@@ -60,6 +60,23 @@ export const saves = new SaveStore<GameData>({
   }),
 });
 
+/** Une partie d'essai vit à part, le temps de cet onglet : la vraie n'est jamais touchée. */
+const TRIAL_KEY = 'regain/essai';
+const session = (use: (s: Storage) => string | null): string | null => {
+  try {
+    return use(sessionStorage);
+  } catch {
+    return null;
+  }
+};
+/** Les réglages de la partie d'essai en cours, ou null dans la vraie partie. */
+export const trialNote = session((s) => s.getItem(TRIAL_KEY));
+/** Faux si le navigateur refuse de retenir. */
+export const noteTrial = (note: string) => session((s) => (s.setItem(TRIAL_KEY, note), s.getItem(TRIAL_KEY))) === note;
+export const forgetTrial = () => session((s) => (s.removeItem(TRIAL_KEY), null));
+/** Où s'enregistre la partie ouverte dans cet onglet. */
+export const SLOT = trialNote === null ? 'auto' : 'essai';
+
 /** Donne la partie en fichier, dessins compris. */
 export async function download(data: GameData, images: string[]) {
   const link = document.createElement('a');

@@ -306,6 +306,17 @@ La fin, idée de Barbatronic, encore en réflexion et pas codée : le dernier g�
 
 Demandé par Barbatronic : quand il bricole, il regarde ce qu'il fait. Il taille l'écorce au couteau, tape au maillet, puis noue la filasse. À chaque geste, son bruit, et ce qui s'envole : lanières d'écorce, éclats de bois, brins de filasse, qui restent un moment par terre.
 
+## Page d'essai
+
+Demandée par Barbatronic : voir vite n'importe quel moment du jeu, ses dialogues et sa fin, sans tout rejouer. Dans Options, À propos, un code ouvre la page (`trial.ts`, `trial-menu.ts`). Le dépôt est public : seule l'empreinte du code y est écrite.
+
+- Neuf états tout prêts, du tout début au dernier géant.
+- « Régler moi-même » : la part de vert de chaque biome, le nombre de plantes et d'animaux dans le carnet, les géants, les énergies, le jour, le moment, le lieu de départ. « Presque » laisse la dernière réparation à faire.
+- « Écouter un dialogue » : tous les textes des géants et de la malle, à la demande.
+- La partie d'essai vit dans sa propre sauvegarde, le temps de l'onglet. La vraie n'est jamais touchée, ses dessins non plus, et rien n'est compté dans les statistiques.
+
+Un état ou un dialogue ajouté au jeu s'ajoute aussi ici (`PRESETS`, et `voices()` pour les textes).
+
 ## Statistiques
 
 Demandées par Barbatronic, sur GoatCounter (`src/stats.ts`). On compte : l'ouverture du jeu (`/`, ou `/visite` chez un ami), `partie/continuer`, `niveau/…`, `jour/2` à `jour/50`, `temps/5-min` à `temps/120-min`, `zone/sud`, `zone/ouest`, `zone/est`, `images/complet/…` ou `images/simple/…` (fluidité sur une minute), `balade/code` et `balade/a-deux`. Un même joueur ne compte qu'une fois par nom en huit heures. Rien ne part de l'aperçu, d'un essai ou d'une copie du jeu, ni l'adresse de la page, qui peut contenir un code d'invitation. Le joueur peut refuser dans Options, À propos.

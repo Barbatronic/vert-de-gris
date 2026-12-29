@@ -48,6 +48,7 @@ Chaque envoi sur `main` lance les tests, construit le site et le met en ligne. �
 | Les bêtes, ce qu'elles aiment et leurs textes | `src/gameplay/bestiary.ts` |
 | La musique | `src/music.ts` |
 | Le labo de réglage | `src/lab.ts`, joueurs types dans `src/gameplay/eco-lab.ts` |
+| La page d'essai, derrière un code | `src/gameplay/trial.ts` (états tout prêts), `src/trial-menu.ts` |
 | Le nombre de pages du carnet | `src/gameplay/album.ts` |
 | La faune | `src/gameplay/fauna.ts` |
 | Les notes du carnet et les conseils du coffre | `src/gameplay/field-notes.ts` |

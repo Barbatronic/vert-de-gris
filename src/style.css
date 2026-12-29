@@ -517,6 +517,15 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 #pad p { margin: 4px 0 8px; font-size: 21px; line-height: 1.08; }
 #pad a { color: var(--red); }
 #pad footer { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; }
+body:not(.trial) .trial-only { display: none !important; }
+#trial-tag { position: fixed; left: 14px; bottom: 10px; margin: 0; font-size: 20px; font-weight: 600; color: var(--red); pointer-events: none; }
+.cinema #trial-tag, .paused #trial-tag, .waking #trial-tag { display: none; }
+.trial #pad [data-go=duo] { display: none; }
+#trial-form { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+#trial-form input { flex: 1; min-width: 0; }
+#trials button { min-height: 0; }
+#trial-knobs > label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 5px 0; }
+#trial-knobs input[type=range] { width: 100%; }
 #pad #status { flex: 1; min-height: 0; margin: 0; }
 #pad [hidden], body:not(.visiting) #pause-home, .visiting .own, .waking .playing-only, .waking #duo-open { display: none !important; }
 .leaf > label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -532,10 +541,10 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 [data-leaf=depart], [data-leaf=pause] { min-height: 100%; align-content: center; }
 [data-leaf=depart] { gap: 16px !important; }
 [data-leaf=niveau] > p { text-align: center; font-size: 24px !important; }
-#levels { display: grid; gap: 8px; }
-#levels button { display: grid; gap: 3px; width: 100%; padding: 2px 4px 6px; text-align: left; }
-#levels strong { font-size: 32px; color: var(--red); }
-#levels span { font-size: 22px; line-height: 1.05; }
+:is(#levels, #trials) { display: grid; gap: 8px; }
+:is(#levels, #trials) button { display: grid; gap: 3px; width: 100%; padding: 2px 4px 6px; text-align: left; }
+:is(#levels, #trials) strong { font-size: 32px; color: var(--red); }
+:is(#levels, #trials) span { font-size: 22px; line-height: 1.05; }
 .leaf.duo { display: grid; justify-items: center; gap: 12px; }
 /* Au départ, le titre et le carnet se partagent la page. */
 .waking #pause { place-items: end center; padding-bottom: max(6px, 4vh); }
@@ -567,7 +576,7 @@ body.cinema::before, body.cinema::after { translate: 0 0; }
 }
 .duo p, .duo form { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin: 0; font-size: 25px; line-height: 1.1; }
 #duo-code { font-size: 46px; font-weight: 700; letter-spacing: .06em; color: var(--red); user-select: all; white-space: nowrap; }
-#duo-other { width: 6.2em; min-height: 46px; padding: 0 6px; border: 12px solid transparent; border-image: var(--ink-button) 34 fill / 17px; background: none; text-align: center; text-transform: uppercase; }
+#duo-other, #trial-code { width: 6.2em; min-height: 46px; padding: 0 6px; border: 12px solid transparent; border-image: var(--ink-button) 34 fill / 17px; background: none; text-align: center; text-transform: uppercase; }
 #duo-other::placeholder { opacity: .4; }
 
 /* Trop de texte pour une page : on la tourne, on ne la fait pas défiler. */

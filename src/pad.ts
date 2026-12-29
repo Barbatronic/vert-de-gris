@@ -4,7 +4,7 @@ import { paintPad } from './sketchbook';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Les pages du carnet, telles qu'elles sont nommées dans index.html (`data-leaf`). */
-export type Leaf = 'depart' | 'pause' | 'niveau' | 'remplacer' | 'duo' | 'options' | 'image' | 'son' | 'commandes' | 'touches' | 'monde' | 'partie' | 'apropos';
+export type Leaf = 'depart' | 'pause' | 'niveau' | 'remplacer' | 'duo' | 'options' | 'image' | 'son' | 'commandes' | 'touches' | 'monde' | 'partie' | 'apropos' | 'essai' | 'essai-reglages' | 'essai-dialogues';
 
 /**
  * Carnet à spirale des menus (idée de Barbatronic) : une page courte par sujet, et des boutons

@@ -13,6 +13,7 @@ import { DuoMenu } from './duo/menu';
 import { Pad } from './pad';
 import { StartMenu } from './start-menu';
 import { stats } from './stats';
+import { TrialMenu } from './trial-menu';
 import { MorningTag } from './morning';
 import { Waking, skipStart } from './waking';
 import { Dialogue } from './dialogue';
@@ -57,7 +58,7 @@ export class Ui {
   private poised = 0;
   private aim = { x: 0, y: 0, label: '' };
 
-  constructor(private game: Game, private reload: (data: GameData) => void) {
+  constructor(private game: Game, private reload: (data: GameData) => void, tryOut: (data: GameData | null, note?: string) => void) {
     const { settings } = game.data;
     paintKit();
     this.bubble = new Bubble(game, game.icons);
@@ -254,6 +255,7 @@ export class Ui {
         this.say('Copie refusée par le navigateur.');
       }
     };
+    new TrialMenu(game, this.pad, this.pause, tryOut, (text) => this.say(text));
     $('open-lab').onclick = () => this.openLab();
     new DuoMenu(game);
     if (location.hash === '#reglages' && !game.gameplay.visiting) this.openLab();

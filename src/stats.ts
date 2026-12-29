@@ -74,6 +74,8 @@ export class Tally {
 
 class Stats {
   private tally = new Tally();
+  /** Une partie d'essai ne dit rien des joueurs. */
+  muted = false;
 
   /** Vrai sauf si le joueur a refusé. */
   get allowed() {
@@ -110,7 +112,7 @@ class Stats {
 
   private send(url: string) {
     // Un navigateur piloté par un programme n'est pas un joueur.
-    if (!HOSTS.includes(location.hostname) || navigator.webdriver || !this.allowed) return;
+    if (this.muted || !HOSTS.includes(location.hostname) || navigator.webdriver || !this.allowed) return;
     try {
       navigator.sendBeacon(url);
     } catch {

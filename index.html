@@ -123,6 +123,7 @@
         <div id="desk-end"><button id="desk-close" type="button">Fermer</button><button id="desk-keep" type="button">Garder</button></div>
       </section>
     </div>
+    <p id="trial-tag" class="trial-only">Partie d'essai</p>
     <div id="corner"><button id="open-pause" type="button">Pause</button></div>
     <div id="pause" role="dialog" aria-label="Menu">
       <section id="pad">
@@ -133,6 +134,8 @@
           <h2>Vert-de-gris</h2>
           <button id="go-on" type="button">Continuer <small id="go-on-day"></small></button>
           <button data-go="niveau" type="button">Nouvelle partie</button>
+          <button data-go="essai" class="trial-only" type="button">Page d'essai</button>
+          <button data-leave class="trial-only" type="button">Revenir à ma partie</button>
           <button data-go="duo" type="button">Rejoindre un ami</button>
           <button data-go="options" type="button">Options</button>
         </div>
@@ -141,13 +144,15 @@
           <button id="pause-go" type="button">Reprendre</button>
           <button data-go="duo" class="own" type="button">Jouer à deux</button>
           <button data-go="options" type="button">Options</button>
+          <button data-go="essai" class="trial-only own" type="button">Page d'essai</button>
+          <button data-leave class="trial-only own" type="button">Revenir à ma partie</button>
           <button id="pause-leave" class="own" type="button">Écran de départ</button>
           <button id="pause-home" type="button">Rentrer chez moi</button>
         </div>
         <div class="leaf" data-leaf="niveau" hidden>
           <h2>Nouvelle partie</h2>
           <p>Comment veux-tu vivre la clairière ?</p>
-          <div id="levels"></div>
+          <div id="levels" class="cards"></div>
         </div>
         <div class="leaf list" data-leaf="remplacer" hidden>
           <h2>Recommencer ?</h2>
@@ -259,9 +264,30 @@
           <p>Affiche l'état de la prairie, de l'objet sous le curseur, et ce qui vient de se passer.</p>
           <label class="check"><span>Compter mes parties</span><input id="counted" type="checkbox" /></label>
           <p>Des statistiques sans cookie ni nom, avec GoatCounter : visites, niveau choisi, jours et temps joués, lieux visités, fluidité, balades à deux.</p>
+          <form id="trial-form" class="own"><label for="trial-code">Un code ?</label> <input id="trial-code" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" /> <button type="submit">Ouvrir</button></form>
           <div id="journal" hidden><p>Le jeu a noté un souci sur cet appareil. Rien n'est envoyé : tu peux copier le journal et nous le transmettre.</p><button id="copy-journal" type="button">Copier le journal</button></div>
           <p>Le jeu change souvent : une mise à jour peut abîmer ta partie, pense à la copier. Un souci, une idée ? <a href="https://github.com/Barbatronic/vert-de-gris/issues" target="_blank" rel="noopener">Dis-le ici</a>.</p>
           <p>© 2026 <a href="https://barbatronic.fr" target="_blank" rel="noopener">Barbatronic</a>. Code sous licence <a href="https://github.com/Barbatronic/vert-de-gris/blob/main/LICENSE" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>. Nom, textes, dessins et univers : tous droits réservés.</p>
+        </div>
+        <div class="leaf list" data-leaf="essai" hidden>
+          <h2>Page d'essai</h2>
+          <p>Ta vraie partie reste rangée. Fermer l'onglet suffit pour la retrouver.</p>
+          <button data-go="essai-dialogues" class="trial-only playing-only" type="button">Écouter un dialogue</button>
+          <button data-go="essai-reglages" type="button">Régler moi-même</button>
+          <div id="trials" class="cards"></div>
+        </div>
+        <div class="leaf" data-leaf="essai-reglages" hidden>
+          <h2>Mes réglages</h2>
+          <div id="trial-knobs"></div>
+          <button id="trial-go" type="button">Commencer l'essai</button>
+        </div>
+        <div class="leaf" data-leaf="essai-dialogues" hidden>
+          <h2>Dialogues</h2>
+          <p>On t'emmène devant celui qui parle. La partie d'essai n'avance pas.</p>
+          <label for="trial-talk"><span>Les géants</span><select id="trial-talk"></select></label>
+          <button id="trial-hear" type="button">Écouter</button>
+          <label for="trial-topic"><span>La malle</span><select id="trial-topic"></select></label>
+          <button id="trial-chat" type="button">Écouter</button>
         </div>
         </div>
         <footer><button id="pad-back" type="button">Retour</button><p id="status" role="status"></p></footer>
